@@ -22,11 +22,6 @@
 </div>
 </a>
 
-<div align="center">
-<a href="https://user-badge.committers.top/germany/samuelscheit">
-  <img src="https://user-badge.committers.top/germany/samuelscheit.svg" height="20 "/>
-</a>
-</div>
 
 <div align="center">
   <a href="https://commit-history.com/samuelscheit?metric=private">
