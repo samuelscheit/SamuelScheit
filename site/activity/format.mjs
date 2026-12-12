@@ -63,3 +63,14 @@ export function getCalendar(year, values) {
 	});
 	return { days, weeks, active, longest, count };
 }
+
+export function activityFigures(data) {
+	const { usage, seconds } = data.windows.all;
+	const commits = Object.values(data.github.months).reduce((sum, month) => sum + month.commits, 0);
+	return [
+		["AI tokens", short(tokens(usage))],
+		["Sessions", digits(usage[5])],
+		["Tracked time", hours(seconds)],
+		["GitHub commits", digits(commits)],
+	];
+}

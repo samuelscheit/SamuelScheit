@@ -1,3 +1,5 @@
+import { profileImage } from "./profile/page.mjs";
+import { exportProfile } from "./profile/export.mjs";
 import { createHash } from "node:crypto";
 import { buildSync } from "esbuild";
 import { activityData, payload } from "./activity/public.mjs";
@@ -48,6 +50,8 @@ function page(props) {
 }
 rmSync(root, { recursive: true, force: true });
 for (const dir of ["media", "fonts"]) cpSync(file(dir), join(root, dir), { recursive: true });
+out("profile.svg", profileImage(stats, { portable }));
+if (portable) exportProfile(stats);
 out("activity-data.js", payload(stats));
 out(
 	"activity-client.js",
@@ -62,7 +66,7 @@ out(
 	}).outputFiles[0].text,
 );
 out(".well-known/discord", load("../public/.well-known/discord"));
-const styles = ["base", "covers", "projects", "reading", "story", "experiments", "editorial", "trials", "activity", "charts"]
+const styles = ["base", "covers", "projects", "reading", "story", "experiments", "editorial", "trials", "activity", "charts", "history"]
 	.map((s) => load("styles/" + s + ".css"))
 	.join("\n");
 for (const [from, to] of [
@@ -86,7 +90,7 @@ page({
 	path: "/",
 	title: "Samuel Scheit",
 	description: "Independent software engineer and founder. Building NativeView, Myrodex and Tenorm.",
-	content: home(),
+	content: home(stats),
 });
 page({
 	path: "/projects/",

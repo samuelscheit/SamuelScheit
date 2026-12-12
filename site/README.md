@@ -27,9 +27,20 @@ Open [the portable homepage](preview/index.html) with a browser. This build uses
 
 `npm run refresh` asks the locally authenticated GitHub CLI for repository visibility, archive state, primary language and selected star counts. For contributions, it also requests the counts of authored pull requests and default-branch commits. It rebuilds the preview after a successful refresh. It checks every requested repository before replacing the catalog. A rename or loss of public access requires reviewing the source link. The same refresh reads the GitHub contribution calendar and updates local activity when the configured sources are available. The calendar contains dates and contribution counts. Repository names, issues and commit messages never enter the calendar.
 
+## Website SVG and GitHub profile
+
+The site build renders a [linked SVG homepage](preview/profile.svg) next to the HTML homepage. The portable image links to local pages and the hosted version uses site paths. Each uses the same portrait, featured projects, activity summary, writing and contact information as the HTML version.
+
+Run `npm run profile` to build the [GitHub profile package](github-profile/README.md) from the current snapshot. The portable build also regenerates it. The generator writes to `site/github-profile/` and leaves the repository’s root README alone.
+
+- The package contains a ready-to-use README and a sibling `profile/` directory. They belong together at the root of the GitHub profile repository. All links point to existing public work or to pages within the package.
+- [GitHub supports themed pictures](https://github.blog/developer-skills/github/how-to-make-your-images-in-markdown-on-github-adjust-for-dark-mode-and-light-mode/). Each project is its own linked SVG image. Writing and contact links are native README links. The stats row opens a separate [activity report](github-profile/profile/README.md) with light, dark and mobile graphs.
+- The [standalone profile](github-profile/profile.svg) has native SVG links and opens its companion `profile/activity.svg` for details. Keep those two files together. When an SVG is used as an image, [its internal links are inactive](https://www.w3.org/TR/SVG/latest/conform.html#secure-animated-mode). A single image can have one outer link. The supplied README preserves individual destinations.
+- Generated images contain no JavaScript or remote images. The artwork, portrait and licensed Geist font are embedded. The profile is a snapshot. Refreshing locally never changes the live GitHub profile.
+
 ## Activity
 
-[About](preview/about/index.html) links to the [Activity page](preview/about/stats/index.html). Articles with matching data have a collapsible breakdown. The normal build and tests need only Node and the saved public aggregates. The optional collector on Samuel’s Mac uses Python 3.14 or newer for compressed Codex histories.
+Both [Home](preview/index.html) and [About](preview/about/index.html) link to the [Activity page](preview/about/stats/index.html). Only that page displays the GitHub graphs. Articles with matching data have a collapsible breakdown. The normal build and tests need only Node and the saved public aggregates. The optional collector on Samuel’s Mac uses Python 3.14 or newer for compressed Codex histories.
 
 Run these from the site directory to update the snapshot or start the foreground view.
 
@@ -46,6 +57,12 @@ npm run live
 - [Project aliases and labels](activity/labels.json) are explicit. Unknown work stays in overall totals. Calendar days use Europe/Berlin for AI and time, and GitHub’s own dates for contributions. Project rows cover matched records, which can be shorter than the life of a project.
 - [Personal totals](data/personal-totals.json) are dated, owner-supplied figures, separate from the API integrations. Training uses the aggregate of Samuel’s personal training log through December 12, 2026. Individual activities, locations and routes are excluded. The optional listening entry accepts only a Wrapped year and minute count. It stays absent until supplied.
 - [Public validation](activity/public.mjs) rejects unknown projects, invalid labels and unexpected fields before the site is built. Only public summaries reach the portable copy. Test the collector with `npm run test:activity`.
+
+## GitHub history
+
+The [history chart](preview/about/stats/index.html#github-history) uses monthly GitHub GraphQL counts. The [importer](data/history.mjs) requests only `totalCommitContributions` and `restrictedContributionsCount` from account creation to the current date. Private contributions cover multiple kinds of activity. The all-activity view uses the calendar’s daily counts. Each series stands on its own. No repository names or commit messages enter the history file.
+
+The curve defaults to cumulative private contributions, inspired by [Commit History](https://commit-history.com/samuelscheit?metric=private). The dashed final segment shows actual month-to-date activity. Only complete months qualify for the busiest month. Counts can change when GitHub revises attribution, so `npm run refresh` refreshes all months, including the oldest ones.
 
 ## Asset provenance
 

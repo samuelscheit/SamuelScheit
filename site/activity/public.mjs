@@ -1,4 +1,6 @@
 import { readFileSync } from "node:fs";
+import { validateMonths } from "../data/history.mjs";
+import { isDay as day } from "../data/calendar.mjs";
 import { catalog } from "../data/work.mjs";
 import { brandPath } from "../templates/ui.mjs";
 
@@ -31,8 +33,6 @@ function fields(obj, keys) {
 	);
 }
 const count = (n) => Number.isSafeInteger(n) && n >= 0;
-const day = (s) =>
-	typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) && new Date(s).toISOString().slice(0, 10) === s;
 const series = (obj, valid) =>
 	obj && Object.getPrototypeOf(obj) === Object.prototype && Object.entries(obj).every(([k, n]) => valid(k) && count(n));
 const sum = (values) => values.reduce((a, b) => a + b, 0);
@@ -141,12 +141,18 @@ export function yearsOfContributions(calendar) {
 	requireThat(Object.hasOwn(calendar.days, calendar.through));
 	return { through: calendar.through, years };
 }
+export function githubData(raw) {
+	const { since, months, ...calendar } = raw;
+	validateMonths(since, calendar.through, months);
+	const github = yearsOfContributions(calendar);
+	return { ...github, since, months };
+}
 export function activityData(snapshot = load("activity"), live = false) {
 	return {
 		...validateSnapshot(snapshot),
 		live,
 		projects,
-		github: yearsOfContributions(load("calendar")),
+		github: githubData(load("calendar")),
 		personal: personalFigures(load("personal-totals")),
 	};
 }

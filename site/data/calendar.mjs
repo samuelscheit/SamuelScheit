@@ -1,10 +1,19 @@
 import { author } from "./github.mjs";
 
+export function isDay(s) {
+	return (
+		typeof s === "string" &&
+		/^\d{4}-\d{2}-\d{2}$/.test(s) &&
+		Number.isFinite(Date.parse(s)) &&
+		new Date(s).toISOString().slice(0, 10) === s
+	);
+}
+
 // A GitHub contribution can be a commit, pull request, review or issue. Keep
 // the provider's dates and counts. We never request event bodies or repo names.
 export function calendarQuery(firstYear, today) {
 	const thisYear = Number(today.slice(0, 4));
-	if (!Number.isInteger(firstYear) || firstYear < 2008 || firstYear > thisYear || !/^\d{4}-\d{2}-\d{2}$/.test(today)) {
+	if (!Number.isInteger(firstYear) || firstYear < 2008 || firstYear > thisYear || !isDay(today)) {
 		throw Error("Invalid contribution calendar range");
 	}
 	const years = [];

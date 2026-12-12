@@ -1,6 +1,6 @@
 import { esc, icon } from "../templates/icons.mjs";
-import { digits, hours, percent, short, showDate, rangeLabel, ranges, tokens } from "./format.mjs";
-import { githubGraph, options, shares, trend, distanceSeries, digitsKm } from "./charts.mjs";
+import { activityFigures, digits, hours, percent, short, showDate, rangeLabel, ranges, tokens } from "./format.mjs";
+import { historyChart, githubGraph, options, shares, trend, distanceSeries, digitsKm } from "./charts.mjs";
 
 export const statsPath = "/about/stats/";
 export const defaults = (data) => ({
@@ -9,6 +9,8 @@ export const defaults = (data) => ({
 	order: "tokens",
 	allProjects: false,
 	year: data.github.through.slice(0, 4),
+	history: "private",
+	view: "cumulative",
 });
 const date = new Intl.DateTimeFormat("en-GB", {
 	timeZone: "Europe/Berlin",
@@ -35,17 +37,9 @@ function breakdown(usage) {
 	);
 }
 export function activitySummary(data, link = (x) => x) {
-	const all = data.windows.all;
 	return `<div class="chapter-year">Activity</div>
 	  <div class="summary-row">
-	  ${figures(
-			[
-				["AI tokens", short(tokens(all.usage))],
-				["Sessions", digits(all.usage[5])],
-				["Tracked time", hours(all.seconds)],
-			],
-			"about-metrics",
-		)}
+	  ${figures(activityFigures(data), "about-metrics")}
 	  <a class="text-link" href="${link(statsPath)}">All stats ${icon("arrow", 17)}</a>
 	  </div>`;
 }
@@ -165,7 +159,7 @@ function methodology(data) {
 	  <p>WakaTime records start ${showDate(data.firstTime)}. The estimate joins consecutive activity signals within ${data.timeout} minutes on the same day. Gaps beyond that threshold are excluded. ${data.lastTime > data.dumpThrough ? "Newer days use WakaTime’s daily summaries." : ""} Times are grouped in Europe/Berlin and may differ from WakaTime’s dashboard.</p>
 	  <p>Project totals use known workspace and repository names, including worktrees. Unmatched records contribute to the overall figures. The available records cover only part of some projects’ lifetimes.</p>
 	  <h3>GitHub${data.personal.training ? " and training" : ""}</h3>
-	  <p>The GitHub calendar includes contributions such as commits, issues, reviews and pull requests. It uses GitHub’s own dates through ${showDate(data.github.through)}. Streaks are measured within each year.</p>
+	  <p>The history graph uses GitHub’s monthly commit and private contribution counts. GitHub reports private activity as one number across contribution types. Private repository names and commit contents are never requested. The GitHub calendar includes contributions such as commits, issues, reviews and pull requests. It uses GitHub’s own dates through ${showDate(data.github.through)}. Streaks are measured within each year.</p>
 	  ${data.personal.training ? "<p>Training shows a dated snapshot of recorded running distance. Each month is rounded separately.</p>" : ""}
 	 </div></details>`;
 }
@@ -187,6 +181,7 @@ export function statistics(data, state, link = (x) => x) {
 	   ${options("period", "Time period", ranges, state.period)}
 	  </header>
 	  <div data-metrics>${metrics(data, state, link)}</div>
+	  <section id="github-history" data-history class="stat-card history-card">${historyChart(data.github, state)}</section>
 	  <div class="calendar-area">
 	    <section class="stat-card git-card" data-github>${githubGraph(data.github, state.year)}</section>
 	    ${personalPanel(data.personal)}

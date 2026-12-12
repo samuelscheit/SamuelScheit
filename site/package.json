@@ -9,7 +9,8 @@
     "refresh": "node data/refresh.mjs && python3 -B activity/collect.py --if-available && node build.mjs --portable",
     "activity": "python3 -B activity/collect.py && node build.mjs --portable",
     "live": "node activity/live.mjs",
-    "test:activity": "python3 -B -m unittest discover -s activity -p \"test_*.py\""
+    "test:activity": "python3 -B -m unittest discover -s activity -p \"test_*.py\"",
+    "profile": "node profile/export.mjs"
   },
   "devDependencies": {
     "esbuild": "0.28.2",

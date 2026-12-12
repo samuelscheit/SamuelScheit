@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync, renameSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { readMonths } from "./history.mjs";
 import { calendarDays, calendarQuery } from "./calendar.mjs";
 import { author, histories, repository } from "./github.mjs";
 
@@ -50,6 +51,8 @@ function update() {
 	const first = Number(createdAt.slice(0, 4));
 	const today = new Date().toISOString().slice(0, 10);
 	const calendar = calendarDays(graphql(calendarQuery(first, today)).user, first, today);
+	calendar.since = createdAt.slice(0, 10);
+	calendar.months = readMonths(calendar.since, today, graphql);
 	const queries = rows.flatMap((row, i) => {
 		const repo = repository(row);
 		if (!repo) return [];
@@ -69,6 +72,6 @@ function update() {
 	const next = mergeFacts(rows, meta);
 	publish(file, JSON.stringify(next, null, 2));
 	publish(new URL("./calendar.json", import.meta.url), JSON.stringify(calendar));
-	console.log("Refreshed public facts for " + queries.length + " repositories");
+	console.log(`Refreshed ${queries.length} repositories and ${Object.keys(calendar.months).length} months of GitHub history`);
 }
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) update();

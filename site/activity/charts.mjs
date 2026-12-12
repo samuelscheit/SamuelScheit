@@ -1,3 +1,4 @@
+import { historySeries, readMonth, historyMetrics, curve } from "./history.mjs";
 import { esc, icon } from "../templates/icons.mjs";
 import { digits, hours, percent, short, showDate, topShares, getCalendar } from "./format.mjs";
 
@@ -112,4 +113,40 @@ export function githubGraph(calendar, currentYear) {
 		]
 			.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`)
 			.join("")}</dl>`;
+}
+
+export function historyChart(github, state) {
+	const series = historySeries(github, state.history, state.view);
+	const { latest, peak, points, scale, labels } = series;
+	const image = `<svg class="history-curve" viewBox="0 0 960 240" preserveAspectRatio="none" aria-hidden="true">${curve(series, 960, 240, "history-area", "var(--blue)", "var(--line)")}</svg>`;
+	const marks = points
+		.map(
+			(p, i) =>
+				`<span data-point="${i}" data-text="${readMonth(p)}" ${p === latest ? "data-current" : ""} style="--dx:${p.x * 100}%;--dy:${p.y * 100}%"></span>`,
+		)
+		.join("");
+	const title = series.name[0].toUpperCase() + series.name.slice(1);
+	const controls = options("history", "GitHub history metric", historyMetrics, state.history);
+	const mode = options(
+		"view",
+		"History display",
+		[
+			["cumulative", "Cumulative"],
+			["monthly", "Monthly"],
+		],
+		state.view,
+	);
+	return `<div class="stat-card-top"><h2>${icon("github", 20)} GitHub history</h2>${controls}</div>
+	  <dl class="history-totals">
+	  <div><dt>${title}</dt><dd>${digits(series.total)}</dd></div>
+	  <div><dt>${latest.month}${latest.open ? " so far" : ""}</dt><dd>+${digits(latest.count)}</dd></div>
+	  ${peak?.count ? `<div><dt>Busiest full month</dt><dd>${peak.month} <span>+${digits(peak.count)}</span></dd></div>` : ""}
+	  </dl>
+	  <div class="history-area" style="--intervals:${Math.max(1, points.length - 1)}">
+	   <div class="history-y" aria-hidden="true">${scale.map((v) => `<span style="top:${v.y * 100}%">${v.label}</span>`).join("")}</div>
+	   ${plot(title + " by month", "history", points.length, points.length - 1, readMonth(latest), image + marks)}
+	   <div class="history-x" aria-hidden="true">${labels.map((t) => `<span style="left:${t.x * 100}%">${t.label}</span>`).join("")}</div>
+	  </div>
+	  <div class="history-foot"><div class="plot-reading" data-reading>${readMonth(latest)}</div>${mode}</div>
+	  <p class="stat-note">${series.start} – ${series.through}. ${state.history === "private" ? "GitHub counts private contributions across all activity types." : state.history === "commits" ? "Only commits that GitHub credits to this profile." : "All contributions from the GitHub calendar, including issues, pull requests and reviews."}${latest.open ? " The dashed segment covers the current, incomplete month." : ""}</p>`;
 }

@@ -2,7 +2,8 @@ import { activitySummary, statistics, defaults } from "../activity/views.mjs";
 import { badge, esc, icon, heading, socials, outside } from "./ui.mjs";
 import { selectedWork } from "./projects.mjs";
 import { stories } from "../data/work.mjs";
-import { posts, schoolPost } from "../data/posts.mjs";
+import { schoolPost } from "../data/posts.mjs";
+import { intro, now, journal, articles, recent } from "../data/home.mjs";
 
 function socialLinks() {
 	return `<div class="socials">${Object.entries(socials)
@@ -21,37 +22,38 @@ function photo() {
    </svg>
  </div>`;
 }
-const pi = stories.find((row) => row.story.slug === "pi-harness");
-const newest = { title: pi.story.title, type: "Engineering", shortDate: "Dec 2026", path: pi.route };
 function readingList(items) {
 	return `<div class="reading-list">${items.map((a) => `<a class="reading-entry" href="${a.path}"><span class="article-name" lang="${a.lang || "en"}">${esc(a.title)}</span><span class="article-type">${esc(a.type)}</span><span class="article-date">${esc(a.shortDate)}</span>${icon("arrow", 18)}</a>`).join("")}</div>`;
 }
-function inlineProject(slug) {
-	const { name, icon } = stories.find((p) => p.story.slug === slug);
-	return `<a class="in-project" href="/projects/${slug}/">${badge(icon)}${name}</a>`;
+function inlineProject({ name, icon, route }) {
+	return `<a class="in-project" href="${route}">${badge(icon)}${name}</a>`;
 }
-export function home() {
+function compactActivity(data, cls = "") {
+	return `<section class="${cls} stats-link-wrap" aria-label="Activity" data-activity="about" data-version="${data.collected}">${activitySummary(data)}</section>`;
+}
+export function home(data) {
 	return `<section class="intro wrap">
    <div class="intro-copy">
-     <h1>Samuel Scheit<span class="dot">.</span></h1>
-     <p>I’m a software engineer and founder. Since school I’ve wondered how much of a <a class="story-hook" href="/projects/tenorm/">legal argument</a> you can express in code.</p>
-     <p class="now">Currently building ${inlineProject("tenorm")}, ${inlineProject("myrodex")} and ${inlineProject("nativeview")}.</p>
+     <h1>${intro.name}<span class="dot">.</span></h1>
+     <p>${intro.lead} ${intro.start} ${intro.prefix} <a class="story-hook" href="/projects/tenorm/">${intro.hook}</a> ${intro.end}</p>
+     <p class="now">Currently building ${inlineProject(now[0])}, ${inlineProject(now[1])} and ${inlineProject(now[2])}.</p>
      ${socialLinks()}
    </div>
    ${photo()}
  </section>
  ${selectedWork()}
- <section class="wrap writing-section">${heading("Recent writing", "/writing/", "All writing")}${readingList([newest, ...posts].slice(0, 4))}</section>`;
+ ${compactActivity(data, "wrap home-activity")}
+ <section class="wrap writing-section">${heading("Recent writing", "/writing/", "All writing")}${readingList(recent)}</section>`;
 }
 export function writingPage() {
 	const projects = stories
-		.filter((row) => row !== pi)
+		.filter((row) => row !== journal)
 		.map(({ name, story, year, route }) => ({ path: route, title: story.title, type: name, shortDate: year }));
 	return `<section class="wrap writing-page">
     <header class="page-intro"><h1>Writing<span class="dot">.</span></h1><p>Engineering articles, research and the stories behind my projects.</p></header>
     <section id="articles">
       ${heading("Articles", "/feed.xml", "RSS feed")}
-      ${readingList([newest, ...posts])}
+      ${readingList(articles)}
     </section>
     <section id="project-stories">
       ${heading("Project stories", "/projects/", "All projects")}
@@ -68,7 +70,7 @@ export function aboutPage(data) {
  <div class="about-top"><header class="page-intro"><h1>About me<span class="dot">.</span></h1>
  <p>I’m Samuel, a software engineer and founder from Munich. I learn best when I want to build something and don’t know how to do it yet.</p>${socialLinks()}</header>${photo()}</div>
  <div class="bio">
- <section class="stats-link-wrap" aria-label="Activity" data-activity="about" data-version="${data.collected}">${activitySummary(data)}</section>
+ ${compactActivity(data)}
  ${chapters.map(([id, label, title, body]) => `<section id="${id}"><div class="chapter-year">${label}</div><div><h2>${title}</h2>${body}</div></section>`).join("")}
  </div></article>`;
 }

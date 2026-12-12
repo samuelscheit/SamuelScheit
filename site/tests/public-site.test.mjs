@@ -134,6 +134,32 @@ for (const mode of ["preview", "dist"]) {
 		}
 		const about = read(join(dir, "about/index.html")),
 			home = read(join(dir, "index.html"));
+		for (const path of ["index.html", "about/index.html"]) {
+			const front = read(join(dir, path));
+			assert(front.includes("about-metrics"));
+			assert(!front.includes("history-curve") && !front.includes("data-history") && !front.includes("data-github"));
+			assert(
+				pages
+					.get(path)
+					.links.some(
+						(url) =>
+							new URL(url, "https://local.test/" + path).pathname === (local ? "/about/stats/index.html" : "/about/stats/"),
+					),
+			);
+		}
+		const stats = read(join(dir, "about/stats/index.html"));
+		assert(stats.includes('id="github-history"') && stats.includes('data-plot="history"'));
+		assert.match(stats, /data-stat-action="history" value="private" aria-pressed="true"/);
+		assert.match(stats, /data-stat-action="view" value="cumulative" aria-pressed="true"/);
+		const standalone = read(join(dir, "profile.svg"));
+		assert(!standalone.includes("area-private") && !standalone.includes("area-commits"));
+		for (const [, target] of standalone.matchAll(/<a href="([^"]+)"/g)) {
+			if (/^(https:|mailto:)/.test(target)) continue;
+			assert(!local || !target.startsWith("/"), "Portable SVG must use relative links");
+			const ref = new URL(target, "https://local.test/profile.svg");
+			const file = ref.pathname.slice(1) + (ref.pathname.endsWith("/") ? "index.html" : "");
+			assert(pages.has(file), "Missing SVG link " + file);
+		}
 		assert(about.includes('id="respond"') && about.includes('id="now"'));
 		assert(!/Gedanken|from-bots-to-nativeview|what a function like that is allowed to promise/i.test(about + home));
 		assert(!/spotify\.com\/playlist|\bI run\b|run titles|I went from writing/.test(about + home));

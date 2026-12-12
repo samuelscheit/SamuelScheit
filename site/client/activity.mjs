@@ -1,5 +1,5 @@
 import { activitySummary, defaults, metrics, projectStats, projectTable, stamp } from "../activity/views.mjs";
-import { trend, githubGraph } from "../activity/charts.mjs";
+import { trend, githubGraph, historyChart } from "../activity/charts.mjs";
 
 const source = document.querySelector("script[data-activity-source]");
 const region = document.querySelector("[data-activity]");
@@ -54,6 +54,9 @@ region.addEventListener("keydown", (event) => {
 	if (vertical && point) point.scrollIntoView({ block: "nearest", inline: "nearest" });
 });
 
+function timeline() {
+	query("[data-history]").innerHTML = historyChart(data.github, state);
+}
 function year() {
 	const box = query("[data-github]");
 	box.innerHTML = githubGraph(data.github, state.year);
@@ -70,7 +73,7 @@ function range() {
 }
 function selected() {
 	const params = new URLSearchParams(location.search);
-	for (const name of ["period", "metric", "order"]) {
+	for (const name of ["period", "metric", "order", "history", "view"]) {
 		const value = params.get(name);
 		if (Array.from(region.querySelectorAll(`[data-stat-action="${name}"]`)).some((b) => b.value === value)) state[name] = value;
 	}
@@ -80,7 +83,7 @@ function selected() {
 function storeSelections() {
 	const url = new URL(location.href),
 		original = defaults(data);
-	for (const k of ["period", "metric", "order", "year"]) {
+	for (const k of ["period", "metric", "order", "year", "history", "view"]) {
 		if (state[k] === original[k]) url.searchParams.delete(k);
 		else url.searchParams.set(k, state[k]);
 	}
@@ -107,6 +110,7 @@ region.addEventListener("click", (event) => {
 	if (action === "more") state.allProjects = !state.allProjects;
 	else state[action] = b.value;
 	if (action === "period") range();
+	if (action === "history" || action === "view") timeline();
 	if (action === "metric") query("[data-trend]").innerHTML = trend(period(), state.metric);
 	if (action === "order" || action === "more") projects();
 	storeSelections();
@@ -141,12 +145,14 @@ region.addEventListener("focusout", () => {
 function paint(fresh) {
 	if (!fresh || fresh.version !== 1) return;
 	const first = !data;
-	const changed = first ? region.dataset.version !== fresh.collected : data.collected !== fresh.collected;
+	const historyChanged = !first && JSON.stringify(data.github) !== JSON.stringify(fresh.github);
+	const changed = first ? region.dataset.version !== fresh.collected : data.collected !== fresh.collected || historyChanged;
 	data = fresh;
 	if (key === "dashboard") {
 		if (first) {
 			state = defaults(data);
 			selected();
+			timeline();
 			range();
 			year();
 			revealProject();
@@ -155,6 +161,18 @@ function paint(fresh) {
 			const panel = query("[data-metrics]");
 			deferredRange = panel.contains(document.activeElement);
 			if (!deferredRange) range();
+		}
+		if (historyChanged) {
+			if (!new URLSearchParams(location.search).has("year") || !Object.hasOwn(data.github.years, state.year))
+				state.year = defaults(data).year;
+			for (const [selector, refresh] of [
+				["[data-history]", timeline],
+				["[data-github]", year],
+			]) {
+				const box = query(selector);
+				if (box.contains(document.activeElement)) box.addEventListener("focusout", refresh, { once: true });
+				else refresh();
+			}
 		}
 		syncLabel();
 	} else if (changed) {
