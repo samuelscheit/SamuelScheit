@@ -1,3 +1,4 @@
+import { activitySummary, statistics, defaults } from "../activity/views.mjs";
 import { badge, esc, icon, heading, socials, outside } from "./ui.mjs";
 import { selectedWork } from "./projects.mjs";
 import { stories } from "../data/work.mjs";
@@ -58,11 +59,16 @@ export function writingPage() {
     </section>
   </section>`;
 }
-export function aboutPage() {
+export function statsPage(data) {
+	return `<article class="wrap stats-page" data-activity="dashboard" data-version="${data.collected}">${statistics(data, defaults(data))}</article>`;
+}
+
+export function aboutPage(data) {
 	return `<article class="wrap about-page">
  <div class="about-top"><header class="page-intro"><h1>About me<span class="dot">.</span></h1>
  <p>I’m Samuel, a software engineer and founder from Munich. I learn best when I want to build something and don’t know how to do it yet.</p>${socialLinks()}</header>${photo()}</div>
  <div class="bio">
+ <section class="stats-link-wrap" aria-label="Activity" data-activity="about" data-version="${data.collected}">${activitySummary(data)}</section>
  ${chapters.map(([id, label, title, body]) => `<section id="${id}"><div class="chapter-year">${label}</div><div><h2>${title}</h2>${body}</div></section>`).join("")}
  </div></article>`;
 }

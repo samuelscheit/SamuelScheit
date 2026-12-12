@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync, renameSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { calendarDays, calendarQuery } from "./calendar.mjs";
 import { author, histories, repository } from "./github.mjs";
 
 // Refresh only the public repositories chosen by the author. A failed batch
@@ -36,10 +37,19 @@ function graphql(fields) {
 	return result.data;
 }
 
+function publish(file, text) {
+	const tmp = new URL("./.refresh-" + process.pid + ".tmp", file);
+	writeFileSync(tmp, text + "\n", { flag: "wx" });
+	renameSync(tmp, file);
+}
+
 function update() {
 	const file = new URL("./projects.json", import.meta.url);
 	const rows = JSON.parse(readFileSync(file, "utf8"));
-	const id = graphql(`user(login:"${author}") { id }`).user.id;
+	const { id, createdAt } = graphql(`user(login:"${author}") { id createdAt }`).user;
+	const first = Number(createdAt.slice(0, 4));
+	const today = new Date().toISOString().slice(0, 10);
+	const calendar = calendarDays(graphql(calendarQuery(first, today)).user, first, today);
 	const queries = rows.flatMap((row, i) => {
 		const repo = repository(row);
 		if (!repo) return [];
@@ -57,9 +67,8 @@ function update() {
 	const meta = {};
 	for (let i = 0; i < queries.length; i += 10) Object.assign(meta, graphql(queries.slice(i, i + 10).join("\n")));
 	const next = mergeFacts(rows, meta);
-	const tmp = new URL("./.projects-" + process.pid + ".tmp", file);
-	writeFileSync(tmp, JSON.stringify(next, null, 2) + "\n", { flag: "wx" });
-	renameSync(tmp, file);
+	publish(file, JSON.stringify(next, null, 2));
+	publish(new URL("./calendar.json", import.meta.url), JSON.stringify(calendar));
 	console.log("Refreshed public facts for " + queries.length + " repositories");
 }
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) update();

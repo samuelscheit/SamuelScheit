@@ -1,6 +1,6 @@
 # Samuel Scheit · HTML portfolio
 
-This is the public design branch for samuelscheit.com. It builds 18 pages, a 404 document, an RSS feed and a sitemap. The generated site runs as HTML, CSS and plain JavaScript with local fonts, project art and article media. The existing Next.js publishing workflow is unchanged while the copy is under review.
+This is the public design branch for samuelscheit.com. It builds 19 pages, a 404 document, an RSS feed and a sitemap. The generated site runs as HTML, CSS and plain JavaScript with local fonts, project art and article media. The existing Next.js publishing workflow is unchanged while the copy is under review.
 
 ## Build and review
 
@@ -25,7 +25,27 @@ Open [the portable homepage](preview/index.html) with a browser. This build uses
 
 ## Refreshing facts
 
-`npm run refresh` asks the locally authenticated GitHub CLI for repository visibility, archive state, primary language and selected star counts. For contributions, it also requests the counts of authored pull requests and default-branch commits. It rebuilds the preview after a successful refresh. It checks every requested repository before replacing the catalog. A rename or loss of public access requires reviewing the source link. The import does not add repositories, replace descriptions or change the author’s links.
+`npm run refresh` asks the locally authenticated GitHub CLI for repository visibility, archive state, primary language and selected star counts. For contributions, it also requests the counts of authored pull requests and default-branch commits. It rebuilds the preview after a successful refresh. It checks every requested repository before replacing the catalog. A rename or loss of public access requires reviewing the source link. The same refresh reads the GitHub contribution calendar and updates local activity when the configured sources are available. The calendar contains dates and contribution counts. Repository names, issues and commit messages never enter the calendar.
+
+## Activity
+
+[About](preview/about/index.html) links to the [Activity page](preview/about/stats/index.html). Articles with matching data have a collapsible breakdown. The normal build and tests need only Node and the saved public aggregates. The optional collector on Samuel’s Mac uses Python 3.14 or newer for compressed Codex histories.
+
+Run these from the site directory to update the snapshot or start the foreground view.
+
+```sh
+npm run activity
+npm run live
+```
+
+[Live Stats.command](Live%20Stats.command) opens the Downloads review copy on macOS and updates it while the terminal stays open. It falls back to the local preview. Ctrl+C stops it. A stopped collector leaves the last timestamp and totals visible. There is no scheduled job or web server. The updater atomically replaces just `activity-data.js` in the selected output. The browser reads it while the tab is visible and stops showing Live when a sample expires. Published static builds show the time of the last collection. Publishing newer totals requires publishing the updated aggregate with the website.
+
+- The [collector](activity/collect.py) uses the WakaTime JSON export in Downloads or the file selected by `WAKATIME_EXPORT`. It also accepts `--wakatime` with an explicit path. New dumps replace the local time snapshot. A personal OAuth token in `WAKATIME_OAUTH_TOKEN` optionally supplements the export via [WakaTime summaries](https://wakatime.com/developers#summaries). The editor API key is for plugins.
+- Gaps of at most the export’s timeout are credited to the preceding heartbeat, within one calendar day, with no trailing allowance. This approximates WakaTime and includes browsing and AI coding. Its own AI counters are excluded. The dashboard distinguishes partial coverage from a measured zero.
+- [Local usage readers](activity/records.py) account for advancing Codex calls, Claude assistant messages, and Pi and Antigravity turns from Pi’s metrics store. Cache reads and writes are separate from new input, and reasoning is part of output. [Aggregation](activity/aggregate.py) deduplicates copied prefixes within fork families, duplicate Claude messages and Pi copies. The cache under `~/.cache/samuelscheit/activity-1/` stores normalized usage counts, hashed identities and the local time summary. Deleting it forces a full import.
+- [Project aliases and labels](activity/labels.json) are explicit. Unknown work stays in overall totals. Calendar days use Europe/Berlin for AI and time, and GitHub’s own dates for contributions. Project rows cover matched records, which can be shorter than the life of a project.
+- [Personal totals](data/personal-totals.json) are dated, owner-supplied figures, separate from the API integrations. Training uses the aggregate of Samuel’s personal training log through December 12, 2026. Individual activities, locations and routes are excluded. The optional listening entry accepts only a Wrapped year and minute count. It stays absent until supplied.
+- [Public validation](activity/public.mjs) rejects unknown projects, invalid labels and unexpected fields before the site is built. Only public summaries reach the portable copy. Test the collector with `npm run test:activity`.
 
 ## Asset provenance
 

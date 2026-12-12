@@ -35,7 +35,8 @@ export function document({
   <script>try{const theme=localStorage.getItem('scheit.theme');if(theme==='dark'||theme==='light')document.documentElement.dataset.theme=theme}catch{}</script>
   <link rel="stylesheet" href="/site.css">
   <noscript><style>
-    .theme-toggle,.mobile-nav,.catalog-tools,.contribution-order,[data-copy],.explore-options,.range-label,.election-data>div:first-child{display:none!important}
+    .stat-options,.stat-more,.stat-year,.theme-toggle,.mobile-nav,.catalog-tools,.contribution-order,[data-copy],.explore-options,.range-label,.election-data>div:first-child{display:none!important}
+    .activity-table tr.additional{display:table-row!important}
     @media(max-width:750px){
       .masthead{flex-wrap:wrap;height:auto;margin-top:12px}
       .masthead nav{display:flex;position:static;order:3;gap:18px;width:100%;margin:0;padding:0;box-shadow:none}
@@ -43,6 +44,7 @@ export function document({
     }
   </style></noscript>
   <script src="/site.js" defer></script>
+  ${content.includes("data-activity=") ? '<script src="/activity-client.js" defer></script><script data-activity-source src="/activity-data.js" defer></script>' : ""}
 </head>
 <body>
   <a href="#main" class="skip">Skip to content</a>

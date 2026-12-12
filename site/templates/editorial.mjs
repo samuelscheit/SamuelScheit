@@ -1,3 +1,4 @@
+import { projectStats } from "../activity/views.mjs";
 import { readFileSync } from "node:fs";
 import { Marked } from "marked";
 import hljs from "highlight.js";
@@ -59,7 +60,11 @@ const exteriorLinks = (links) =>
 	links.map(([label, href]) => `<a ${outside} href="${esc(href)}">${esc(label)} ${icon("external", 16)}</a>`).join("");
 const nextRead = (href, label, title) =>
 	`<a class="next-read" href="${href}"><span>${esc(label)}</span><strong>${esc(title)}</strong>${icon("arrow", 26)}</a>`;
-export function projectStory(row, idx) {
+function storyActivity(data, slug) {
+	const widget = projectStats(data, slug);
+	return widget ? `<div data-activity="${slug}" data-version="${data.collected}">${widget}</div>` : "";
+}
+export function projectStory(row, idx, data) {
 	const { story, icon: logo, name, banner } = row;
 	const { html, headings, minutes } = compile(read("stories/" + story.slug));
 	const next = stories[(idx + 1) % stories.length];
@@ -84,6 +89,7 @@ export function projectStory(row, idx) {
    ${cover}
  </header>
  <dl class="facts">${timeline("Role", story.role)}${timeline("Field", story.category)}${timeline("Period", story.year)}${timeline("Reading time", minutes + " min")}</dl>
+ ${storyActivity(data, story.slug)}
  <div class="story-content">${contents(headings)}<div class="prose">${html}
  ${nextRead("/projects/" + next.story.slug + "/", "Next project · " + next.name, next.story.title)}</div></div>
  </article>`;
@@ -91,7 +97,7 @@ export function projectStory(row, idx) {
 	return { path: row.route, title: story.title, section: "Projects", article: true, image, description: story.intro, content: result };
 }
 
-export function writingPages() {
+export function writingPages(data) {
 	return posts.map((post, i) => {
 		const { html, headings, minutes } = compile(read("posts/" + post.slug));
 		const next = posts[(i + 1) % posts.length];
@@ -104,6 +110,7 @@ export function writingPages() {
     <a class="crumb" href="/writing/">${icon("back", 16)} Writing</a>
     <header class="post-header" lang="${post.lang || "en"}"><h1>${esc(post.title)}</h1><p class="deck">${esc(post.description)}</p>
     <div class="byline"><img src="/media/photo/samuel-small.webp" alt="" width="34" height="34"><a href="/about/">Samuel Scheit</a><span>${post.date}</span><span>${minutes} ${de ? "Min." : "min read"}</span></div></header>
+    ${storyActivity(data, post.slug)}
     <div class="story-content" lang="${post.lang || "en"}">${contents(headings, post.lang)}<div class="prose">${html}
     ${nextRead(next.path, de ? "Weiterlesen" : "Next article", next.title)}</div></div></article>`,
 		};

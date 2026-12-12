@@ -72,7 +72,7 @@ for (const mode of ["preview", "dist"]) {
 		const paths = readdirSync(dir, { recursive: true }).map((s) => s.replaceAll("\\", "/"));
 		const all = paths.filter((s) => s.endsWith(".html"));
 		const pages = new Map(all.map((p) => [p, inspect(join(dir, p))]));
-		assert.equal(all.length, stories.length + posts.length + 5);
+		assert.equal(all.length, stories.length + posts.length + 6);
 		assert.equal((read(join(dir, "sitemap.xml")).match(/<loc>/g) || []).length, all.length - 1);
 		for (const { path, title } of posts) {
 			const key = path.slice(1) + "index.html";

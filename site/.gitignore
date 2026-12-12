@@ -3,3 +3,4 @@ dist/
 *.log
 preview/
 artwork/*.png
+__pycache__/
