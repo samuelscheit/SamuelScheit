@@ -4,6 +4,8 @@ Imagine a room of 23 people. The chance that at least two of them share a birthd
 
 In the summer of 2023, David Lorenzini, Leonard Hintz and I worked on the problem in the computer architecture lab at the Technical University of Munich. Our assignment asked the question in reverse. For a given probability and number of possible days, how large should the group be?
 
+You can [read our original paper on GitHub](https://github.com/samuelscheit/birthday-problem/blob/main/geburtstagsparadoxon.pdf) in German. The derivation starts on page 1. Pages 7–11 compare the errors and running times of the implementations.
+
 ## Count the ways everyone differs
 
 The first person can have any birthday. The second has a 364 in 365 chance of avoiding it. If those two birthdays differ, the third has 363 days left to choose from. Multiply those probabilities together and you get the probability that every birthday is different.
@@ -28,6 +30,8 @@ We tried several approaches, including polynomial approximations, lookup tables 
 
 On our test machine, the Remez approximations had the lowest run times for the individual logarithm and square root tests. Some of the alternatives traded extra work for better accuracy. The standard library could also take advantage of the processor’s square root instruction.
 
-The most useful result was that a quick approximation could still be a bad choice for the complete problem. A tiny change in probability near a threshold can move the group size by a whole person. That’s especially awkward when the thing you promised to return is the *smallest* group that meets the threshold.
+The two rows at the top of page 10 tell the story better than the timing chart. In our tests the largest absolute error for `birthday-num` was 0.46. For the version that approximated the whole expression with a Taylor polynomial, it was 51.3. We were returning a number of people.
 
-It was a computer architecture exercise, but it’s also a good example of how I like learning mathematics. I had a reason to care about the error in a logarithm. It could change the answer someone would actually use.
+Even the smaller error matters. A tiny change in probability near a threshold can move the group size by a whole person. That’s especially awkward when the thing you promised to return is the *smallest* group that meets the threshold.
+
+For example, the exact probability for 23 people is about 50.73%. The exponential approximation gives about 50.00%. Ask for a 50.5% chance and those two formulas disagree on how many people to invite. The exact calculation says 23, while the approximation needs 24.

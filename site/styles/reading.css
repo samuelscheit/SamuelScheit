@@ -34,9 +34,8 @@
 .reading-entry:hover .i {
 	color: var(--blue);
 }
-.reading-end {
-	margin-top: 22px;
-	margin-bottom: 70px;
+.writing-page > section + section {
+	margin-top: clamp(44px, 7vw, 78px);
 }
 .about-top {
 	display: grid;

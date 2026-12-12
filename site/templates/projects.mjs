@@ -15,7 +15,7 @@ function mark(project) {
 	return `<span aria-hidden="true" class="brand-fallback" data-tone="${project.order % 7}"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${paths}</svg></span>`;
 }
 const dataFor = (p) =>
-	`data-project="${keyFor(p)}" data-kind="${p.kind}" data-year="${p.year}" data-story="${/^\/(?:projects|blog)\//.test(p.route)}" data-search="${esc([p.name, p.desc, p.tech, p.year, p.story?.title, p.story?.category, p.story?.role, p.name === "Baileys" ? "WhiskeySockets WhatsApp" : ""].filter(Boolean).join(" "))}"`;
+	`data-project="${keyFor(p)}" data-kind="${p.kind}" data-year="${p.year}" data-story="${/^\/(?:projects|blog)\//.test(p.route) && !p.route.includes("#")}" data-search="${esc([p.name, p.desc, p.tech, p.year, p.story?.title, p.story?.category, p.story?.role, p.kind === "Contributions" ? new URL(p.url).pathname : "", p.name === "Baileys" ? "WhatsApp" : "", p.name === "Phishing Support" ? "phishing.support" : ""].filter(Boolean).join(" "))}"`;
 
 export function artwork(slug, priority = false) {
 	return `<div class="artwork art-${slug}" aria-hidden="true">
@@ -57,21 +57,53 @@ export function selectedWork() {
     <div class="feature-grid">${featured.map((item, i) => tile(item, i)).join("")}</div>
  </section>`;
 }
+function contribution(p) {
+	const links = p.contributions.map(({ count, label, href, icon: glyph }) => {
+		const activity = count.toLocaleString("en-US") + " " + label + (count === 1 ? "" : "s");
+		return `<a href="${esc(href)}" ${outside} aria-label="${esc(p.name)} · ${activity} by Samuel Scheit">${icon(glyph, 16)}${activity}</a>`;
+	});
+	return `<li class="contribution" ${dataFor(p)} data-commits="${p.commits}" data-prs="${p.prs}">
+     ${mark(p)}
+     <div class="repo-info"><h3><a href="${esc(p.route)}" ${outside}>${esc(p.name)} ${icon("external", 15)}</a></h3>
+       <p>${esc(p.headline)}</p></div>
+     <div class="history-links">${links.join("")}</div>
+     <span class="repo-year">${p.year}</span></li>`;
+}
+
+function contributionsSection(items) {
+	const picks = ["Baileys", "React Native Skia", "spacebarchat/server", "langchain-ai/langchainjs"];
+	const rank = (p) => (picks.includes(p.name) ? picks.indexOf(p.name) : picks.length);
+	items.sort((a, b) => rank(a) - rank(b) || b.year - a.year || b.commits - a.commits);
+	return `<section class="catalog-group contributions" aria-labelledby="contributions" data-group>
+    <div class="contribution-bar">
+      <h2 id="contributions">Contributions <span class="group-count">${items.length}</span></h2>
+      <label class="contribution-order">
+        <span class="sr">Sort contributions</span>
+        <select id="sort-contributions">
+          <option value="featured">Featured first</option>
+          <option value="commits">Most commits</option>
+          <option value="prs">Most pull requests</option>
+          <option value="recent">Newest first</option>
+          <option value="name">Name A–Z</option>
+        </select>${icon("down", 16)}
+      </label>
+    </div>
+    <ul class="contribution-list" role="list">${items.map(contribution).join("")}</ul>
+  </section>`;
+}
 export function projectsPage() {
-	const remaining = catalog.filter((p) => !featured.includes(p));
-	const front = stories
-		.slice(5)
-		.concat(
-			[
-				"React Native Skia List",
-				"Bundestagswahl 2025",
-				"Browser fingerprinting",
-				"Discord Bot Client",
-				"CCC Berlin Service Point",
-				"Phishing Support",
-			].map((name) => catalog.find((p) => p.name === name)),
-		);
-	const rest = remaining.filter((item) => !front.includes(item)).sort((a, b) => Number(!!b.banner) - Number(!!a.banner));
+	const projects = catalog.filter((p) => p.kind === "Projects" && !featured.includes(p));
+	const priority = [
+		"React Native Skia List",
+		"Bundestagswahl 2025",
+		"Browser fingerprinting",
+		"Discord Bot Client",
+		"CCC Berlin Service Point",
+	];
+	const front = [...stories.filter((p) => !featured.includes(p)), ...priority.map((name) => projects.find((p) => p.name === name))];
+	const rest = projects.filter((item) => !front.includes(item)).sort((a, b) => Number(!!b.banner) - Number(!!a.banner));
+	const clients = catalog.filter((p) => p.kind === "Clients");
+	const contributions = catalog.filter((p) => p.kind === "Contributions");
 	const topics = [
 		["All", "All"],
 		["Stories", "Deep dives"],
@@ -91,12 +123,20 @@ export function projectsPage() {
     </div>
   </div>
   <p id="result-count" class="sr" role="status">${catalog.length} projects</p>
-  <h2 class="sr">All projects</h2>
-  <div class="all-projects" id="catalog">
-    ${featured.map((p, i) => tile(p, i, true)).join("")}
-    ${[...front, ...rest].map(smallCard).join("")}
+  <div id="catalog">
+   <section data-group aria-label="Projects and articles">
+    <h2 class="sr">Projects and articles</h2>
+    <div class="all-projects" id="own-projects">
+      ${featured.map((p, i) => tile(p, i, true)).join("")}
+      ${[...front, ...rest].map(smallCard).join("")}
+    </div>
+    <div class="more" hidden><button class="pill" type="button" id="more" aria-controls="own-projects">Show more projects ${icon("down", 17)}</button><span></span></div>
+   </section>
+   <section data-group class="catalog-group client-work" aria-labelledby="client-work">
+    <h2 id="client-work">Client work</h2><div class="all-projects">${clients.map(smallCard).join("")}</div>
+   </section>
+   ${contributionsSection(contributions)}
   </div>
   <section class="no-results" hidden><h2>No matches</h2><p>Try a project name, year, or language.</p><button class="pill" data-reset>Clear search and filters</button></section>
-  <div class="more"><button class="pill" type="button" id="more" hidden>Show more ${icon("down", 17)}</button><span></span></div>
  </section>`;
 }

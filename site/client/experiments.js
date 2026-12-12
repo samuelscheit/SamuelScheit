@@ -1,9 +1,4 @@
 (() => {
-	const decisions = [
-		["Open question", "Check whether the waiver was signed before deciding."],
-		["Admit", "The ticket is valid and the waiver has been signed."],
-		["Do not admit yet", "The waiver is unsigned. Ask the participant to sign it."],
-	];
 	const results = [
 		[["Team A", "2"], ["Team B", "1"], ["Format", "Best of 3"], "A series has two sides. Each map can also have its own score."],
 		[
@@ -40,12 +35,6 @@
 				((values[0] - values[1]) * 100).toFixed(3) +
 				" percentage points.";
 		},
-		rule(box, i) {
-			const [title, detail] = decisions[i];
-			box.querySelector("output strong").textContent = title;
-			box.querySelector("output span").textContent = detail;
-			box.dataset.state = ["open", "confirmed", "absent"][i];
-		},
 		match(box, i) {
 			const result = results[i];
 			box.querySelectorAll(".example-score>div").forEach((col, j) => {
@@ -80,12 +69,25 @@
 			box.querySelector("#tile-count").textContent = number(side ** 2);
 			box.querySelector("#pixel-count").textContent = number(side ** 2 * 1e6);
 			box.querySelector(".tile-figure").style.setProperty("--cells", Math.min(24, side));
+			const coverage = 4 ** (Number(box.querySelector("input").max) - n);
+			box.querySelector(".experiment-note").textContent =
+				coverage === 1
+					? "At full resolution, each tile contains one million original pixels. Zoom out one step to combine four neighboring tiles."
+					: n === 0
+						? "One tile now represents the entire world. Each pixel summarizes " + number(coverage) + " original pixels."
+						: "A single tile now covers the same area as " +
+							number(coverage) +
+							" full-resolution tiles. Zoom out again and it covers " +
+							number(coverage * 4) +
+							".";
 		},
-		frames(box, i, n) {
-			const rate = [24, 30, 60][i];
-			box.querySelector("output").value = n;
-			box.querySelector(".time-result span").textContent = "Frame " + n + " ÷ " + rate + " fps";
-			box.querySelector(".time-result strong").textContent = (n / rate).toFixed(3) + " s";
+		dispatch(box, i) {
+			box.querySelectorAll(".dispatch-result").forEach((el, j) => {
+				el.hidden = i !== j;
+			});
+		},
+		frames(box, i) {
+			box.toggleAttribute("data-stalled", i === 0);
 		},
 	};
 	for (const box of document.querySelectorAll("[data-demo]")) {

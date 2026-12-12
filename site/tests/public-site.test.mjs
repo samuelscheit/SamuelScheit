@@ -6,9 +6,12 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "parse5";
 import { catalog, featured, stories } from "../data/work.mjs";
+import { posts, schoolPost } from "../data/posts.mjs";
+import { repository, histories } from "../data/github.mjs";
 
 const project = dirname(fileURLToPath(new URL("../build.mjs", import.meta.url)));
 const read = (path) => readFileSync(path, "utf8");
+const paperURL = "https://github.com/samuelscheit/birthday-problem/blob/main/geburtstagsparadoxon.pdf";
 const contributionURL = "https://github.com/WhiskeySockets/Baileys/pulls?q=is%3Apr+author%3Asamuelscheit";
 function inspect(file) {
 	const errors = [];
@@ -69,7 +72,13 @@ for (const mode of ["preview", "dist"]) {
 		const paths = readdirSync(dir, { recursive: true }).map((s) => s.replaceAll("\\", "/"));
 		const all = paths.filter((s) => s.endsWith(".html"));
 		const pages = new Map(all.map((p) => [p, inspect(join(dir, p))]));
-		assert.equal(all.length, stories.length + 9);
+		assert.equal(all.length, stories.length + posts.length + 5);
+		assert.equal((read(join(dir, "sitemap.xml")).match(/<loc>/g) || []).length, all.length - 1);
+		for (const { path, title } of posts) {
+			const key = path.slice(1) + "index.html";
+			assert(pages.has(key), "Missing post " + title);
+			assert(read(join(dir, key)).includes("<h1>" + title + "</h1>"));
+		}
 		for (const [page, { links }] of pages) {
 			const html = read(join(dir, page));
 			assert(
@@ -88,7 +97,7 @@ for (const mode of ["preview", "dist"]) {
 					assert(pages.get(path).ids.has(decodeURIComponent(ref.hash.slice(1))), page + " missing anchor " + url);
 			}
 		}
-		for (const path of ["projects/index.html", "about/index.html", "projects/respond/index.html"]) {
+		for (const path of ["about/index.html", "projects/respond/index.html"]) {
 			const refs = pages.get(path).links.filter((url) => url.includes("WhiskeySockets/Baileys"));
 			assert(refs.length && refs.every((url) => url === contributionURL), path + " must link to the author history");
 		}
@@ -97,6 +106,67 @@ for (const mode of ["preview", "dist"]) {
 			!paths.some((file) => /\.env|\.mdx$|\.json$|(?:^|\/)github\/timeline|\.DS_Store|gedanken|\.git\//i.test(file)),
 			"unexpected files in web output",
 		);
+		const list = read(join(dir, "projects/index.html"));
+		const archive = list.slice(
+			list.indexOf('class="contribution-list"'),
+			list.indexOf("</ul>", list.indexOf('class="contribution-list"')),
+		);
+		const contributed = catalog.filter((p) => p.kind === "Contributions");
+		assert.equal((archive.match(/data-project="/g) || []).length, contributed.length);
+		for (const p of contributed) {
+			const anchor = new URL(p.url);
+			const urls = pages.get("projects/index.html").links.filter((url) => url.startsWith(anchor.href + "/") || url === anchor.href);
+			assert.deepEqual(
+				new Set(urls),
+				new Set(p.contributions.map((h) => h.href)),
+				"Every contribution destination shows Samuel’s history for " + p.name,
+			);
+			for (const url of urls) {
+				const u = new URL(url);
+				assert(
+					u.pathname === anchor.pathname + "/commits"
+						? u.searchParams.get("author") === "samuelscheit"
+						: u.pathname === anchor.pathname + "/pulls" && u.searchParams.get("q") === "is:pr author:samuelscheit",
+					url,
+				);
+			}
+			assert(p.commits + p.prs > 0);
+		}
+		const about = read(join(dir, "about/index.html")),
+			home = read(join(dir, "index.html"));
+		assert(about.includes('id="respond"') && about.includes('id="now"'));
+		assert(!/Gedanken|from-bots-to-nativeview|what a function like that is allowed to promise/i.test(about + home));
+		assert(!/spotify\.com\/playlist|\bI run\b|run titles|I went from writing/.test(about + home));
+		for (const path of ["projects/myrodex/index.html", "about/index.html"]) {
+			for (const url of ["https://www.linkedin.com/in/richterpascal/", "https://jacktigges.com/"])
+				assert(pages.get(path).links.includes(url));
+		}
+		for (const path of ["projects/birthday-problem/index.html", "about/index.html"]) assert(pages.get(path).links.includes(paperURL));
+		assert(!paths.some((path) => /geburtstagsparadoxon|birthday.*\.pdf|tenorm-sources/.test(path)));
+		const writing = read(join(dir, "writing/index.html"));
+		assert(writing.includes(schoolPost.title) && !writing.includes("schulsystem-2022.pdf"));
+		assert(!paths.some((path) => /before-the-words|original-ideas|import-a-proof|from-bots-to-nativeview|interfaces\.jpg/.test(path)));
+		const school = read(join(dir, schoolPost.path.slice(1) + "index.html"));
+		assert(school.includes('<html lang="de"'));
+		assert(school.indexOf('class="retrospective"') < school.indexOf('class="archive-line"'));
+		assert(school.indexOf('id="fazit"') < school.indexOf("schulsystem-2022.pdf"));
+		assert.equal((school.match(/<h2 id=/g) || []).length, 10);
+		assert(school.includes("Schüler*innen") && !school.includes("<em>innen"));
+		for (const path of ["projects/phishing-support/index.html", "projects/tenorm/index.html", "projects/pi-harness/index.html"]) {
+			const canonical = "https://samuelscheit.com/" + path.replace("index.html", "");
+			assert(read(join(dir, "feed.xml")).includes("<link>" + canonical + "</link>"));
+		}
+		const tenorm = read(join(dir, "projects/tenorm/index.html"));
+		assert(tenorm.includes("V ZR 8/19") && tenorm.includes("known gaps") && tenorm.includes("V_ZR_148-21.pdf"));
+		assert(!tenorm.includes('data-demo="rule"'));
+		assert.equal((tenorm.match(/<dd><strong>(Yes|No)\.<\/strong>/g) || []).length, 3);
+		const frames = read(join(dir, "projects/puppeteer-stream/index.html"));
+		assert.equal((frames.match(/class="still /g) || []).length, 8);
+		assert.equal((frames.match(/class="still missed/g) || []).length, 2);
+		assert(frames.includes("1.500 s") && frames.includes("Frame 47") && !frames.includes("Frame number"));
+		const journal = read(join(dir, "projects/pi-harness/index.html"));
+		assert.equal((journal.match(/class="trial"/g) || []).length, 3);
+		assert(journal.includes("What counted as a request?") && journal.includes("0db860f93ba0e0d6bdf4b56b22779e4da5fa8ae7"));
 		const election = "blog/2025/bundestagswahl/index.html";
 		const federal = pages
 			.get(election)
@@ -104,16 +174,18 @@ for (const mode of ["preview", "dist"]) {
 		assert.equal(federal.length, 2207);
 		assert.equal(federal.filter((s) => /land-8\/wahlkreis-25[89]\.html$/.test(s)).length, 18);
 		assert.equal(pages.get("blog/2024/react-native-skia-list/index.html").links.filter((link) => link.endsWith(".mp4")).length, 3);
-		assert.equal((read(join(dir, "feed.xml")).match(/<item>/g) || []).length, stories.length + 4);
+		assert.equal((read(join(dir, "feed.xml")).match(/<item>/g) || []).length, stories.length + posts.length);
 		assert.match(read(join(dir, "sitemap.xml")), /projects\/tenorm\//);
 		assert.match(read(join(dir, "site.css")), local ? /data:font\/woff2/ : /fonts\/geist.woff2/);
 	});
 }
 
 test("Updating facts preserves attribution, editorial fields and contribution URLs", async () => {
-	const { mergeFacts, repository } = await import("../data/refresh.mjs");
+	const { mergeFacts } = await import("../data/refresh.mjs");
 	const row = {
-		url: contributionURL,
+		url: "https://github.com/WhiskeySockets/Baileys",
+		commits: 1,
+		prs: 2,
 		name: "Baileys",
 		kind: "Contributions",
 		year: 2023,
@@ -127,10 +199,27 @@ test("Updating facts preserves attribution, editorial fields and contribution UR
 		isPrivate: false,
 		isArchived: false,
 		primaryLanguage: { name: "JavaScript" },
+		defaultBranchRef: { target: { history: { totalCount: 24 } } },
 		description: "unreviewed",
 		url: "https://example.org",
 	};
-	assert.deepEqual(mergeFacts([row], { r0: data })[0], { ...row, tech: "JavaScript", archived: false });
+	const verified = mergeFacts([row], { r0: data, p0: { issueCount: 4 } })[0];
+	assert.deepEqual(verified, { ...row, tech: "JavaScript", archived: false, commits: 24, prs: 4 });
+	assert.deepEqual(
+		histories(verified).map((h) => h.href),
+		[contributionURL, row.url + "/commits?author=samuelscheit"],
+	);
+	assert.deepEqual(
+		histories({ ...verified, prs: 0 }).map((h) => h.href),
+		[row.url + "/commits?author=samuelscheit"],
+	);
+	assert.deepEqual(
+		histories({ ...verified, commits: 0 }).map((h) => h.href),
+		[contributionURL],
+	);
+	assert.throws(() => mergeFacts([row], { r0: data }));
+	for (const n of [undefined, -1, 0.3, "7", null, Infinity]) assert.throws(() => mergeFacts([row], { r0: data, p0: { issueCount: n } }));
+	assert.throws(() => histories({ ...verified, prs: 0, commits: 0 }));
 	assert.equal(mergeFacts([{ url: "https://github.com.evil.example/org/project", name: "private" }], {})[0].name, "private");
 	for (const entry of [
 		undefined,
@@ -138,6 +227,22 @@ test("Updating facts preserves attribution, editorial fields and contribution UR
 		{ ...data, visibility: "INTERNAL" },
 		{ ...data, nameWithOwner: "elsewhere/elsewhere" },
 	]) {
-		assert.throws(() => mergeFacts([row], { r0: entry }));
+		assert.throws(() => mergeFacts([row], { r0: entry, p0: { issueCount: 4 } }));
 	}
+});
+
+test("Replay preserves every finding while dispatching only one conversation", async () => {
+	const { demos } = await import("../templates/experiments.mjs");
+	const results = [...demos.dispatch.matchAll(/class="dispatch-result"( hidden)?>([\s\S]*?)<p /g)];
+	assert.deepEqual(
+		results.map(([, hidden, html]) => ({
+			hidden: Boolean(hidden),
+			attempts: [...html.matchAll(/class="bubbles"[^>]*>([\s\S]*?)<\/div>/g)].map(([, row]) => (row.match(/i-bubble/g) || []).length),
+		})),
+		[
+			{ hidden: true, attempts: [1, 1] },
+			{ hidden: true, attempts: [4, 1] },
+			{ hidden: false, attempts: [40, 1] },
+		],
+	);
 });

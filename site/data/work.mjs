@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { histories } from "./github.mjs";
 
 const entries = JSON.parse(readFileSync(new URL("./projects.json", import.meta.url)));
 const features = [
@@ -10,7 +11,7 @@ const features = [
 		category: "Developer tools",
 		year: "2026",
 		title: "Can one app feel native everywhere?",
-		intro: "A messenger taught me the cost of making a single list feel right. NativeView is my attempt to solve more of that problem once, across platforms.",
+		intro: "I’m building a Rust UI engine with a shared API for native apps and the web. A chat list shows which parts of a screen can be shared and what the platform already does well.",
 		links: [
 			["NativeView", "https://nativeview.org/"],
 			["Source code", "https://github.com/nativeview/nativeview"],
@@ -19,12 +20,12 @@ const features = [
 	{
 		name: "Tenorm",
 		slug: "tenorm",
-		summary: "Tracing the rules behind a legal decision.",
+		summary: "Showing which legal claims depend on which facts.",
 		role: "Creator",
-		category: "Formal methods",
+		category: "Legal software",
 		year: "2026",
-		title: "What can a computer actually check about a legal case?",
-		intro: "It started with an exercise in economics and law class. Every time we got a new case, we worked through a familiar set of questions. I wanted to know which parts a computer could take over.",
+		title: "What if a lawyer could rerun an argument?",
+		intro: "In school we worked through legal cases using the same steps over and over. I wanted to know which parts a computer could do. A court case about a test drive shows how far that idea goes.",
 		links: [["Visit Tenorm", "https://tenorm.legal/"]],
 	},
 	{
@@ -35,7 +36,7 @@ const features = [
 		category: "Esports",
 		year: "2025 – present",
 		title: "The work behind a single match",
-		intro: "I started Myrodex with Pascal Richter to help esports organizations run their teams. A match looked like a calendar entry until we started asking who needed to know when it changed.",
+		intro: "I co-founded Myrodex to help esports organizations run their teams. A single match connects the lineup, the calendar and a different way of recording results for each game.",
 		links: [["Early access", "https://myrodex.gg/"]],
 	},
 	{
@@ -46,7 +47,7 @@ const features = [
 		category: "Messaging",
 		year: "Started 2021",
 		title: "One inbox for people on different apps",
-		intro: "I knew exactly who I wanted to write to. I just couldn’t remember where we’d been talking. Respond started with that problem and took me all the way down to the rendering of a single message.",
+		intro: "I wanted one place to write to my friends on different messengers. Respond started as a client for Discord and Fosscord and grew into a unified inbox.",
 		links: [
 			["Open-source work", "https://github.com/respondchat"],
 			["My Baileys contributions", "https://github.com/WhiskeySockets/Baileys/pulls?q=is%3Apr+author%3Asamuelscheit"],
@@ -60,7 +61,7 @@ const features = [
 		category: "Open source",
 		year: "Founded 2021",
 		title: "From Discord bots to our own chat server",
-		intro: "I used Discord to talk to friends and write bots. Losing them made me wonder how much of that experience we could own ourselves.",
+		intro: "I wanted to keep talking to my friends and using the bots I’d written, with the option of running the chat service myself.",
 		links: [
 			["Visit Spacebar", "https://spacebar.chat/"],
 			["Source code", "https://github.com/spacebarchat/spacebarchat"],
@@ -83,15 +84,33 @@ const features = [
 	{
 		name: "pi-harness",
 		slug: "pi-harness",
-		summary: "Testing a coding agent on the work I do every day.",
+		summary: "Running experiments on my own coding agent.",
 		role: "Creator",
 		category: "Developer tools",
 		year: "2026",
-		title: "One failure started 21 repair threads",
-		intro: "The agent did exactly what I had asked. The mistake was in how I had divided up the work. Here’s what happened and how I changed the system I use to write software.",
+		title: "I let my coding agent run experiments on itself",
+		intro: "An automated experiment predicted that shorter shell output would save $1,100 a week at list prices. The next morning the harness stopped the trial. The result is in the Git history.",
 		links: [
 			["Source code", "https://github.com/samuelscheit/pi-harness"],
-			["Read the fix", "https://github.com/samuelscheit/pi-harness/commit/ed35c34cd5a4463d4ece4561ab2d386cbbe3ece9"],
+			[
+				"Session analysis",
+				"https://github.com/samuelscheit/pi-harness/blob/009724f432d2704f5c59a185a24f547be4e5a679/docs/research/context-engineering/07-evidence-from-our-sessions.md",
+			],
+		],
+	},
+	{
+		name: "Phishing Support",
+		slug: "phishing-support",
+		summary: "Following a phishing report after it leaves my inbox.",
+		role: "Creator",
+		category: "Security",
+		year: "2026",
+		title: "What happens after you report a phishing email?",
+		intro: "Every time I reported a phishing email, I had to work out who could act on it. If the message linked to a website, the work started again. I built Phishing Support to automate it.",
+		links: [
+			["Phishing.Support", "https://phishing.support/"],
+			["About the project", "https://phishing.support/info"],
+			["Source code", "https://github.com/samuelscheit/phishing.support"],
 		],
 	},
 	{
@@ -101,8 +120,8 @@ const features = [
 		role: "Creator",
 		category: "Browser tools",
 		year: "Started 2020",
-		title: "When a screen recording needs to become a video export",
-		intro: "I wrote a library for recording a browser tab. Years later, a team building a subtitle editor found it. Their project taught me how different two ways of producing a video can be.",
+		title: "Why recording a browser tab wasn’t enough",
+		intro: "PHONT found my library for recording Chrome tabs and asked for help exporting animated subtitles. A missed frame shows why those two jobs need different approaches.",
 		links: [
 			["Source code", "https://github.com/samuelscheit/puppeteer-stream"],
 			["npm package", "https://www.npmjs.com/package/puppeteer-stream"],
@@ -116,8 +135,8 @@ const features = [
 		category: "Computer architecture",
 		year: "2023",
 		title: "How many people need to be in the room?",
-		intro: "A probability puzzle led three of us at TUM into the details of logarithms, square roots and what it means to optimize the right thing.",
-		links: [],
+		intro: "At TUM we compared ways to approximate logarithms and square roots. In the birthday problem, a small numerical error can change the number of people you need by one.",
+		links: [["Paper on GitHub · PDF, German", "https://github.com/samuelscheit/birthday-problem/blob/main/geburtstagsparadoxon.pdf"]],
 	},
 ];
 const storyByName = new Map(features.map((s) => [s.name, s]));
@@ -130,8 +149,9 @@ const articles = new Map([
 export const catalog = entries.map((item, index) => {
 	const story = storyByName.get(item.name);
 	const headline = story?.summary ?? item.desc;
-	const route = story ? `/projects/${story.slug}/` : (articles.get(item.name) ?? item.url);
-	return { ...item, headline, route, story, order: index };
+	const contributions = histories(item);
+	const route = story ? `/projects/${story.slug}/` : (articles.get(item.name) ?? contributions[0]?.href ?? item.url);
+	return { ...item, headline, route, story, contributions, order: index };
 });
 export const stories = features.map((s) => {
 	const project = catalog.find((p) => p.name === s.name);

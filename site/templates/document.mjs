@@ -35,7 +35,7 @@ export function document({
   <script>try{const theme=localStorage.getItem('scheit.theme');if(theme==='dark'||theme==='light')document.documentElement.dataset.theme=theme}catch{}</script>
   <link rel="stylesheet" href="/site.css">
   <noscript><style>
-    .theme-toggle,.mobile-nav,.catalog-tools,[data-copy],.explore-options,.range-label,.election-data>div:first-child{display:none!important}
+    .theme-toggle,.mobile-nav,.catalog-tools,.contribution-order,[data-copy],.explore-options,.range-label,.election-data>div:first-child{display:none!important}
     @media(max-width:750px){
       .masthead{flex-wrap:wrap;height:auto;margin-top:12px}
       .masthead nav{display:flex;position:static;order:3;gap:18px;width:100%;margin:0;padding:0;box-shadow:none}

@@ -41,7 +41,9 @@ function page(props) {
 rmSync(root, { recursive: true, force: true });
 for (const dir of ["media", "fonts"]) cpSync(file(dir), join(root, dir), { recursive: true });
 out(".well-known/discord", load("../public/.well-known/discord"));
-const styles = ["base", "covers", "projects", "reading", "story", "experiments"].map((s) => load("styles/" + s + ".css")).join("\n");
+const styles = ["base", "covers", "projects", "reading", "story", "experiments", "editorial", "trials"]
+	.map((s) => load("styles/" + s + ".css"))
+	.join("\n");
 for (const [from, to] of [
 	["../pages/blog/2024/react-native-skia-list", "skia"],
 	["../pages/blog/2025/bundestagswahl", "election"],
@@ -83,13 +85,13 @@ page({
 	path: "/about/",
 	title: "About",
 	section: "About",
-	description: "How Minecraft servers, Discord bots and a messenger led to building a UI engine in Rust.",
+	description: "Samuel Scheit on Minecraft servers, Spacebar, Respond, studying at TUM and building Tenorm, Myrodex and NativeView.",
 	content: aboutPage(),
 });
 const cases = stories.map(projectStory);
 const posts = writingPages();
 for (const entry of [...cases, ...posts]) page(entry);
-const news = [posts[0], ...cases, ...posts.slice(1)];
+const news = [...cases, ...posts];
 out(
 	"feed.xml",
 	`<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel>

@@ -9,7 +9,7 @@ I built [Discord Bot Client](https://github.com/samuelscheit/discord-bot-client)
   <figcaption>Discord Bot Client, the project that led me to start working on a server.</figcaption>
 </figure>
 
-Starting over with a completely different chat service had a catch. All my friends were still on Discord. So were the communities, bots and libraries that had made me want to build things in the first place.
+I wanted to be independent of Discord. I also wanted to keep talking to my friends and using the bots and libraries that already worked with it.
 
 ## What should stay familiar?
 
@@ -25,16 +25,16 @@ A server that accepts the request but sends an unexpected event can look fine to
 
 ## When two people solve the same problem
 
-As people from around the world joined the project, another kind of compatibility started to matter. Someone could spend days implementing a feature while another person was doing the same thing on a different branch. Sometimes they disagreed about what the feature should do.
+I worked with contributors from all over the world. Coordinating that work was one of the biggest things I learned on Spacebar. Sometimes two people worked on the same feature independently. Other times people had different ideas of what the feature should do.
 
-I learned to ask different questions before starting work. Has anyone picked this up? Which behavior are we trying to preserve? Which decision is still open? A short conversation early on could save two people a week of work and a painful choice about which implementation to keep.
+Compatibility added another constraint. A change to the format of a message could affect a client, a bot and a library maintained by three different groups of people.
 
-There were also disagreements about conduct and direction. An open-source project needs someone willing to make those conversations happen. That part of the job was new to me. It’s one of the things I remember most from Fosscord.
+There were also disagreements about conduct and the direction of the project. Managing an open-source community meant dealing with all of that alongside the code.
 
 ## The next question was about the client
 
-A server we controlled gave us the opportunity to build an independent client. I wanted it to connect to both Discord and Fosscord. Once I started thinking about that boundary, two networks seemed like an arbitrary place to stop.
+I wanted an independent client that could connect to both Discord and Fosscord. If it could handle two networks, why limit it to those two?
 
-Some of the people I wanted to talk to used Telegram. Others used WhatsApp. In December 2021 I started [Respond](/projects/respond/), with a different idea of what the first screen of a messenger ought to show.
+In December 2021 I started [Respond](/projects/respond/) with the goal of bringing conversations from different messengers, including WhatsApp and Telegram, into a single inbox.
 
 [Explore Spacebar](https://spacebar.chat/) · [First server commit](https://github.com/spacebarchat/server/commit/38d66df4e2a2848c883cf982e5aa9259a165d770) · [Read the documentation](https://docs.spacebar.chat/)

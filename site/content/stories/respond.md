@@ -2,7 +2,7 @@
 
 My original plan was to make a client for [Fosscord and Discord](/projects/spacebar/). I was still at school when I started the repository in December 2021. The project was called Trant at first. Later it became Respond.
 
-I kept coming back to a small annoyance. If I wanted to write to someone, the first decision I had to make was which app to open. Sometimes I’d open two or three before finding our conversation. I wanted the first thing I picked to be the person.
+I wanted one place to write to all my friends without checking each messenger separately. Connecting the same client to WhatsApp and Telegram as well as Discord and Fosscord was the next step.
 
 ## The difference between a contact and an account
 
@@ -16,9 +16,9 @@ I spent a lot of time learning how WhatsApp handled devices, encryption, message
 
 ## What if I close the app immediately after sending?
 
-This is my favorite way to examine the design of an inbox. Tap Send and close the app before the network responds. On the next launch, should the message be there? Does the app still know it needs to send it?
+Tap Send and close the app before the network responds. On the next launch, should the message be there? Does the app still know it needs to send it?
 
-In the Rust runtime design, I give the message a local ID before making an outgoing request. The visible message, the record of pending work and the first entries in the change log go into one database transaction.
+Respond’s Rust runtime design assigns a local ID to the message before making an outgoing request. The visible message, the record of pending work and the first entries in the change log go into one database transaction.
 
 <!-- demo:respond -->
 
@@ -32,10 +32,10 @@ A correct inbox can still feel awful to use. I ran into two different delays in 
 
 During startup, making large collections of objects observable took time. That led to [Faster MobX](https://github.com/respondchat/faster-mobx). While scrolling, the cost came from laying out and drawing complex rows. A single message might include a photo, reactions, a reply and several gestures. That turned into [Skia List](/blog/2024/react-native-skia-list/).
 
-It would have been easy to call both problems “React Native is slow.” That diagnosis wouldn’t have told me what to change. One problem existed before the first useful screen appeared. The other showed up long after it was visible.
+One delay happened before the first useful screen appeared. The other showed up while scrolling. Improving startup time wouldn’t fix the missing rows.
 
 ## What I carried into NativeView
 
-I started Respond to give different messaging services a common interface. Along the way I’d spent years figuring out which parts of an app could be shared and which details had to stay specific to each platform.
+With Respond I wanted a common API for different messaging services. With [NativeView](/projects/nativeview/) I’m trying to do something similar for application interfaces on different platforms.
 
-In [NativeView](/projects/nativeview/) I’m asking the same question about the interface itself. A messaging app is still a good test. If the abstraction works for a button but falls apart on a chat screen, I have more work to do.
+For a chat screen, the shared part might be which messages to display and how to lay out a reply. The phone’s own scroll view can handle the gesture and the way the list slows down after you lift your finger.

@@ -95,23 +95,27 @@
   },
   {
     "name": "xnacly/sqleibniz",
-    "desc": "Static analysis and language server support for SQL.",
+    "desc": "SARIF output for a SQL analyzer.",
     "year": 2026,
     "tech": "Rust",
     "url": "https://github.com/xnacly/sqleibniz",
     "archived": false,
     "kind": "Contributions",
-    "glyph": "database"
+    "glyph": "database",
+    "commits": 2,
+    "prs": 1
   },
   {
     "name": "xnacly/steelray",
-    "desc": "A hobby kernel written in Rust.",
+    "desc": "A fix for the kernel’s startup trampoline.",
     "year": 2026,
     "tech": "Rust",
     "url": "https://github.com/xnacly/steelray",
     "archived": false,
     "kind": "Contributions",
-    "glyph": "cpu"
+    "glyph": "cpu",
+    "commits": 2,
+    "prs": 1
   },
   {
     "name": "Myrodex",
@@ -209,74 +213,88 @@
   },
   {
     "name": "cccb/servicepoint",
-    "desc": "A library for the CCC Berlin Service Point display.",
+    "desc": "Connected the Berlin Service Point display project to my browser client.",
     "year": 2025,
     "tech": "Rust",
     "url": "https://github.com/cccb/servicepoint",
     "archived": false,
     "kind": "Contributions",
-    "icon": "cccb"
+    "icon": "cccb",
+    "commits": 1,
+    "prs": 1
   },
   {
     "name": "langchain-ai/langchainjs",
-    "desc": "The JavaScript implementation of LangChain.",
+    "desc": "Support for setting the service tier on OpenAI chat requests.",
     "year": 2025,
     "tech": "TypeScript",
     "url": "https://github.com/langchain-ai/langchainjs",
     "archived": false,
     "kind": "Contributions",
     "banner": "langchainjs",
-    "icon": "langchain-ai"
+    "icon": "langchain-ai",
+    "commits": 2,
+    "prs": 1
   },
   {
     "name": "LinusU/react-native-get-random-values",
-    "desc": "Random values in React Native.",
+    "desc": "Faster generation of Base64-encoded random bytes on Android.",
     "year": 2025,
     "tech": "Swift",
     "url": "https://github.com/LinusU/react-native-get-random-values",
     "archived": false,
     "kind": "Contributions",
-    "glyph": "shuffle"
+    "glyph": "shuffle",
+    "commits": 1,
+    "prs": 1
   },
   {
     "name": "oblador/react-native-keychain",
-    "desc": "Keychain support for React Native.",
+    "desc": "Support for selecting a keychain access group when reading credentials.",
     "year": 2025,
     "tech": "Kotlin",
     "url": "https://github.com/oblador/react-native-keychain",
     "archived": false,
     "kind": "Contributions",
-    "glyph": "key-round"
+    "glyph": "key-round",
+    "commits": 1,
+    "prs": 1
   },
   {
     "name": "OP-Engineering/op-sqlite",
-    "desc": "SQLite bindings for React Native.",
+    "desc": "A fix for an undefined database open function.",
     "year": 2025,
     "tech": "C",
     "url": "https://github.com/OP-Engineering/op-sqlite",
     "archived": false,
     "kind": "Contributions",
-    "icon": "op-engineering"
+    "icon": "op-engineering",
+    "commits": 1,
+    "prs": 1
   },
   {
     "name": "xnacly/gtk-hello-world",
-    "desc": "A minimal GTK application.",
+    "desc": "A file watcher and build script for a small GTK app.",
     "year": 2025,
     "tech": "C++",
     "url": "https://github.com/xnacly/gtk-hello-world",
     "archived": false,
     "kind": "Contributions",
-    "glyph": "app-window"
+    "glyph": "app-window",
+    "commits": 1,
+    "prs": 1
   },
   {
     "name": "xnacly/purple-garden",
-    "desc": "A scripting language focused on performance.",
+    "desc": "Tests that compare the same program in the interpreter and JIT compiler.",
     "year": 2025,
     "tech": "Rust",
     "url": "https://github.com/xnacly/purple-garden",
     "archived": false,
     "kind": "Contributions",
-    "glyph": "code-xml"
+    "glyph": "code-xml",
+    "commits": 5,
+    "prs": 12
   },
   {
     "name": "React Native Skia List",
@@ -323,63 +341,75 @@
   },
   {
     "name": "dominicstop/react-native-ios-utilities",
-    "desc": "Utilities for iOS development with React Native.",
+    "desc": "A compatibility fix for the React Native 0.76 props parser.",
     "year": 2024,
     "tech": "Swift",
     "url": "https://github.com/dominicstop/react-native-ios-utilities",
     "archived": false,
     "kind": "Contributions",
-    "glyph": "smartphone"
+    "glyph": "smartphone",
+    "commits": 2,
+    "prs": 1
   },
   {
     "name": "laptou/jsi-rs",
-    "desc": "I contributed iOS support for Rust integration with React Native.",
+    "desc": "iOS support and an example of calling Rust from React Native.",
     "year": 2024,
     "tech": "Rust",
     "url": "https://github.com/laptou/jsi-rs",
     "archived": false,
     "kind": "Contributions",
-    "glyph": "code-xml"
+    "glyph": "code-xml",
+    "commits": 1,
+    "prs": 1
   },
   {
     "name": "React Native Skia",
-    "desc": "I contributed an iOS ProMotion fix for 120 Hz rendering.",
+    "desc": "120 Hz drawing on iOS, Mac Catalyst support and web paragraph styles.",
     "year": 2024,
     "tech": "TypeScript",
     "url": "https://github.com/wcandillon/react-native-skia",
     "archived": false,
     "kind": "Contributions",
-    "icon": "react"
+    "icon": "react",
+    "commits": 2,
+    "prs": 5
   },
   {
     "name": "respondchat/c-go-interop",
-    "desc": "Testing calls from C++ into Go.",
+    "desc": "Integration work on a small C++ and Go interoperability test.",
     "year": 2024,
     "tech": "Go",
     "url": "https://github.com/respondchat/c-go-interop",
     "archived": false,
     "kind": "Contributions",
-    "icon": "respondchat"
+    "icon": "respondchat",
+    "commits": 1,
+    "prs": 0
   },
   {
     "name": "surrealdb/docs.surrealdb.com",
-    "desc": "SurrealDB documentation.",
+    "desc": "An example of filtering the results of a SELECT subquery.",
     "year": 2024,
     "tech": "HTML",
     "url": "https://github.com/surrealdb/docs.surrealdb.com",
     "archived": false,
     "kind": "Contributions",
-    "icon": "surrealdb"
+    "icon": "surrealdb",
+    "commits": 1,
+    "prs": 1
   },
   {
     "name": "surrealdb/surrealdb.js",
-    "desc": "JavaScript SDK for SurrealDB.",
+    "desc": "Show the error returned by the database in the JavaScript client.",
     "year": 2024,
     "tech": "TypeScript",
     "url": "https://github.com/surrealdb/surrealdb.js",
     "archived": false,
     "kind": "Contributions",
-    "icon": "surrealdb"
+    "icon": "surrealdb",
+    "commits": 1,
+    "prs": 1
   },
   {
     "name": "Faster MobX",
@@ -396,7 +426,7 @@
     "year": 2023,
     "tech": "C",
     "desc": "David Lorenzini, Leonard Hintz and I compared ways to approximate square roots and logarithms in a computer architecture lab at TUM.",
-    "url": "",
+    "url": "https://github.com/samuelscheit/birthday-problem",
     "kind": "Projects",
     "archived": false,
     "glyph": "cake",
@@ -424,23 +454,27 @@
   },
   {
     "name": "discord-userdoccers/discord-protos",
-    "desc": "Protocol definitions for Discord settings.",
+    "desc": "Automated updates to protocol definitions and npm packaging.",
     "year": 2023,
     "tech": "TypeScript",
     "url": "https://github.com/discord-userdoccers/discord-protos",
     "archived": false,
     "kind": "Contributions",
-    "icon": "discord-userdoccers"
+    "icon": "discord-userdoccers",
+    "commits": 9,
+    "prs": 3
   },
   {
     "name": "Baileys",
-    "desc": "My contributions to an open-source messaging library, from my work on Respond.",
+    "desc": "Mobile messaging support and a fix for duplicate sends to the sender’s own device.",
     "year": 2023,
     "tech": "TypeScript",
-    "url": "https://github.com/WhiskeySockets/Baileys/pulls?q=is%3Apr+author%3Asamuelscheit",
+    "url": "https://github.com/WhiskeySockets/Baileys",
     "archived": false,
     "kind": "Contributions",
-    "icon": "whiskeysockets"
+    "icon": "whiskeysockets",
+    "commits": 24,
+    "prs": 4
   },
   {
     "name": "JS decompiler",
@@ -464,33 +498,39 @@
   },
   {
     "name": "dominicstop/react-native-ios-context-menu",
-    "desc": "Native iOS context menus for React Native.",
+    "desc": "Mac Catalyst builds and a fix for React Native code generation.",
     "year": 2022,
     "tech": "TypeScript",
     "url": "https://github.com/dominicstop/react-native-ios-context-menu",
     "archived": false,
     "kind": "Contributions",
-    "glyph": "list"
+    "glyph": "list",
+    "commits": 3,
+    "prs": 2
   },
   {
     "name": "medooze/semantic-sdp-js",
-    "desc": "Parsing and representing WebRTC session descriptions.",
+    "desc": "A type correction for expanding WebRTC stream descriptions.",
     "year": 2022,
     "tech": "JavaScript",
     "url": "https://github.com/medooze/semantic-sdp-js",
     "archived": false,
     "kind": "Contributions",
-    "icon": "medooze"
+    "icon": "medooze",
+    "commits": 1,
+    "prs": 1
   },
   {
     "name": "trantlabs/emoji-mashup",
-    "desc": "Combining emoji into new designs.",
+    "desc": "An API endpoint for custom emoji.",
     "year": 2022,
     "tech": "TypeScript",
     "url": "https://github.com/trantlabs/emoji-mashup",
     "archived": false,
     "kind": "Contributions",
-    "icon": "trantlabs"
+    "icon": "trantlabs",
+    "commits": 1,
+    "prs": 0
   },
   {
     "name": "Spacebar",
@@ -590,103 +630,123 @@
   },
   {
     "name": "react-native-webview/react-native-webview",
-    "desc": "Embedding web content in React Native applications.",
+    "desc": "Long presses and gesture recognition on macOS.",
     "year": 2021,
     "tech": "TypeScript",
     "url": "https://github.com/react-native-webview/react-native-webview",
     "archived": false,
     "kind": "Contributions",
-    "icon": "react-native-webview"
+    "icon": "react-native-webview",
+    "commits": 1,
+    "prs": 1
   },
   {
     "name": "spacebarchat/docs",
-    "desc": "Spacebar documentation.",
+    "desc": "Self-hosting instructions, configuration and logging options.",
     "year": 2021,
     "tech": "",
     "url": "https://github.com/spacebarchat/docs",
     "archived": false,
     "kind": "Contributions",
-    "icon": "spacebarchat"
+    "icon": "spacebarchat",
+    "commits": 81,
+    "prs": 0
   },
   {
     "name": "spacebarchat/fosscord-web-client",
-    "desc": "An early web client for Fosscord.",
+    "desc": "Translation updates for the original Fosscord web client.",
     "year": 2021,
     "tech": "TypeScript",
     "url": "https://github.com/spacebarchat/fosscord-web-client",
     "archived": true,
     "kind": "Contributions",
-    "icon": "spacebarchat"
+    "icon": "spacebarchat",
+    "commits": 4,
+    "prs": 54
   },
   {
     "name": "spacebarchat/landingpage",
-    "desc": "The Spacebar project website.",
+    "desc": "The second version of the Fosscord website and its build workflow.",
     "year": 2021,
     "tech": "HTML",
     "url": "https://github.com/spacebarchat/landingpage",
     "archived": false,
     "kind": "Contributions",
-    "icon": "spacebarchat"
+    "icon": "spacebarchat",
+    "commits": 58,
+    "prs": 2
   },
   {
     "name": "spacebarchat/themes",
-    "desc": "Themes and interface experiments for Fosscord.",
+    "desc": "Initial setup for the project’s theme repository.",
     "year": 2021,
     "tech": "",
     "url": "https://github.com/spacebarchat/themes",
     "archived": false,
     "kind": "Contributions",
-    "icon": "spacebarchat"
+    "icon": "spacebarchat",
+    "commits": 2,
+    "prs": 0
   },
   {
     "name": "spacebarchat/voice-gateway",
-    "desc": "Voice connections for Spacebar.",
+    "desc": "Voice connections and channel member lists.",
     "year": 2021,
     "tech": "TypeScript",
     "url": "https://github.com/spacebarchat/voice-gateway",
     "archived": false,
     "kind": "Contributions",
-    "icon": "spacebarchat"
+    "icon": "spacebarchat",
+    "commits": 65,
+    "prs": 0
   },
   {
     "name": "Trenite/Lambert-gateway",
-    "desc": "A gateway for a Discord bot framework.",
+    "desc": "Initial work on the gateway for the Lambert bot framework.",
     "year": 2021,
     "tech": "TypeScript",
     "url": "https://github.com/Trenite/Lambert-gateway",
     "archived": false,
     "kind": "Contributions",
-    "icon": "trenite"
+    "icon": "trenite",
+    "commits": 3,
+    "prs": 0
   },
   {
     "name": "x127f/spotify-user-utils",
-    "desc": "Organizing music playlists by genre.",
+    "desc": "Genre labels, progress indicators and a redirect fix.",
     "year": 2021,
     "tech": "TypeScript",
     "url": "https://github.com/x127f/spotify-user-utils",
     "archived": false,
     "kind": "Contributions",
-    "glyph": "music-2"
+    "glyph": "music-2",
+    "commits": 21,
+    "prs": 0
   },
   {
     "name": "x127f/timetable-generator",
-    "desc": "A flexible scheduling tool.",
+    "desc": "An editor for scheduling rules and the code that applies them.",
     "year": 2021,
     "tech": "TypeScript",
     "url": "https://github.com/x127f/timetable-generator",
     "archived": true,
     "kind": "Contributions",
-    "glyph": "calendar"
+    "glyph": "calendar",
+    "commits": 13,
+    "prs": 0
   },
   {
     "name": "xnacly/tokenchecker-website",
-    "desc": "An early web utility.",
+    "desc": "A correction to an account status label.",
     "year": 2021,
     "tech": "JavaScript",
     "url": "https://github.com/xnacly/tokenchecker-website",
     "archived": false,
     "kind": "Contributions",
-    "glyph": "globe"
+    "glyph": "globe",
+    "commits": 1,
+    "prs": 1
   },
   {
     "name": "Carcassonne AI",
@@ -764,64 +824,76 @@
   },
   {
     "name": "discordjs/Commando",
-    "desc": "A command framework for Discord bots.",
+    "desc": "A fix for commands that identify a voice channel by its ID.",
     "year": 2020,
     "tech": "JavaScript",
     "url": "https://github.com/discordjs/Commando",
     "archived": true,
     "kind": "Contributions",
-    "icon": "discordjs"
+    "icon": "discordjs",
+    "commits": 1,
+    "prs": 1
   },
   {
     "name": "E-Edu/frontend",
-    "desc": "Frontend for a collaborative education project.",
+    "desc": "Sign-in and registration dialogs, styles and Sass support.",
     "year": 2020,
     "tech": "TypeScript",
     "url": "https://github.com/E-Edu/frontend",
     "archived": true,
     "kind": "Contributions",
-    "icon": "e-edu"
+    "icon": "e-edu",
+    "commits": 4,
+    "prs": 15
   },
   {
     "name": "spacebarchat/server",
-    "desc": "The open-source server behind Spacebar.",
+    "desc": "Server architecture, message delivery, threads and gateway behavior.",
     "year": 2020,
     "tech": "TypeScript",
     "url": "https://github.com/spacebarchat/server",
     "archived": false,
     "kind": "Contributions",
     "banner": "spacebarchat",
-    "icon": "spacebarchat"
+    "icon": "spacebarchat",
+    "commits": 1903,
+    "prs": 66
   },
   {
     "name": "trantlabs/missing-native-js-functions",
-    "desc": "A JavaScript utility library with no dependencies.",
+    "desc": "Date arithmetic and helpers for setting individual parts of a date.",
     "year": 2020,
     "tech": "TypeScript",
     "url": "https://github.com/trantlabs/missing-native-js-functions",
     "archived": false,
     "kind": "Contributions",
-    "icon": "trantlabs"
+    "icon": "trantlabs",
+    "commits": 153,
+    "prs": 4
   },
   {
     "name": "Trenite/Lambert-discord",
-    "desc": "A Discord bot framework.",
+    "desc": "Reorganized the bot framework and worked on its database and logging.",
     "year": 2020,
     "tech": "TypeScript",
     "url": "https://github.com/Trenite/Lambert-discord",
     "archived": true,
     "kind": "Contributions",
-    "icon": "trenite"
+    "icon": "trenite",
+    "commits": 40,
+    "prs": 0
   },
   {
     "name": "x127f/image-manipulation-api",
-    "desc": "Image processing for Trenite.",
+    "desc": "Caching, error handling and image generation for rank cards.",
     "year": 2020,
     "tech": "JavaScript",
     "url": "https://github.com/x127f/image-manipulation-api",
     "archived": true,
     "kind": "Contributions",
-    "glyph": "image"
+    "glyph": "image",
+    "commits": 125,
+    "prs": 0
   },
   {
     "name": "Database Browser",
@@ -845,13 +917,15 @@
   },
   {
     "name": "x127f/Odium-DEPRECATED",
-    "desc": "An archived project in the x127f organization.",
+    "desc": "Work on the web interface and Google API integration.",
     "year": 2019,
     "tech": "JavaScript",
     "url": "https://github.com/x127f/Odium-DEPRECATED",
     "archived": true,
     "kind": "Contributions",
-    "glyph": "package"
+    "glyph": "package",
+    "commits": 105,
+    "prs": 0
   },
   {
     "name": "GyKi",

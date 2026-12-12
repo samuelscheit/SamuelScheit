@@ -1,0 +1,186 @@
+/* Each question belongs to one party and one claim. */
+.prose .judgment {
+	border-block: 1px solid var(--ink);
+	padding-bottom: 4px;
+}
+.prose .judgment figcaption,
+.archive-line {
+	display: flex;
+	align-items: baseline;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: 5px 16px;
+	margin: 0;
+	padding: 15px 0;
+	font-size: 14px;
+	font-weight: 580;
+	color: var(--ink);
+}
+.judgment figcaption span,
+.archive-line span + span {
+	font-weight: 450;
+	color: var(--muted);
+}
+.judgment dl div {
+	padding: 20px 0 21px 42px;
+	border-top: 1px solid var(--line);
+}
+.judgment dt {
+	position: relative;
+	font-size: 18px;
+	font-weight: 620;
+	line-height: 1.4;
+}
+.judgment .i {
+	position: absolute;
+	left: -41px;
+	top: 2px;
+	color: var(--blue);
+}
+.judgment dd {
+	margin-top: 5px;
+	color: var(--mid);
+	font-size: 16px;
+	line-height: 1.55;
+}
+.judgment dd strong {
+	color: var(--ink);
+	font-weight: 630;
+}
+
+/* The same four instants on a live clock and on an export timeline. */
+.filmstrip {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: clamp(4px, 1vw, 9px);
+}
+.timestamps {
+	text-align: center;
+	margin-top: 24px;
+	font: 490 clamp(11px, 1.7vw, 14px)/1.4 var(--mono);
+	font-variant-numeric: tabular-nums;
+}
+.timestamps small {
+	display: block;
+	font:
+		490 12px/1.6 Geist,
+		sans-serif;
+	color: var(--muted);
+}
+.timestamps > :nth-child(2) {
+	color: var(--blue);
+	font-weight: 640;
+}
+.strip-label {
+	font-size: 14px;
+	font-weight: 575;
+	margin-block: 18px 7px;
+}
+.still {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 84px;
+	border-radius: 9px;
+	font-size: clamp(14px, 1.45vw, 20px);
+	font-weight: 620;
+	letter-spacing: -0.035em;
+	background: linear-gradient(145deg, #29255c, #5243b9);
+	color: white;
+}
+.still span {
+	padding: 1px 5px 2px;
+}
+.still.before span:first-child,
+.demo-frames[data-stalled] .missed span:first-child,
+.demo-frames:not([data-stalled]) .missed span:last-child,
+.still:not(.before, .missed) span:last-child {
+	color: #211b45;
+	background: #ffdd6b;
+	border-radius: 5px;
+}
+.demo-frames[data-stalled] .smooth-result,
+.demo-frames:not([data-stalled]) .stall-result {
+	display: none;
+}
+.prose .demo-frames figcaption {
+	font-size: 15px;
+	color: var(--mid);
+}
+.demo-frames figcaption small {
+	display: block;
+	margin-top: 10px;
+	font-size: 13px;
+	color: var(--muted);
+}
+
+/* Separate today's introduction from the 2022 text. */
+.retrospective p {
+	margin-top: 16px;
+}
+.retrospective h2 {
+	color: var(--blue);
+}
+.archive-line {
+	margin: 42px 0 25px;
+	border-block: 1px solid var(--ink);
+}
+.archive-line span:first-child {
+	font-size: 17px;
+	font-weight: 595;
+}
+.original-source {
+	padding: 22px 24px;
+	border-radius: 14px;
+	background: var(--soft);
+	margin-top: 42px;
+}
+.prose .original-source p {
+	font-size: 15px;
+	line-height: 1.55;
+	color: var(--mid);
+	margin-bottom: 14px;
+}
+.original-source a {
+	display: inline-flex;
+	gap: 5px 18px;
+	flex-wrap: wrap;
+	font-weight: 550;
+}
+.original-source a span {
+	font-weight: 450;
+}
+.prose blockquote p + p {
+	margin-top: 12px;
+}
+@media (max-width: 610px) {
+	.still {
+		flex-direction: column;
+		gap: 2px;
+		min-height: 76px;
+	}
+	.still span {
+		padding: 1px 4px;
+	}
+	.timestamps {
+		letter-spacing: -0.065em;
+		font-size: clamp(10px, 2.85vw, 13px);
+	}
+	.timestamps small {
+		font-size: 11px;
+		letter-spacing: -0.015em;
+	}
+	.judgment dl div {
+		padding-left: 32px;
+	}
+	.judgment .i {
+		left: -32px;
+		width: 20px;
+	}
+	.judgment dt {
+		font-size: 17px;
+	}
+	.original-source {
+		padding: 20px;
+	}
+}

@@ -1,12 +1,12 @@
 ## The missing row
 
-One of the hardest problems in my messenger was mundane. Flick a chat quickly enough and you could see a blank space where the next messages should be.
+Flick through a long chat quickly enough and you can see a blank space where the next messages should be.
 
 A message can contain a photo, a reply, reactions, a timestamp and a context menu. The list needs to know how much room each one takes, place the right rows on screen and keep responding to your finger. Everything gets harder when a few hundred old messages arrive at once.
 
-I spent years trying to make this work well in [Respond](/projects/respond/). Eventually I started wondering how much of that work I would have to repeat for the next app.
+I worked on startup and scrolling performance in the React Native app for [Respond](/projects/respond/). I wanted to share more of that work across platforms without giving up native behavior.
 
-## What Skia taught me
+## Rendering messages with Skia
 
 In 2024 I built a list renderer for React Native using Skia. I tried drawing directly from JavaScript, rendering offscreen images, recording pictures and finally updating the drawing tree directly. Each approach moved the cost somewhere else.
 
@@ -14,7 +14,7 @@ An offscreen image took pressure off the JavaScript thread, but moving images ar
 
 <!-- demo:skia -->
 
-That experiment answered a narrow question about a particular list on one phone. The [full benchmark and video](/blog/2024/react-native-skia-list/) explain the workload. I wouldn’t use those numbers to rank frameworks today. What stayed useful was the habit of asking which work a frame actually needed.
+The [full benchmark and video](/blog/2024/react-native-skia-list/) show the workload. These measurements describe a specific list on one phone in 2024. The useful comparison is how much work each approach required to draw the next frame.
 
 ## Sharing the description of a screen
 
@@ -38,22 +38,22 @@ fn Counter() -> impl View {
 }
 ```
 
-The same idea can drive a native control, a browser element or a drawing surface. Each has different strengths. A native scroll view already knows how to decelerate on its platform. A canvas gives you precise control over what gets drawn. On the web I want text, headings and links to have their usual meaning, even before the interactive code starts.
+The same idea can drive a native control, a browser element or a drawing surface. Each has different strengths. A native scroll view already knows how to decelerate on its platform. A canvas gives you precise control over what gets drawn. On the web a heading can be an actual HTML heading and a link can work before any interactive code runs.
 
 ## Let the phone predict the scroll
 
-Here’s a recent example of what I mean by sharing the work selectively. Near the end of a drag, UIKit gives the application a predicted stopping point. That’s useful information even if you have no intention of changing where the scroll will stop.
+Near the end of a drag, UIKit gives the application a predicted stopping point. That’s useful information even if you have no intention of changing where the scroll will stop.
 
-I use the prediction to prepare rows along the route. Preparing a whole long fling in advance could create exactly the burst of work I’m trying to avoid, so the iOS implementation bounds the extra distance to two viewport lengths. It also clips the region to the actual content.
+The iOS implementation uses the prediction to prepare rows along the route. Preparing a whole long fling in advance could create a large burst of work on the main thread, so it bounds the extra distance to two viewport lengths. It also clips the region to the actual content.
 
 <!-- demo:lookahead -->
 
 The preparation step leaves the scroll offset and destination alone. That separates a speculative optimization from an interaction the phone already handles well. The [implementation and tests](https://github.com/nativeview/nativeview/commit/7fc5f11e3effece7decf4c04fde0a670f91f1af3) show how the handoff works.
 
-## What I’m still figuring out
+## What the shared API needs to cover
 
-A shared interface is easy to demonstrate with a counter. The test I care about is what happens when you scroll a complicated list, change the text size, switch input methods or navigate with a keyboard.
+A counter needs very little from the platform. A chat screen has to handle changing text sizes, keyboard input, context menus and lists that keep moving after the user lifts a finger.
 
-Each time one platform needs an exception, I have to decide whether I’ve found a genuinely different interaction or an assumption that leaked into the shared model. That was also the hardest part of building a messenger for multiple networks. It’s why I’m still working on both problems.
+That’s where the distinction matters. I want to write the screen once. On iOS the list can use the predicted stopping point. Another renderer can prepare rows differently, without requiring a second implementation of the chat screen.
 
 [Read the architecture notes](https://github.com/nativeview/nativeview/blob/main/docs/architecture.md) · [Explore NativeView](https://nativeview.org/)

@@ -7,6 +7,7 @@
 	--accent: var(--blue);
 }
 .experiment-title {
+	text-wrap: balance;
 	font-size: 20px;
 	font-weight: 595;
 	letter-spacing: -0.036em;
@@ -53,61 +54,6 @@
 	color: var(--mid);
 	margin-top: 15px;
 }
-.requirement {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 12px;
-	padding: 15px 0;
-	border-top: 1px solid var(--line);
-	flex-wrap: wrap;
-}
-.requirement > strong {
-	font-size: 14px;
-	font-weight: 560;
-}
-.requirement > strong svg {
-	vertical-align: -3px;
-}
-.demo-rule output {
-	display: block;
-	color: var(--ink);
-	background: var(--paper);
-	border-radius: 13px;
-	border: 1px solid var(--line);
-	padding: 19px;
-	margin-top: 8px;
-}
-.demo-rule output strong,
-.demo-rule output span {
-	display: block;
-}
-.demo-rule output strong {
-	font-weight: 600;
-	letter-spacing: -0.026em;
-}
-.demo-rule output strong::before {
-	content: "";
-	height: 9px;
-	width: 9px;
-	display: inline-block;
-	background: #ffb12f;
-	border-radius: 50%;
-	margin-right: 9px;
-	vertical-align: 1px;
-}
-.demo-rule[data-state="absent"] output strong::before {
-	background: #ff6035;
-}
-.demo-rule[data-state="confirmed"] output strong::before {
-	background: #779d16;
-}
-.demo-rule output span {
-	font-size: 15px;
-	line-height: 1.5;
-	margin: 6px 0 0;
-	color: var(--mid);
-}
 .demo-match {
 	--accent: #a583ff;
 }
@@ -127,8 +73,7 @@
 	align-content: space-between;
 	gap: 7px;
 }
-.example-score strong,
-.time-result strong {
+.example-score strong {
 	font-size: clamp(24px, 3.2vw, 41px);
 	font-weight: 590;
 	line-height: 1.1;
@@ -279,40 +224,6 @@
 	letter-spacing: -0.034em;
 	font-variant-numeric: tabular-nums;
 }
-.counts,
-.time-result {
-	display: flex;
-	justify-content: space-between;
-	align-items: center;
-	gap: 17px;
-}
-.counts div {
-	display: grid;
-	font-size: 14px;
-	line-height: 1.4;
-	color: var(--mid);
-}
-.counts strong {
-	font-size: 45px;
-	font-weight: 600;
-	letter-spacing: -0.06em;
-	line-height: 1.2;
-	color: var(--ink);
-}
-.counts div:last-child strong {
-	color: var(--blue);
-}
-.time-result {
-	padding: 24px 0 6px;
-	flex-wrap: wrap;
-}
-.time-result span {
-	font-size: 15px;
-	color: var(--mid);
-}
-.demo-frames .range-label {
-	margin-top: 20px;
-}
 .sequence ol {
 	display: grid;
 	grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -396,20 +307,6 @@
 	.tile-figure {
 		width: min(165px, 100%);
 		margin: auto;
-	}
-	.counts {
-		gap: 7px;
-		align-items: start;
-	}
-	.counts strong {
-		font-size: 30px;
-	}
-	.counts div {
-		font-size: 12px;
-	}
-	.counts svg {
-		margin-top: 10px;
-		width: 14px;
 	}
 	.sequence ol {
 		grid-template-columns: 1fr;

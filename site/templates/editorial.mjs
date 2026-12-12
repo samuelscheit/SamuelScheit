@@ -3,6 +3,7 @@ import { Marked } from "marked";
 import hljs from "highlight.js";
 import { badge, esc, icon, outside } from "./ui.mjs";
 import { stories, featured } from "../data/work.mjs";
+import { posts } from "../data/posts.mjs";
 import { artwork } from "./projects.mjs";
 import { demos } from "./experiments.mjs";
 import { results, totals } from "./election.mjs";
@@ -20,10 +21,13 @@ function compile(source) {
 	const headings = [];
 	const renderer = {
 		heading({ depth, tokens }) {
-			const label = this.parser.parseInline(tokens);
+			const text = this.parser.parseInline(tokens);
+			const date = depth === 2 && text.match(/^(\d{1,2} [A-Z][a-z]{2}) · (.+)$/);
+			const label = date ? date[2] : text;
 			const id = slugify(label);
-			if (depth === 2) headings.push({ id, label: plain(label) });
-			return `<h${depth} id="${id}">${label}</h${depth}>\n`;
+			const stamp = date ? `<span class="entry-date">${date[1]}</span>` : "";
+			if (depth === 2) headings.push({ id, label: plain(label), stamp });
+			return `<h${depth} id="${id}">${stamp}${label}</h${depth}>\n`;
 		},
 		code({ text, lang }) {
 			const language = lang?.split(" ")[0] || "";
@@ -47,7 +51,8 @@ function compile(source) {
 }
 function contents(headings, lang) {
 	if (headings.length < 2) return "";
-	return `<aside class="article-toc"><nav aria-label="${lang === "de" ? "Inhaltsverzeichnis" : "Article contents"}"><strong>${lang === "de" ? "In diesem Beitrag" : "On this page"}</strong>${headings.map((h) => `<a href="#${h.id}">${h.label}</a>`).join("")}<a class="to-top" href="#top">${icon("up", 15)} ${lang === "de" ? "Nach oben" : "Back to top"}</a></nav></aside>`;
+	const log = headings.some((entry) => entry.stamp);
+	return `<aside class="article-toc${log ? " dated-toc" : ""}"><nav aria-label="${lang === "de" ? "Inhaltsverzeichnis" : "Article contents"}"><strong>${lang === "de" ? "In diesem Beitrag" : log ? "Experiment log · 2026" : "On this page"}</strong>${headings.map((h) => `<a href="#${h.id}">${h.stamp}${h.label}</a>`).join("")}<a class="to-top" href="#top">${icon("up", 15)} ${lang === "de" ? "Nach oben" : "Back to top"}</a></nav></aside>`;
 }
 const timeline = (label, value) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`;
 const exteriorLinks = (links) =>
@@ -86,41 +91,6 @@ export function projectStory(row, idx) {
 	return { path: row.route, title: story.title, section: "Projects", article: true, image, description: story.intro, content: result };
 }
 
-const posts = [
-	{
-		slug: "from-bots-to-nativeview",
-		path: "/writing/from-bots-to-nativeview/",
-		image: "/media/share/nativeview.jpg",
-		date: "December 2026",
-		title: "From Discord bots to a UI engine",
-		description:
-			"How managing bots for friends led to running a chat server, building a messenger and eventually writing a UI engine in Rust.",
-	},
-	{
-		slug: "bundestagswahl",
-		path: "/blog/2025/bundestagswahl/",
-		date: "26. Februar 2025",
-		lang: "de",
-		title: "Fehlende Stimmen bei der Bundestagswahl 2025?",
-		description: "Eine Datenanalyse der Stimmen aus allen 299 Wahlkreisen in Deutschland.",
-		image: "/media/social/bundestagswahl2025.webp",
-	},
-	{
-		slug: "react-native-skia-list",
-		path: "/blog/2024/react-native-skia-list/",
-		date: "October 25, 2024",
-		title: "Implementing the fastest list renderer for React Native",
-		description: "What I tried to make long lists of complex chat messages scroll smoothly.",
-		image: "/media/social/react-native-skia-list.webp",
-	},
-	{
-		slug: "react-native-rust",
-		path: "/blog/2023/react-native-rust/",
-		date: "July 5, 2023",
-		title: "Using Rust in React Native with jsi-rs",
-		description: "Exploring different approaches to embedding the libsignal Rust library in React Native apps.",
-	},
-];
 export function writingPages() {
 	return posts.map((post, i) => {
 		const { html, headings, minutes } = compile(read("posts/" + post.slug));

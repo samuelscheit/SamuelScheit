@@ -1,4 +1,5 @@
 import { icon } from "./ui.mjs";
+import { lab } from "./trials.mjs";
 
 const choices = (key, values, selected = 0) => `<div class="explore-options" role="group" aria-label="${key}">
   ${values.map((name, i) => `<button type="button" aria-pressed="${i === selected}" data-choice="${i}">${name}</button>`).join("")}
@@ -6,7 +7,47 @@ const choices = (key, values, selected = 0) => `<div class="explore-options" rol
 const sequence = (steps, caption) =>
 	`<figure class="sequence"><ol>${steps.map(([title, detail]) => `<li><strong>${title}</strong><span>${detail}</span></li>`).join("")}</ol><figcaption>${caption}</figcaption></figure>`;
 
+const claims = [
+	[
+		"car",
+		"Could the dealer get the car back?",
+		"No",
+		"The buyer had acquired ownership in good faith. The dealer could no longer demand the car as its owner.",
+	],
+	[
+		"document",
+		"Could the buyer get the original papers?",
+		"Yes",
+		'Ownership of the registration documents followed ownership of the car. The court applied <a href="https://www.gesetze-im-internet.de/bgb/__952.html">§ 952</a> by analogy.',
+	],
+	[
+		"key",
+		"Could the buyer get the spare key?",
+		"No",
+		"The spare key was a separate accessory. It had never been handed over to her, so she hadn’t acquired ownership of it.",
+	],
+];
+const frames = [44, 45, 46, 47];
+function filmstrip(label, live) {
+	return `<div class="strip-label">${label}</div><div class="filmstrip" aria-hidden="true">${frames
+		.map((n) => `<div class="still ${n === 44 ? "before" : live && n < 47 ? "missed" : ""}"><span>Get</span><span>ready</span></div>`)
+		.join("")}</div>`;
+}
+
+const replays = [
+	{ files: 1, before: 1, after: 1 },
+	{ files: 4, before: 4, after: 1 },
+	{ files: 40, before: 40, after: 1 },
+];
+function dispatchRow(label, starts) {
+	return `<div class="dispatch-row"><span>${label}</span>
+      <strong>${starts} ${starts === 1 ? "request" : "requests"}</strong>
+      <div class="bubbles" aria-hidden="true">${icon("bubble", 26).repeat(starts)}</div>
+   </div>`;
+}
+
 export const demos = {
+	...lab,
 	birthday: `<figure class="experiment demo-birthday" data-demo="birthday">
    <div class="experiment-title">A shared birthday in the room</div>
    <label class="range-label">People <output>23</output><input type="range" min="1" max="90" value="23" step="1" aria-label="Number of people"></label>
@@ -14,15 +55,17 @@ export const demos = {
     <div><span>Exact</span><strong>50.73%</strong><i></i></div>
     <div><span>Approximation</span><strong>50.00%</strong><i></i></div>
    </div>
-   <p class="experiment-note"></p>
+   <p class="experiment-note">253 possible pairs. The two calculations differ by 0.730 percentage points.</p>
    <figcaption>365 equally likely days, ignoring leap years. The two bars use the same scale from zero to one hundred percent.</figcaption>
  </figure>`,
-	tenorm: `<figure class="experiment demo-rule" data-demo="rule">
-   <div class="experiment-title">Workshop admission</div>
-   <div class="requirement"><span>Valid ticket</span><strong>${icon("check", 15)} Confirmed</strong></div>
-   <div class="requirement"><span>Waiver signed</span>${choices("Waiver status", ["Unknown", "Yes", "No"])}</div>
-   <output aria-live="polite"><strong>Open question</strong><span>Check whether the waiver was signed before deciding.</span></output>
-   <figcaption>A simplified rule for an imaginary workshop. Change the waiver status to see how the conclusion depends on the evidence.</figcaption>
+	tenorm: `<figure class="judgment">
+   <figcaption>German Federal Court of Justice <span>V ZR 8/19 · 18 September 2020</span></figcaption>
+   <dl>${claims
+		.map(
+			([glyph, request, answer, reason]) =>
+				`<div><dt>${icon(glyph, 23)}${request}</dt><dd><strong>${answer}.</strong> ${reason}</dd></div>`,
+		)
+		.join("")}</dl>
  </figure>`,
 	myrodex: `<figure class="experiment demo-match" data-demo="match">
    <div class="experiment-title">One result form, three formats</div>
@@ -55,7 +98,7 @@ export const demos = {
    <div class="track" aria-hidden="true"><div class="visible-screen"></div><div class="prepared-screens"></div><div class="destination"></div></div>
    <div class="key"><span>Visible</span><span>Prepare next</span><span>Predicted stop</span></div>
    <p class="experiment-note" aria-live="polite">The list prepares 1.5 extra screens.</p>
-   <figcaption>A one-dimensional illustration of the lookahead bound. The system controls the distance and deceleration of the actual scroll.</figcaption>
+   <figcaption>Try a stop beyond two screens. The orange marker keeps moving while the prepared area stops growing. The phone still controls the scroll.</figcaption>
  </figure>`,
 	spacebar: sequence(
 		[
@@ -74,20 +117,43 @@ export const demos = {
 		"The three records are committed together, before waiting for a network response.",
 	),
 	wplace: `<figure class="experiment demo-tiles" data-demo="tiles">
-    <div class="experiment-title">Explore the tile pyramid</div>
+    <div class="experiment-title">How much of the map fits in a tile?</div>
     <label class="range-label">Zoom level <output>11</output><input type="range" min="0" max="11" step="1" value="11" aria-label="Map zoom level"></label>
     <div class="pyramid"><div class="tile-figure" aria-hidden="true"></div>
     <div><p><strong id="tile-dimension">2,048 × 2,048</strong>tiles across the world</p>
     <p><strong id="tile-count">4,194,304</strong>possible tiles at this level</p>
     <p><strong id="pixel-count">4,194,304,000,000</strong>pixels in a full grid</p></div></div>
-    <figcaption>Move down a level and four child tiles become one parent. The diagram shows a small sample at high zoom.</figcaption>
+    <p class="experiment-note" aria-live="polite">At full resolution, each tile contains one million original pixels. Zoom out one step to combine four neighboring tiles.</p>
+    <figcaption>Each level covers the same world. The diagram shows at most 24 tiles across.</figcaption>
  </figure>`,
-	agent: `<figure class="experiment incident"><div class="experiment-title">How far did one change travel?</div><div class="counts"><div><strong>117</strong>file failures</div>${icon("arrow", 18)}<div><strong>109</strong>requests</div>${icon("arrow", 18)}<div><strong>21</strong>threads started</div></div><figcaption>Observed on December 6, 2026. All three counts describe different stages of the same incident.</figcaption></figure>`,
-	frames: `<figure class="experiment demo-frames" data-demo="frames">
-   <div class="experiment-title">The timestamp belongs to the frame</div>
-   ${choices("Frames per second", ["24 fps", "30 fps", "60 fps"], 1)}
-   <label class="range-label">Frame <output>45</output><input type="range" min="0" max="120" value="45" aria-label="Frame number"></label>
-   <div class="time-result" aria-live="polite"><span>Frame 45 ÷ 30 fps</span><strong>1.500 s</strong></div>
-   <figcaption>Frame numbering starts at zero. Change the frame rate and the same frame number lands at a different point in the video.</figcaption>
+	dispatch: `<figure class="experiment dispatch" data-demo="dispatch">
+   <div class="experiment-title">One error, how many repair threads?</div>
+   ${choices(
+		"Number of files with the same error",
+		replays.map((r) => r.files + (r.files === 1 ? " file" : " files")),
+		replays.length - 1,
+   )}
+   <div aria-live="polite">${replays
+		.map(
+			({ files, before, after }, i) => `<div class="dispatch-result"${i === replays.length - 1 ? "" : " hidden"}>
+    ${dispatchRow("Before the fix", before)}
+    ${dispatchRow("After the fix", after)}
+    <p class="experiment-note">Both versions kept ${files === 1 ? "the failure record" : "all " + files + " failure records"}.</p>
+   </div>`,
+		)
+		.join("")}</div>
+   <figcaption>Controlled replay. Each bubble represents one request to start a conversation.</figcaption>
+ </figure>`,
+	frames: `<figure class="experiment demo-frames" data-demo="frames" data-stalled>
+   <div class="experiment-title">Which word lights up at 1.500 s?</div>
+   ${choices("Browser playback", ["Two missed updates", "Smooth playback"])}
+   <div class="filmstrip timestamps" aria-hidden="true">${frames.map((n) => `<div><small>Frame ${n}</small>${(n / 30).toFixed(3)} s</div>`).join("")}</div>
+   ${filmstrip("Live tab recording", true)}
+   ${filmstrip("Frame-by-frame export", false)}
+   <figcaption aria-live="polite">
+     <span class="stall-result">The recording still highlights “Get” on frames 45 and 46. It switches to “ready” on frame 47, about 67 ms late. The export switches on frame 45.</span>
+     <span class="smooth-result">Both versions switch to “ready” on frame 45, as the editor intended. The tab drew every update on time.</span>
+     <small>Illustrative example at 30 frames per second.</small>
+   </figcaption>
  </figure>`,
 };

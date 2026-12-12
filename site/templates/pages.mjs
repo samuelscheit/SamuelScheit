@@ -1,6 +1,7 @@
 import { badge, esc, icon, heading, socials, outside } from "./ui.mjs";
 import { selectedWork } from "./projects.mjs";
 import { stories } from "../data/work.mjs";
+import { posts, schoolPost } from "../data/posts.mjs";
 
 function socialLinks() {
 	return `<div class="socials">${Object.entries(socials)
@@ -19,52 +20,10 @@ function photo() {
    </svg>
  </div>`;
 }
-const articles = [
-	{
-		title: "Why one broken check started 21 repair threads",
-		type: "Engineering",
-		date: "Dec 2026",
-		href: "/projects/pi-harness/",
-		id: "agent",
-	},
-	{
-		title: "From Discord bots to a UI engine",
-		type: "Personal",
-		date: "Dec 2026",
-		href: "/writing/from-bots-to-nativeview/",
-		id: "story",
-	},
-	{
-		title: "Fehlende Stimmen bei der Bundestagswahl 2025?",
-		type: "Research · DE",
-		date: "Feb 2025",
-		href: "/blog/2025/bundestagswahl/",
-		id: "election",
-	},
-	{
-		title: "Implementing the fastest list renderer for React Native",
-		type: "Engineering",
-		date: "Oct 2024",
-		href: "/blog/2024/react-native-skia-list/",
-		id: "skia",
-	},
-	{
-		title: "Using Rust in React Native with jsi-rs",
-		type: "Engineering",
-		date: "Jul 2023",
-		href: "/blog/2023/react-native-rust/",
-		id: "rust",
-	},
-	{
-		title: "Eine Abrechnung mit dem Schulsystem",
-		type: "Essay · DE · PDF",
-		date: "2022",
-		href: "/media/schulsystem-2022.pdf",
-		id: "school",
-	},
-];
-function readingList(items, short = false) {
-	return `<div class="reading-list${short ? " compact" : ""}">${items.map((a) => `<a class="reading-entry" href="${a.href}" ${a.href.endsWith(".pdf") ? outside : ""}><span class="article-name">${esc(a.title)}</span><span class="article-type">${esc(a.type)}</span><span class="article-date">${esc(a.date)}</span>${icon("external", 18)}</a>`).join("")}</div>`;
+const pi = stories.find((row) => row.story.slug === "pi-harness");
+const newest = { title: pi.story.title, type: "Engineering", shortDate: "Dec 2026", path: pi.route };
+function readingList(items) {
+	return `<div class="reading-list">${items.map((a) => `<a class="reading-entry" href="${a.path}"><span class="article-name" lang="${a.lang || "en"}">${esc(a.title)}</span><span class="article-type">${esc(a.type)}</span><span class="article-date">${esc(a.shortDate)}</span>${icon("arrow", 18)}</a>`).join("")}</div>`;
 }
 function inlineProject(slug) {
 	const { name, icon } = stories.find((p) => p.story.slug === slug);
@@ -74,66 +33,84 @@ export function home() {
 	return `<section class="intro wrap">
    <div class="intro-copy">
      <h1>Samuel Scheit<span class="dot">.</span></h1>
-     <p>I’m a software engineer and founder. I went from writing <a class="story-hook" href="/writing/from-bots-to-nativeview/">Discord bots</a> to building a UI engine in Rust.</p>
+     <p>I’m a software engineer and founder. Since school I’ve wondered how much of a <a class="story-hook" href="/projects/tenorm/">legal argument</a> you can express in code.</p>
      <p class="now">Currently building ${inlineProject("tenorm")}, ${inlineProject("myrodex")} and ${inlineProject("nativeview")}.</p>
      ${socialLinks()}
    </div>
    ${photo()}
  </section>
  ${selectedWork()}
- <section class="wrap writing-section">${heading("Recent writing", "/writing/", "All writing")}${readingList(articles.slice(0, 4), true)}</section>`;
+ <section class="wrap writing-section">${heading("Recent writing", "/writing/", "All writing")}${readingList([newest, ...posts].slice(0, 4))}</section>`;
 }
 export function writingPage() {
+	const projects = stories
+		.filter((row) => row !== pi)
+		.map(({ name, story, year, route }) => ({ path: route, title: story.title, type: name, shortDate: year }));
 	return `<section class="wrap writing-page">
-    <header class="page-intro"><h1>Writing<span class="dot">.</span></h1><p>What I’ve learned from building things, and the questions I keep coming back to.</p></header>
-    ${readingList(articles)}
-    <div class="reading-end"><a class="text-link" href="/feed.xml">${icon("rss", 16)} RSS feed</a></div>
-    ${heading("Project stories", "/projects/", "All projects")}
-    ${readingList(stories.filter((p) => p.story.slug !== "pi-harness").map(({ name, story, year }) => ({ href: "/projects/" + story.slug + "/", title: story.title, type: name, date: year })))}
+    <header class="page-intro"><h1>Writing<span class="dot">.</span></h1><p>Engineering articles, research and the stories behind my projects.</p></header>
+    <section id="articles">
+      ${heading("Articles", "/feed.xml", "RSS feed")}
+      ${readingList([newest, ...posts])}
+    </section>
+    <section id="project-stories">
+      ${heading("Project stories", "/projects/", "All projects")}
+      ${readingList(projects)}
+    </section>
   </section>`;
 }
 export function aboutPage() {
 	return `<article class="wrap about-page">
  <div class="about-top"><header class="page-intro"><h1>About me<span class="dot">.</span></h1>
- <p>I learn by picking a project that’s a little too big for what I know. The first one involved an old laptop and a few friends who wanted to play Minecraft.</p>${socialLinks()}</header>${photo()}</div>
+ <p>I’m Samuel, a software engineer and founder from Munich. I learn best when I want to build something and don’t know how to do it yet.</p>${socialLinks()}</header>${photo()}</div>
  <div class="bio">
- ${chapters.map(([year, title, body]) => `<section${year === "2018 – 2021" ? " id=school" : ""}><div class="chapter-year">${year}</div><div><h2>${title}</h2>${body}</div></section>`).join("")}
+ ${chapters.map(([id, label, title, body]) => `<section id="${id}"><div class="chapter-year">${label}</div><div><h2>${title}</h2>${body}</div></section>`).join("")}
  </div></article>`;
 }
 const chapters = [
 	[
-		"2014 – 2017",
-		"The deal that got me a computer",
-		`<p>I was born in Munich in 2003. My family said I could have my own computer if I learned to program first. They could help me with C, so I wrote a Sudoku solver for my grandfather.</p><p>Then I got the computer and played Minecraft. Hosting servers for friends led to Linux and an old laptop. Keeping track of them led to <a href="https://github.com/samuelscheit/minecraft-server-admin-panel" ${outside}>my first web app</a>. I learned HTML, CSS, PHP and SQL one problem at a time.</p>`,
+		"school",
+		"2014 – 2018",
+		"My first computer",
+		`<p>Growing up, I shared a computer with my brother and my parents. My family agreed to get me one of my own if I learned to program first. They could help me with C, so I wrote a Sudoku solver and used it to help my grandfather solve his puzzles.</p>
+		<p>Once I had the computer, I played Minecraft. I wanted to host several servers for my friends, so I installed Linux on an old laptop. Keeping track of them became my first big web project. I learned HTML and CSS to <a href="https://github.com/samuelscheit/minecraft-server-admin-panel" ${outside}>display all the servers on one page</a>, then PHP and SQL so I could manage them from there.</p>
+		<p>In 2018 my classmates and I wanted to work together on our tablets. I built a communication platform for our class. It became GyKi, a school app for timetables, substitutions and appointments.</p>`,
 	],
 	[
-		"2018 – 2021",
-		"Software for people I knew",
-		`<p>My classmates wanted a way to collaborate on our tablets. What began as a communication tool turned into GyKi, a school app for timetables and substitutions.</p><p>After school I talked to friends on Discord and wrote bots. I built a <a href="https://github.com/samuelscheit/discord-bot-client" ${outside}>client to manage them</a>. When I lost access to my account and bots, I wanted to be able to run the service myself. I started writing a server in late 2020 and founded Fosscord, now <a href="/projects/spacebar/">Spacebar</a>, in 2021.</p><p>It was my first time coordinating an open-source community around the world. Two people could spend a week solving the same problem without knowing about each other. I learned to make work visible, talk through disagreements and set expectations for how we treated each other.</p>`,
+		"spacebar",
+		"2019 – 2021",
+		"Discord bots and Spacebar",
+		`<p>I used Discord to talk to my friends and started writing bots, first for myself and then on commission. I built <a href="https://github.com/samuelscheit/discord-bot-client" ${outside}>Discord Bot Client</a> to manage them. Because it used Discord’s official client, Discord shut it down along with my account and my bots.</p>
+		<p>I wanted to be independent of Discord and still be able to talk to my friends and use the bots I’d already written. In 2021 I founded Fosscord, now <a href="/projects/spacebar/">Spacebar</a>, an open-source chat platform you can host yourself.</p>
+		<p>I worked with people from all over the world. That was where I learned to manage an open-source community. Sometimes several people were working on the same thing without knowing it. Other times we disagreed about the direction of the project or how people should treat each other.</p>`,
 	],
 	[
-		"2021 – 2024",
-		"A messenger of my own",
-		`<p>While I was still at school, I started the project that became <a href="/projects/respond/">Respond</a>. I wanted to type a friend’s name and start writing, regardless of which messaging app they used.</p><p>Making that work took me into mobile protocols, encryption, calls and the internals of React Native. I contributed to <a href="https://github.com/WhiskeySockets/Baileys/pulls?q=is%3Apr+author%3Asamuelscheit" ${outside}>Baileys</a>, wrote Faster MobX and built a <a href="/blog/2024/react-native-skia-list/">list renderer with Skia</a>.</p>`,
+		"respond",
+		"From 2021",
+		"One inbox",
+		`<p>For Fosscord I wanted to build a client that could connect to both Discord and Fosscord. Then I thought, why stop at those two? I also wanted to talk to friends on WhatsApp and Telegram without having to check each app separately.</p>
+		<p>I started <a href="/projects/respond/">Respond</a> while I was still at school. I spent the next few years building the React Native app and working on messaging protocols. Some of that work went into <a href="https://github.com/WhiskeySockets/Baileys/pulls?q=is%3Apr+author%3Asamuelscheit" ${outside}>my contributions to Baileys</a>.</p>`,
 	],
 	[
+		"tum",
 		"2022 – 2024",
 		"Four semesters at TUM",
-		`<p>I studied computer science at the Technical University of Munich. What stayed with me most were the friendships and the experience of working alongside people just as curious as I was.</p><p>In the computer architecture lab, David Lorenzini, Leonard Hintz and I compared approximations for square roots and logarithms in the <a href="/projects/birthday-problem/">birthday problem</a>. The fastest calculation could also give a poor answer. That trade-off made the math interesting to me.</p><p>James Bergfeld and I investigated <a href="https://github.com/samuelscheit/fingerprinting" ${outside}>browser fingerprinting</a> for a seminar on security and privacy economics. I’d written about how I wanted to learn in <a href="/media/schulsystem-2022.pdf" ${outside}>my school yearbook</a> two years earlier.</p>`,
+		`<p>I studied computer science at the Technical University of Munich. The most important part of those two years for me was meeting people with similar interests and making friends.</p>
+		<p>Two projects stand out. In the computer architecture lab, David Lorenzini, Leonard Hintz and I compared approximations for square roots and logarithms in the <a href="/projects/birthday-problem/">birthday problem</a>. You can <a href="https://github.com/samuelscheit/birthday-problem/blob/main/geburtstagsparadoxon.pdf" ${outside}>read our paper on GitHub</a>. James Bergfeld and I investigated <a href="https://github.com/samuelscheit/fingerprinting" ${outside}>browser fingerprinting</a> for a seminar on security and privacy economics.</p>
+		<p>I’ve been interested in education for a long time. In 2022 I wrote <a href="${schoolPost.path}" lang="de">${schoolPost.title}</a> for our school yearbook. It reflects my views at the time.</p>`,
 	],
 	[
-		"2025",
-		"Working in public",
-		`<p><a href="/projects/puppeteer-stream/">Puppeteer Stream</a> started as a way to record a browser tab. Years later, PHONT found it while working on a subtitle editor. I helped build a frame-by-frame video export engine.</p><p>An engineer at Exodus read my Skia List article and reached out. I ended up working on gestures, transitions and custom shaders in React Native. In both cases I’d shared the work long before I knew who might need it.</p>`,
-	],
-	[
+		"work",
 		"Since 2025",
-		"Starting Myrodex",
-		`<p>Mutual friends introduced me to Pascal Richter. He wanted to build software for esports organizations, and we started <a href="/projects/myrodex/">Myrodex</a> together. Jack Tigges joined us later. Our first beta teams are trying it out as we prepare for launch.</p>`,
+		"Client work and Myrodex",
+		`<p>My client work came through open source. PHONT found <a href="/projects/puppeteer-stream/">Puppeteer Stream</a> and asked for help exporting animated subtitles. An engineer at Exodus read my <a href="/blog/2024/react-native-skia-list/">article about Skia List</a> and got in touch. I worked on performance, UI and custom shaders in their React Native app.</p>
+		<p>Mutual friends introduced me to <a href="https://www.linkedin.com/in/richterpascal/" ${outside}>Pascal Richter</a>. He had an idea for software to run an esports organization. We started <a href="/projects/myrodex/">Myrodex</a> together in 2025. <a href="https://jacktigges.com/" ${outside}>Jack Tigges</a> joined us in 2026. We’re working with our first beta teams.</p>`,
 	],
 	[
+		"now",
 		"Now",
-		"Finding the common part",
-		`<p>In Respond, I wanted a common interface across messaging services. With <a href="/projects/nativeview/">NativeView</a>, I’m trying the same idea one layer deeper. Another question from school has become <a href="/projects/tenorm/">Tenorm</a>, where I work on expressing legal rules as software.</p><p>I like finding out what I can reuse. If a library gets me there, great. If something still doesn’t work, I want to understand the constraint well enough to build that piece myself.</p><p>Away from my desk, I run and listen to a lot of music. Some of my run titles could double as <a href="https://open.spotify.com/playlist/5h8nAYlewF8tBWk9RExcVN" ${outside}>a playlist</a>.</p>`,
+		"NativeView and Tenorm",
+		`<p>I spent a lot of time optimizing startup and scrolling in Respond. That led to Faster MobX and Skia List, and eventually to <a href="/projects/nativeview/">NativeView</a>, a UI engine in Rust.</p>
+		<p>The idea is similar to Respond. There I wanted one API for different messengers. With NativeView I want one API for building interfaces across platforms, so I can develop an app once and still use the native controls on each platform.</p>
+		<p><a href="/projects/tenorm/">Tenorm</a> goes back to a question I had in my economics and law class in 2021. We kept working through legal cases using the same steps. I wanted to know which of those steps a computer could do.</p>`,
 	],
 ];

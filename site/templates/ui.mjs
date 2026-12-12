@@ -1,5 +1,10 @@
 import { readdirSync } from "node:fs";
 const strokes = {
+	bubble: '<path d="M7 3.5h10a4 4 0 0 1 4 4V14a4 4 0 0 1-4 4H9l-5.8 3 .6-4.6A4 4 0 0 1 3 14V7.5a4 4 0 0 1 4-4Z" fill="currentColor" stroke="none"/>',
+	pull: '<circle cx="6" cy="5" r="2.5"/><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M6 7.5v9M18 16.5V9a4 4 0 0 0-4-4h-2m3-3-3 3 3 3"/>',
+	commit: '<circle cx="12" cy="12" r="4.6"/><path d="M2 12h5.4M16.6 12H22"/>',
+	car: '<path d="M4.5 10 6 5.5Q6.5 4 8 4h8q1.5 0 2 1.5l1.5 4.5M2 9l2 1h16l2-1M4 10l-1 2v5q0 1 1 1h16q1 0 1-1v-5l-1-2M5 18v2M19 18v2M6.5 14h2m7 0h2"/>',
+	key: '<path d="M13 13.5A6 6 0 1 0 10.5 11L3 18.5V22h4v-3h3v-2.5z"/><circle cx="17" cy="7" r="1"/>',
 	arrow: '<path d="M4 12h16m-7-7 7 7-7 7"/>',
 	back: '<path d="M20 12H4m7 7-7-7 7-7"/>',
 	external: '<path d="M5.5 18.5 18 6M6 6h12v12"/>',

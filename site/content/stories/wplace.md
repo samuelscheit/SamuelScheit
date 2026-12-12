@@ -1,6 +1,6 @@
 ## A drawing the size of a city
 
-One of the things I like about WPlace is that the meaning of the image changes as you zoom. From far away you see dense areas of color. A few steps closer, neighborhoods turn into collections of drawings. At the bottom you can see individual choices someone made one pixel at a time.
+Zooming into WPlace changes what you can see. From far away you see dense areas of color. A few steps closer, neighborhoods turn into collections of drawings. At the bottom you can see individual choices someone made one pixel at a time.
 
 I wanted to archive that canvas while keeping the ability to explore it. A folder of images would preserve a lot of information, but someone who remembered a drawing near their town would have no good way to find it.
 
@@ -26,12 +26,12 @@ That moves most of the resizing into an offline job. It also gives every piece o
 
 When the [image processing script](https://github.com/samuelscheit/wplace-archive/blob/main/scripts/vips.py) visits a group of four children, it needs to know what to do if a tile is missing. In the generated views, an empty area can be represented by a shared blank. If the whole group is empty there’s no need to write another identical file.
 
-The distinction between an empty tile and a failed acquisition still matters when judging how complete an archive is. A map that displays without gaps can’t prove that every source tile was successfully collected. I keep the capture problem and the viewing problem separate for that reason.
+The distinction between an empty tile and a failed acquisition still matters when judging how complete an archive is. A map that displays without gaps can’t prove that every source tile was successfully collected.
 
 ## The cost of doing something millions of times
 
 An image pipeline that retains a few intermediate objects can seem harmless when you try it on one drawing. It becomes a problem when you repeat the same operation across a whole world. The generator disables the libvips operation cache and limits its internal concurrency while processing independent tiles in parallel.
 
-The most satisfying result is easy to miss. When you zoom from a continent down to a tiny drawing, the browser never needs to know how large the full image would be in memory.
+The browser can move from a continent to a single drawing without ever loading the entire canvas into memory.
 
 [Open the world archive](https://wplace.samuelscheit.com/) · [Browse the source](https://github.com/samuelscheit/wplace-archive)

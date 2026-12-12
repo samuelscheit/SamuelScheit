@@ -1,39 +1,60 @@
-## Getting a stream out of a tab
+## Recording a browser tab
 
-I started Puppeteer Stream in 2020 because I wanted audio and video from a web page to be available to a Node.js program. Puppeteer could already control what the browser did. I wanted the output of the tab to be something I could pipe into a file or another process.
+Puppeteer can open a page in Chrome, press Play and interact with the page. I built [Puppeteer Stream](https://github.com/samuelscheit/puppeteer-stream) in 2020 to get the audio and video from that tab into a Node.js program.
 
-The library uses a browser extension to start the capture. The Node side exposes a readable stream. That boundary keeps the application relatively simple. Open a page, ask for a stream and decide what to do with its bytes.
+A few years later, [PHONT](https://phont.ai/) found the library and contacted me about their subtitle editor. They needed to turn a video with animated subtitles in a web app into a video file.
 
-<figure class="wide-shot"><img src="/media/social/puppeteer-stream.webp" loading="lazy" alt="Puppeteer Stream project banner"></figure>
+There’s one question that separates those two jobs. **If the browser freezes for a moment, should the freeze be in the video?**
 
-The awkward details live on either side of that boundary. The extension has to be loaded when capture starts. The stream has to belong to the right tab. When the caller stops recording, the browser and the Node process both need to let go of their resources.
+## How the recording gets to Node
 
-## The keyboard shortcut
+With a page opened by the library’s browser launcher, the recording can be piped straight into a WebM file.
 
-For a long time the library started a recording by sending a keyboard shortcut to Chrome. That meant something meant to be triggered from code still depended on a key combination reaching the right extension.
+```js
+import { createWriteStream } from "node:fs";
+import { pipeline } from "node:stream/promises";
+import { getStream } from "puppeteer-stream";
 
-More recent versions of Puppeteer let me request the extension action for a specific page directly. In the [maintenance release](https://github.com/samuelscheit/puppeteer-stream/commit/f28ac1fef3e93d21216119bfe480bf42118d30e0) I replaced the shortcut and added end-to-end coverage. For this kind of library, a test that actually gets a playable recording out of a browser is particularly valuable. A mocked stream can’t tell you the browser changed how extensions start.
+const recording = await getStream(page, { audio: true, video: true });
+const saved = pipeline(recording, createWriteStream("tab.webm"));
+
+// Run the part of the session you want to record.
+await playScene(page);
+
+await recording.stop();
+await saved;
+```
+
+Here, `playScene` stands for the actions you want Puppeteer to perform. The [full example](https://github.com/samuelscheit/puppeteer-stream#example) includes the browser setup.
+
+Chrome’s [tab capture API](https://developer.chrome.com/docs/extensions/reference/api/tabCapture) gives a browser extension a live media stream. Inside the extension, a `MediaRecorder` encodes that stream and produces chunks of data. The extension queues the chunks and sends them over a local WebSocket. On the other side, Node writes the bytes into the stream the caller reads.
+
+Calling `stop()` can cause the recorder to produce a [final chunk](https://developer.mozilla.org/en-US/docs/Web/API/MediaRecorder/dataavailable_event). Closing the connection immediately risks losing the end of the file. The [extension waits for the send queue to drain](https://github.com/samuelscheit/puppeteer-stream/blob/f28ac1fef3e93d21216119bfe480bf42118d30e0/extension/options.ts#L139-L185). On the Node side, awaiting the pipeline lets the file finish writing.
+
+If the tab freezes during the session, the freeze is part of the recording.
 
 ## PHONT
 
-Years after I’d published the library, the team at [PHONT](https://phont.ai/) got in touch. They had a subtitle editor in the browser. People could already see their subtitles positioned and animated over a video. The hard part was getting that same result into an exported file.
+In a subtitle editor, someone has already decided when each word should appear. They’ve chosen the font, position and animation. They want that decision to survive the export, including on a machine that struggles to play the preview smoothly.
 
-Recording the page is an attractive first idea. The visual implementation already exists. If you could just play the video and record the result, you’d avoid having to implement the editor’s rendering logic somewhere else.
-
-But a real-time recording inherits real-time problems. What if the machine takes too long to render one frame? What if you want to produce a minute of output in less than a minute?
-
-## Giving the renderer a clock
-
-In the export pipeline I worked on, we could ask the renderer to draw an individual frame at a specific point on the timeline. I built the WebGL export path for the subtitles and worked on combining that output with the video using FFmpeg.
-
-At 30 frames per second, the output frame numbered 45 belongs at 1.5 seconds, counting from frame zero. Whether the computer takes five milliseconds or fifty to draw it doesn’t change where that subtitle should be.
+Imagine the speaker says “Get ready.” The editor highlights each word as it’s spoken. At exactly **1.500 seconds**, the highlight should move from “Get” to “ready.” Now suppose the tab misses the next two updates.
 
 <!-- demo:frames -->
 
-This also gives you a better way to investigate a mismatch. Pick the frame where a word appears a few pixels out of place and compare the editor with the exported result at that same instant. You can repeat the comparison after each change.
+The recorder can only capture what the tab has drawn. If “Get” is still highlighted when the speaker says “ready,” a faithful recording preserves the mistake. Increasing the recording frame rate would just give us more opportunities to see the old word.
 
-## Two useful tools
+## Letting the video set the pace
 
-I still want a browser recording when the thing I’m trying to preserve is what actually happened in the tab. For an authored video, I want the timeline to decide what happened at every instant.
+For PHONT, I worked on rendering the subtitles one frame at a time with WebGL and combining them with the video using FFmpeg.
 
-I like how that project came about. I published a small library to solve a problem of my own. Someone else recognized part of their problem in it. The most useful work we did together came from understanding where the two problems diverged.
+At 30 frames per second, frame 45 belongs at 1.500 seconds, counting from zero. The exporter asks the renderer for the subtitle at that exact point. If drawing it takes 80 milliseconds, the exporter waits. The next request is still for frame 46 at 1.533 seconds.
+
+That changes what a slow machine costs you. The export can take longer. The words still land on the frames the editor chose.
+
+This also makes a visual mismatch easier to investigate. If a word appears a few pixels too high, the renderer can draw the same frame repeatedly for comparison with the editor.
+
+## Which clock matters?
+
+For a recording, the clock is the time that actually passed in the browser. The file should show the session as it happened, including any pauses.
+
+For an export, the clock is the editor’s timeline. In the example above, a slow computer can take as long as it needs to draw frame 45. The finished file still highlights “ready” at 1.500 seconds.
