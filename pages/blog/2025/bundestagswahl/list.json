@@ -4483,6 +4483,7 @@
     "bundesStimmen": 42315,
     "diff": -1,
     "absdiff": 1,
+    "bundesland_id": "8",
     "wahlkreis_id": "258",
     "wahlkreis_source": "https://statistik.stuttgart.de/wahlen/html/bundestagswahl/2025/ergebnis-wk1_erststimmen.html"
   },
@@ -4493,6 +4494,7 @@
     "bundesStimmen": 24194,
     "diff": -65,
     "absdiff": 65,
+    "bundesland_id": "8",
     "wahlkreis_id": "258",
     "wahlkreis_source": "https://statistik.stuttgart.de/wahlen/html/bundestagswahl/2025/ergebnis-wk1_erststimmen.html"
   },
@@ -4503,6 +4505,7 @@
     "bundesStimmen": 40810,
     "diff": 68,
     "absdiff": 68,
+    "bundesland_id": "8",
     "wahlkreis_id": "258",
     "wahlkreis_source": "https://statistik.stuttgart.de/wahlen/html/bundestagswahl/2025/ergebnis-wk1_erststimmen.html"
   },
@@ -4513,6 +4516,7 @@
     "bundesStimmen": 11751,
     "diff": 8,
     "absdiff": 8,
+    "bundesland_id": "8",
     "wahlkreis_id": "258",
     "wahlkreis_source": "https://statistik.stuttgart.de/wahlen/html/bundestagswahl/2025/ergebnis-wk1_erststimmen.html"
   },
@@ -4523,6 +4527,7 @@
     "bundesStimmen": 14422,
     "diff": -1,
     "absdiff": 1,
+    "bundesland_id": "8",
     "wahlkreis_id": "258",
     "wahlkreis_source": "https://statistik.stuttgart.de/wahlen/html/bundestagswahl/2025/ergebnis-wk1_erststimmen.html"
   },
@@ -4533,6 +4538,7 @@
     "bundesStimmen": 17528,
     "diff": 2,
     "absdiff": 2,
+    "bundesland_id": "8",
     "wahlkreis_id": "258",
     "wahlkreis_source": "https://statistik.stuttgart.de/wahlen/html/bundestagswahl/2025/ergebnis-wk1_erststimmen.html"
   },
@@ -4543,6 +4549,7 @@
     "bundesStimmen": 685,
     "diff": 2,
     "absdiff": 2,
+    "bundesland_id": "8",
     "wahlkreis_id": "258",
     "wahlkreis_source": "https://statistik.stuttgart.de/wahlen/html/bundestagswahl/2025/ergebnis-wk1_erststimmen.html"
   },
@@ -4553,6 +4560,7 @@
     "bundesStimmen": 148,
     "diff": -15,
     "absdiff": 15,
+    "bundesland_id": "8",
     "wahlkreis_id": "258",
     "wahlkreis_source": "https://statistik.stuttgart.de/wahlen/html/bundestagswahl/2025/ergebnis-wk1_erststimmen.html"
   },
@@ -4563,6 +4571,7 @@
     "bundesStimmen": 94,
     "diff": -1,
     "absdiff": 1,
+    "bundesland_id": "8",
     "wahlkreis_id": "258",
     "wahlkreis_source": "https://statistik.stuttgart.de/wahlen/html/bundestagswahl/2025/ergebnis-wk1_erststimmen.html"
   },
@@ -4573,6 +4582,7 @@
     "bundesStimmen": 108,
     "diff": 3,
     "absdiff": 3,
+    "bundesland_id": "8",
     "wahlkreis_id": "258",
     "wahlkreis_source": "https://statistik.stuttgart.de/wahlen/html/bundestagswahl/2025/ergebnis-wk1_erststimmen.html"
   },
@@ -4583,6 +4593,7 @@
     "bundesStimmen": 5291,
     "diff": 15,
     "absdiff": 15,
+    "bundesland_id": "8",
     "wahlkreis_id": "258",
     "wahlkreis_source": "https://statistik.stuttgart.de/wahlen/html/bundestagswahl/2025/ergebnis-wk1_erststimmen.html"
   },
@@ -9917,6 +9928,7 @@
     "bundesStimmen": 37214,
     "diff": -1,
     "absdiff": 1,
+    "bundesland_id": "8",
     "wahlkreis_id": "259",
     "wahlkreis_source": "https://statistik.stuttgart.de/wahlen/html/bundestagswahl/2025/ergebnis-wk2_erststimmen.html"
   },
@@ -9927,6 +9939,7 @@
     "bundesStimmen": 22564,
     "diff": 5,
     "absdiff": 5,
+    "bundesland_id": "8",
     "wahlkreis_id": "259",
     "wahlkreis_source": "https://statistik.stuttgart.de/wahlen/html/bundestagswahl/2025/ergebnis-wk2_erststimmen.html"
   },
@@ -9937,6 +9950,7 @@
     "bundesStimmen": 8085,
     "diff": 2,
     "absdiff": 2,
+    "bundesland_id": "8",
     "wahlkreis_id": "259",
     "wahlkreis_source": "https://statistik.stuttgart.de/wahlen/html/bundestagswahl/2025/ergebnis-wk2_erststimmen.html"
   },
@@ -9947,6 +9961,7 @@
     "bundesStimmen": 986,
     "diff": 1,
     "absdiff": 1,
+    "bundesland_id": "8",
     "wahlkreis_id": "259",
     "wahlkreis_source": "https://statistik.stuttgart.de/wahlen/html/bundestagswahl/2025/ergebnis-wk2_erststimmen.html"
   },
@@ -9957,6 +9972,7 @@
     "bundesStimmen": 219,
     "diff": -1,
     "absdiff": 1,
+    "bundesland_id": "8",
     "wahlkreis_id": "259",
     "wahlkreis_source": "https://statistik.stuttgart.de/wahlen/html/bundestagswahl/2025/ergebnis-wk2_erststimmen.html"
   },
@@ -9967,6 +9983,7 @@
     "bundesStimmen": 151,
     "diff": -34,
     "absdiff": 34,
+    "bundesland_id": "8",
     "wahlkreis_id": "259",
     "wahlkreis_source": "https://statistik.stuttgart.de/wahlen/html/bundestagswahl/2025/ergebnis-wk2_erststimmen.html"
   },
@@ -9977,6 +9994,7 @@
     "bundesStimmen": 6710,
     "diff": 35,
     "absdiff": 35,
+    "bundesland_id": "8",
     "wahlkreis_id": "259",
     "wahlkreis_source": "https://statistik.stuttgart.de/wahlen/html/bundestagswahl/2025/ergebnis-wk2_erststimmen.html"
   },
