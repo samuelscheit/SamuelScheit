@@ -159,7 +159,7 @@ impl Profile<'_> {
             40,
             24,
             link(
-                "../profile.svg",
+                "./profile.svg",
                 "Back to Samuel Scheit",
                 254.,
                 44.,

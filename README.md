@@ -1,33 +1,27 @@
-[![samuelscheit](https://github.com/SamuelScheit/SamuelScheit/assets/34555296/f8e1004d-2661-4897-9237-da99bbe030f2)](https://samuelscheit.com)
+<p><a href="https://samuelscheit.com/"><picture><source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="./profile/intro-mobile-dark.svg"><source media="(max-width: 600px)" srcset="./profile/intro-mobile.svg"><source media="(prefers-color-scheme: dark)" srcset="./profile/intro-dark.svg"><img src="./profile/intro.svg" alt="Samuel Scheit · Software engineer and founder based in Munich." width="100%"></picture></a></p>
 
-<p float="left" align="center">
-<a href="https://spacebar.chat/"><img src="https://repository-images.githubusercontent.com/333481559/4b828dea-78ea-4c02-bd0c-dcb450f99d17" width="270" />
-<a href="https://github.com/SamuelScheit/discord-bot-client"><img src="https://repository-images.githubusercontent.com/264068012/f07e10fb-6072-41a9-a8c3-51ab379cd6aa" width="270" /></a>
-<a href="https://github.com/SamuelScheit/puppeteer-stream"><img src="https://repository-images.githubusercontent.com/323476566/402009dd-03ae-463a-b1bc-0b576fe2a2fd" width="270" /></a>
-<a href="https://github.com/SamuelScheit/carcassonne-ai"><img src="https://repository-images.githubusercontent.com/313427490/c098d9c6-0601-4144-a004-3f84b2d246fd" width="270" /></a>
-<a href="https://github.com/SamuelScheit/fingerprinting"><img src="https://repository-images.githubusercontent.com/797898318/52696cb5-e5e7-4ce2-bdd3-e4f42376f36e" width="270" /></a>
-</p>
+<p><a href="https://samuelscheit.com/">Website</a> &nbsp; · &nbsp; <a href="https://samuelscheit.com/about/">About</a> &nbsp; · &nbsp; <a href="https://www.linkedin.com/in/samuel-scheit-343436247/">LinkedIn</a> &nbsp; · &nbsp; <a href="https://x.com/SamuelScheit">X</a> &nbsp; · &nbsp; <a href="mailto:contact@samuelscheit.com">Email</a></p>
 
-<p float="left" align="center">
-  <a href="https://www.linkedin.com/in/samuel-scheit-343436247/"><img src="https://upload.wikimedia.org/wikipedia/commons/thumb/c/ca/LinkedIn_logo_initials.png/640px-LinkedIn_logo_initials.png" width="30" /></a>
-  &nbsp;
-  <a href="https://twitter.com/SamuelScheit"><img src="https://upload.wikimedia.org/wikipedia/sco/9/9f/Twitter_bird_logo_2012.svg" width="30" /></a>
-  &nbsp;
-</p>
+<h3>Selected projects</h3>
 
+<p align="center"><a href="https://samuelscheit.com/projects/tenorm/"><img src="./profile/tenorm.svg" alt="Tenorm · Showing which legal claims depend on which facts." width="49%"></a> <a href="https://samuelscheit.com/projects/myrodex/"><img src="./profile/myrodex.svg" alt="Myrodex · One place to run an esports organization." width="49%"></a></p>
+<p align="center"><a href="https://samuelscheit.com/projects/nativeview/"><img src="./profile/nativeview.svg" alt="NativeView · One Rust UI engine for native apps and the web." width="32%"></a> <a href="https://samuelscheit.com/projects/respond/"><img src="./profile/respond.svg" alt="Respond · One inbox for conversations across messengers." width="32%"></a> <a href="https://samuelscheit.com/projects/spacebar/"><img src="./profile/spacebar.svg" alt="Spacebar · An open-source chat platform you can host yourself." width="32%"></a></p>
 
-<a href="https://wakatime.com/@SamuelScheit">
-<div align="center">
-<img src="https://wakatime.com/share/@SamuelScheit/d2a669b6-9639-49db-92f3-c2baa4447608.svg" />
-</div>
-</a>
+<h3>Activity</h3>
 
+<p><a href="./profile/README.md"><picture><source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="./profile/summary-mobile-dark.svg"><source media="(max-width: 600px)" srcset="./profile/summary-mobile.svg"><source media="(prefers-color-scheme: dark)" srcset="./profile/summary-dark.svg"><img src="./profile/summary.svg" alt="339B ai tokens, 25,147 sessions, 9,027 h tracked time, 14,190 github commits. Open the full activity report." width="100%"></picture></a></p>
 
-<div align="center">
-  <a href="https://commit-history.com/samuelscheit?metric=private">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://commit-history.com/embed/samuelscheit?theme=dark&metric=private" />
-      <img alt="samuelscheit's commit history" src="https://commit-history.com/embed/samuelscheit?metric=private" />
-    </picture>
-  </a>
-</div>
+<p><a href="./profile/README.md">All stats →</a></p>
+
+<h3>Writing</h3>
+
+<ul>
+<li>Dec 2026 &nbsp; <a href="https://samuelscheit.com/projects/pi-harness/">I let my coding agent run experiments on itself</a></li>
+<li>Feb 2025 &nbsp; <a href="https://samuelscheit.com/blog/2025/bundestagswahl/">Fehlende Stimmen bei der Bundestagswahl 2025?</a></li>
+<li>Oct 2024 &nbsp; <a href="https://samuelscheit.com/blog/2024/react-native-skia-list/">Implementing the fastest list renderer for React Native</a></li>
+<li>Jul 2023 &nbsp; <a href="https://samuelscheit.com/blog/2023/react-native-rust/">Using Rust in React Native with jsi-rs</a></li>
+</ul>
+
+<h3>What are you building?</h3>
+
+<p>I’d love to hear about a hard problem you’re working on. <a href="mailto:contact@samuelscheit.com">contact@samuelscheit.com</a></p>

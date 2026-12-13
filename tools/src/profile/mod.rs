@@ -4,16 +4,16 @@ mod charts;
 mod cover;
 mod page;
 mod svg;
-use crate::files::{Site, replace_dir, write};
+use crate::files::{Site, atomic, replace_dir, write};
 use anyhow::Result;
 use charts::{ACTIVITY_TITLE, GRAPHS, Graph};
 use cover::{WIDTH, tile_css};
 use page::SUMMARY_H;
 pub use page::Target;
 use portfolio::{
-    AUTHOR, MAIL, SOCIAL,
+    AUTHOR, DOMAIN, MAIL, SOCIAL,
     activity::*,
-    screen::{CONTACT, Portfolio, SIGN_OFF},
+    screen::{CONTACT, Portfolio, SIGN_OFF, STATS},
 };
 use std::collections::BTreeMap;
 pub use svg::Profile;
@@ -81,7 +81,7 @@ impl Profile<'_> {
                         v.id(),
                         if large { 49 } else { 32 }
                     );
-                    anchor(&v.p.story().links[0].1, &img)
+                    anchor(&t.path(&v.p.route), &img)
                 })
                 .collect::<Vec<_>>()
                 .join(" ");
@@ -152,7 +152,7 @@ impl Profile<'_> {
 
 <h1>Activity</h1>
 
-<p>Snapshot through {}.</p>
+<p>Snapshot through {} · <a href="{DOMAIN}{STATS}">Interactive view on samuelscheit.com →</a></p>
 
 {figures}
 
@@ -186,7 +186,7 @@ impl Profile<'_> {
             .collect::<Result<Vec<_>>>()?;
         let mut files = BTreeMap::from([
             ("README.md".into(), self.readme()),
-            ("profile.svg".into(), self.home(Target::Github)?),
+            ("profile/profile.svg".into(), self.home(Target::Github)?),
             ("profile/README.md".into(), self.activity_readme(&graphs)),
             ("profile/activity.svg".into(), self.report(&graphs)?),
         ]);
@@ -240,7 +240,7 @@ impl Profile<'_> {
                 (tile.width, tile.height),
                 &tile.p.name,
                 &tile.p.story().summary,
-                self.cover(&tile, "", false)?,
+                self.cover(&tile, "")?,
             )
             .css(tile_css(tile.large));
             files.insert(
@@ -252,18 +252,24 @@ impl Profile<'_> {
     }
 }
 pub fn export(site: &Site, app: &Portfolio) -> Result<()> {
-    let files = Profile { app, site }.files()?;
-    let out = site.site.join("github-profile");
-    replace_dir(&out, |dir| {
+    let mut files = Profile { app, site }.files()?;
+    let readme = files.remove("README.md").expect("profile README");
+    let assets_dir = site.repo.join("profile");
+    replace_dir(&assets_dir, |dir| {
         for (name, content) in &files {
-            write(dir.join(name), content)?
+            let rel = name
+                .strip_prefix("profile/")
+                .expect("profile asset under profile/");
+            write(dir.join(rel), content)?
         }
         Ok(())
     })?;
+    atomic(&site.repo.join("README.md"), readme)?;
     println!(
-        "Built {} GitHub profile files in {}",
-        files.len(),
-        out.display()
+        "Built {} GitHub profile files in {} and {}",
+        files.len() + 1,
+        site.repo.join("README.md").display(),
+        assets_dir.display()
     );
     Ok(())
 }
@@ -271,7 +277,7 @@ pub fn export(site: &Site, app: &Portfolio) -> Result<()> {
 mod tests {
     use super::*;
     #[test]
-    fn no_graph_on_home_no_private_links_on_github() {
+    fn no_graph_on_home_and_live_links_on_github() {
         let site = Site::new();
         let app = site.app().unwrap();
         let images = Profile {
@@ -281,9 +287,16 @@ mod tests {
         let files = images.files().unwrap();
         assert_eq!(files.len(), 25);
         assert!(files["README.md"].contains("profile/README.md"));
+        assert!(files["README.md"].contains("https://samuelscheit.com/about/"));
+        assert!(files["README.md"].contains("https://samuelscheit.com/projects/tenorm/"));
+        assert!(files["README.md"].contains("https://samuelscheit.com/projects/pi-harness/"));
+        assert!(!files["README.md"].contains("/#about"));
         assert!(!files["README.md"].contains("private.svg"));
-        assert!(!files["README.md"].contains("pi-harness"));
+        assert!(files["profile/README.md"].contains("../README.md"));
+        assert!(files["profile/README.md"].contains("https://samuelscheit.com/about/stats/"));
         assert!(files["profile/activity.svg"].contains("stroke-dasharray"));
+        assert!(files["profile/activity.svg"].contains("./profile.svg"));
+        assert!(files["profile/profile.svg"].contains(r#"href="activity.svg""#));
         for target in [Target::Github, Target::Hosted, Target::Portable] {
             let home = images.home(target).unwrap();
             assert_eq!(home.matches("<a href=").count(), 28);

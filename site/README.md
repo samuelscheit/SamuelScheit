@@ -17,10 +17,10 @@ Open [the portable homepage](preview/index.html), [Activity](preview/about/stats
 | --- | --- |
 | [site/dist](dist) | Hosted HTML with root-relative links, content-versioned assets and a separate streaming WASM bundle |
 | [site/preview](preview) | Local links, embedded fonts and the same WASM bytes loaded from a generated script so double-clicking works |
-| [site/github-profile](github-profile) | A profile README, an activity report, a clickable homepage and self-contained SVGs for light, dark and narrow displays |
+| [README.md](../README.md) & [profile](../profile) | The repository’s GitHub profile README, activity report, clickable homepage and self-contained SVGs for light, dark and narrow displays |
 | [target/nv-apps/portfolio](../target/nv-apps/portfolio) | Platform packages created by the NativeView CLI |
 
-The Pages workflow publishes only [site/dist](dist) on a push to main or manual dispatch. Building a preview leaves the live site and the repository’s profile README alone. The calendar, private notes and local usage databases have separate scopes. Only the reviewed public aggregates are included in a web build.
+The Pages workflow publishes only [site/dist](dist) on a push to main or manual dispatch. Building a preview leaves the live site alone and regenerates the repository’s profile README and [profile](../profile) assets. The calendar, private notes and local usage databases have separate scopes. Only the reviewed public aggregates are included in a web build.
 
 ## Native builds
 
@@ -84,7 +84,7 @@ WakaTime accepts `--wakatime`, the `WAKATIME_EXPORT` environment variable or an 
 cargo run --locked -p scheit -- profile
 ```
 
-The [exporter](../tools/src/profile) creates a standalone [profile.svg](github-profile/profile.svg) and [activity.svg](github-profile/profile/activity.svg) with real SVG anchors. For the [profile README](github-profile/README.md), each clickable region has its own outer link so GitHub's image rendering keeps it usable. The README uses already-public destinations for articles and project sources. Its summary links to [the separate report](github-profile/profile/README.md). The hosted and portable homepage SVGs use the corresponding site routes.
+The [exporter](../tools/src/profile) writes the repository’s [profile README](../README.md) and [profile](../profile) directory, including the standalone [profile.svg](../profile/profile.svg) and [activity.svg](../profile/activity.svg) with real SVG anchors. For the [profile README](../README.md), each clickable region has its own outer link so GitHub's image rendering keeps it usable. Its links point to the live site and its summary links to [the separate report](../profile/README.md). The hosted and portable homepage SVGs use the corresponding site routes.
 
 ## Checks
 

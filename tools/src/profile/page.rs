@@ -21,21 +21,13 @@ impl Target {
             Self::Portable => format!("{}index.html", path.trim_start_matches('/')),
             Self::Hosted => path.to_owned(),
             Self::Github => match path {
-                "/" => format!("{DOMAIN}/"),
-                "/about/" => format!("{DOMAIN}/#about"),
-                "/projects/" => format!("{DOMAIN}/#projects"),
-                "/writing/" => format!("{DOMAIN}/#blog"),
-                STATS => "profile/activity.svg".to_owned(),
-                _ => format!("{DOMAIN}{}", path.trim_end_matches('/')),
+                STATS => "activity.svg".to_owned(),
+                _ => format!("{DOMAIN}{path}"),
             },
         }
     }
     fn project(self, p: &portfolio::catalog::Project) -> String {
-        if self == Self::Github {
-            p.story().links[0].1.clone()
-        } else {
-            self.path(&p.route)
-        }
+        self.path(&p.route)
     }
 }
 pub struct Link<'a> {
@@ -45,43 +37,17 @@ pub struct Link<'a> {
 }
 impl Profile<'_> {
     pub fn writing(&self, target: Target) -> Vec<Link<'_>> {
-        let catalog = &self.app.catalog;
-        if target == Target::Github {
-            // The profile can be used before the newly edited articles are published.
-            let mut list = catalog
-                .posts
-                .iter()
-                .filter(|p| {
-                    matches!(
-                        p.slug.as_str(),
-                        "bundestagswahl" | "react-native-skia-list" | "react-native-rust"
-                    )
-                })
-                .map(|p| Link {
-                    title: &p.title,
-                    date: p.short_date.clone(),
-                    href: target.path(&p.path),
-                })
-                .collect::<Vec<_>>();
-            let paper = catalog.story("birthday-problem");
-            list.push(Link {
-                title: &paper.name,
-                date: "Jul 2023".to_owned(),
-                href: target.project(paper),
-            });
-            list
-        } else {
-            catalog
-                .articles()
-                .into_iter()
-                .take(4)
-                .map(|p| Link {
-                    title: p.title,
-                    date: p.date,
-                    href: target.path(p.href),
-                })
-                .collect()
-        }
+        self.app
+            .catalog
+            .articles()
+            .into_iter()
+            .take(4)
+            .map(|p| Link {
+                title: p.title,
+                date: p.date,
+                href: target.path(p.href),
+            })
+            .collect()
     }
     fn top(&self, t: Target) -> Result<String> {
         let mut out = link(
@@ -218,7 +184,6 @@ impl Profile<'_> {
         content + &rule(if compact { 180. } else { SUMMARY_H - 1. }, width)
     }
     pub fn home(&self, t: Target) -> Result<String> {
-        let site = t != Target::Github;
         let mut y = 28.;
         let mut body = String::new();
         let mut place = |content: String, height: f64| {
@@ -234,7 +199,7 @@ impl Profile<'_> {
         let mut grid = String::new();
         let mut height = 0.;
         for tile in self.tiles() {
-            grid += &group(tile.x, tile.y, self.cover(&tile, &t.project(tile.p), site)?);
+            grid += &group(tile.x, tile.y, self.cover(&tile, &t.project(tile.p))?);
             height = tile.y + tile.height;
         }
         place(grid, height + 50.);
@@ -251,11 +216,7 @@ impl Profile<'_> {
             SUMMARY_H + 48.,
         );
         place(
-            section(
-                if site { "Recent writing" } else { "Writing" },
-                if site { "All writing" } else { "Blog" },
-                &t.path("/writing/"),
-            ),
+            section("Recent writing", "All writing", &t.path("/writing/")),
             56.,
         );
         let posts = self.writing(t);

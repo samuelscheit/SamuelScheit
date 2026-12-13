@@ -99,7 +99,7 @@ impl Profile<'_> {
             .enumerate()
             .map(|(i, p)| Tile::new(i, p))
     }
-    pub fn cover(&self, t: &Tile<'_>, url: &str, site: bool) -> anyhow::Result<String> {
+    pub fn cover(&self, t: &Tile<'_>, url: &str) -> anyhow::Result<String> {
         let (id, large, name, w, h) = (t.id(), t.large, &t.p.name, t.width, t.height);
         let colors = portfolio::visual::cover_colors(id).map(|v| format!("#{v:06x}"));
         let [a, b, ink] = colors.each_ref().map(String::as_str);
@@ -140,16 +140,8 @@ impl Profile<'_> {
                 -0.019,
             );
         }
-        copy += &text(
-            pad,
-            h - 25.,
-            if site { "Read story" } else { "View project" },
-            15,
-            560,
-            ink,
-            -0.02,
-        );
-        copy += &glyph("arrow", pad + if site { 82 } else { 96 }, h - 39., 17, ink);
+        copy += &text(pad, h - 25., "Read story", 15, 560, ink, -0.02);
+        copy += &glyph("arrow", pad + 82, h - 39., 17, ink);
         let small = text(
             if large { 26 } else { 20 },
             if large { 62 } else { 49 },
