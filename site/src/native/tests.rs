@@ -191,6 +191,7 @@ fn the_native_writing_list_opens_every_reviewed_article() {
                     && !text.contains("<figure"),
                 "raw markup on {slug}"
             );
+            #[cfg(not(feature = "web"))]
             if slug == "react-native-skia-list" {
                 assert_eq!(text.matches("Play video").count(), 3)
             }

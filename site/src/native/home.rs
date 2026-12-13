@@ -47,7 +47,10 @@ impl Ui {
         outer: TypedStyle,
     ) -> Node {
         let apply_sizes = |mut s: TypedStyle,
-                           f: fn(nativeview::style::PendingStylePatch, f32) -> nativeview::style::PendingStylePatch|
+                           f: fn(
+            nativeview::style::PendingStylePatch,
+            f32,
+        ) -> nativeview::style::PendingStylePatch|
          -> TypedStyle {
             if let Some(m) = medium {
                 s = s.at_with(MediaQuery::medium(), |p| f(p, m));
@@ -263,9 +266,7 @@ impl Ui {
                 .grid_row_start(GridLine::Line(1))
                 .grid_row_end(GridLine::Line(5))
                 .align_self(AlignSelf::Center)
-                .at_with(MediaQuery::compact(), |m| {
-                    m.grid_row_end(GridLine::Line(2))
-                }),
+                .at_with(MediaQuery::compact(), |m| m.grid_row_end(GridLine::Line(2))),
         );
         node(
             TypedStyle::new()

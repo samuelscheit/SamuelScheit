@@ -223,9 +223,7 @@ impl Ui {
             .bg(self.ink.paper)
     }
     pub fn body(&self, t: impl Into<String>) -> TextView {
-        Text(t.into()).style(
-            responsive_style(18., 16., 425, self.ink.mid).line_height_ratio(1.48),
-        )
+        Text(t.into()).style(responsive_style(18., 16., 425, self.ink.mid).line_height_ratio(1.48))
     }
     pub fn small(&self, t: impl Into<String>) -> TextView {
         text(t, 14., 480, self.ink.muted)
