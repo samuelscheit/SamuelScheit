@@ -95,19 +95,30 @@ impl Profile<'_> {
         Ok(out)
     }
     pub fn intro(&self, compact: bool, linked: Option<Target>) -> Result<String> {
-        let (y, size, dot) = if compact { (71, 48, 12) } else { (89, 72, 17) };
+        let portrait = linked.is_some();
+        let shift = if portrait {
+            0
+        } else if compact {
+            18
+        } else {
+            24
+        };
+        let (y, size, dot) = if compact {
+            (71 - shift, 48, 12)
+        } else {
+            (89 - shift, 72, 17)
+        };
         let title = format!(
             r#"<text class="ink linked" x="0" y="{y}" font-size="{size}" font-weight="600" letter-spacing="-.061em">{}<tspan class="blue" dx="3" font-size="{dot}" letter-spacing="0">●</tspan></text>"#,
             esc(AUTHOR)
         );
         if compact {
             return Ok(title
-                + &text(2, 106, portfolio::SUBTITLE, 16, 450, "mid", -0.024)
-                + &text(2, 145, "samuelscheit.com", 17, 560, "blue", -0.024)
-                + &glyph("external", 149, 130, 19, "blue")
-                + &self.portrait(370, 30, 108)?);
+                + &text(2, 106 - shift, portfolio::SUBTITLE, 16, 450, "mid", -0.024)
+                + &text(2, 145 - shift, "samuelscheit.com", 17, 560, "blue", -0.024)
+                + &glyph("external", 149, 130 - shift, 19, "blue"));
         }
-        let heading = title + &text(3, 134, portfolio::SUBTITLE, 22, 450, "mid", -0.024);
+        let heading = title + &text(3, 134 - shift, portfolio::SUBTITLE, 22, 450, "mid", -0.024);
         let mut out = link(
             &linked.map(|t| t.path("/")).unwrap_or_default(),
             "Samuel Scheit’s website",
@@ -116,7 +127,15 @@ impl Profile<'_> {
             heading,
             5,
         );
-        out += &text(3, 183, "Currently building", 17.5, 450, "muted", -0.024);
+        out += &text(
+            3,
+            183 - shift,
+            "Currently building",
+            17.5,
+            450,
+            "muted",
+            -0.024,
+        );
         for (p, (x, w, suffix)) in
             self.app
                 .catalog
@@ -135,7 +154,7 @@ impl Profile<'_> {
                 );
             out += &group(
                 x,
-                160,
+                160 - shift,
                 link(
                     &linked.map(|t| t.project(p)).unwrap_or_default(),
                     &p.name,
@@ -146,19 +165,21 @@ impl Profile<'_> {
                 ),
             );
         }
-        out += &text(385, 183, "and", 17.5, 450, "muted", -0.024);
-        out += &group(
-            704,
-            0,
-            link(
-                &linked.map(|t| t.path("/about/")).unwrap_or_default(),
-                "About Samuel Scheit",
-                206.,
-                214.,
-                self.portrait(25, 23, 172)?,
-                5,
-            ),
-        );
+        out += &text(385, 183 - shift, "and", 17.5, 450, "muted", -0.024);
+        if let Some(t) = linked {
+            out += &group(
+                704,
+                0,
+                link(
+                    &t.path("/about/"),
+                    "About Samuel Scheit",
+                    206.,
+                    214.,
+                    self.portrait(25, 23, 172)?,
+                    5,
+                ),
+            );
+        }
         Ok(out)
     }
     pub fn facts(&self, compact: bool) -> String {

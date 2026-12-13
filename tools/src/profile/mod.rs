@@ -203,7 +203,7 @@ impl Profile<'_> {
                 add(
                     "intro",
                     Image::new(
-                        if small { (512., 175.) } else { (WIDTH, 225.) },
+                        if small { (512., 142.) } else { (WIDTH, 178.) },
                         AUTHOR,
                         self.intro_alt(),
                         self.intro(small, None)?,
@@ -292,6 +292,8 @@ mod tests {
         assert!(files["README.md"].contains("https://samuelscheit.com/projects/pi-harness/"));
         assert!(!files["README.md"].contains("/#about"));
         assert!(!files["README.md"].contains("private.svg"));
+        assert!(!files["profile/intro.svg"].contains(r#"id="frame""#));
+        assert!(!files["profile/intro-mobile.svg"].contains(r#"id="frame""#));
         assert!(files["profile/README.md"].contains("../README.md"));
         assert!(files["profile/README.md"].contains("https://samuelscheit.com/about/stats/"));
         assert!(files["profile/activity.svg"].contains("stroke-dasharray"));
