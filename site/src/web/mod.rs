@@ -1,47 +1,238 @@
-//! Server-rendered NativeView pages. Site CSS owns the typographic reset.
-mod document;
-pub use document::{Assets, feed, localize, sitemap};
-pub use nativeview::web::minify_css;
-mod editorial;
-mod experiments;
-mod pages;
-mod projects;
-pub use pages::Web;
-mod element;
-mod layout;
-use nativeview::{
-    modules::web_html_web::register_web_html_systems,
-    view::{ReactiveSurface, View},
-    web::{SsrOutput, WebBackend},
+//! Unified NativeView Web SSR emitter: renders the shared `crate::native` view tree
+//! to standalone HTML5 documents with deduplicated CSS, zero-flash dark-mode overrides,
+//! RSS feed, and sitemap.
+use crate::{
+    APPLE_APP_STORE_ID, APPLE_BUNDLE_ID, APPLE_CLIP_BUNDLE_ID, APPLE_TEAM_ID, AUTHOR, DOMAIN,
+    catalog::Catalog,
+    native::{register_web_systems, ssr_store},
+    screen::{Portfolio, Route},
 };
-use nativeview_web_element_web::WebElementWebSystem;
-pub fn render_view(view: impl View + 'static) -> SsrOutput {
-    let mut backend = WebBackend::new();
-    backend.table_registry_mut().register(WebElementWebSystem);
-    register_web_html_systems(backend.table_registry_mut());
-    let store = ReactiveSurface::render_to_store(move || view);
-    backend.render_ssr(&store)
+
+/// Emits `.well-known/apple-app-site-association` for Universal Links and the iOS App Clip.
+pub fn apple_app_site_association() -> String {
+    let app_id = format!("{APPLE_TEAM_ID}.{APPLE_BUNDLE_ID}");
+    let clip_id = format!("{APPLE_TEAM_ID}.{APPLE_CLIP_BUNDLE_ID}");
+    let doc = serde_json::json!({
+        "applinks": {
+            "details": [{
+                "appIDs": [app_id],
+                "components": [{ "/": "/*" }]
+            }]
+        },
+        "appclips": {
+            "apps": [clip_id]
+        }
+    });
+    let mut out = serde_json::to_string_pretty(&doc).expect("valid AASA JSON");
+    out.push('\n');
+    out
 }
+
+pub fn smart_app_banner_content(app_store_id: &str) -> String {
+    format!(
+        "app-id={app_store_id}, app-clip-bundle-id={APPLE_CLIP_BUNDLE_ID}, app-clip-display=card"
+    )
+}
+use maud::{PreEscaped, html};
+pub use nativeview::web::minify_css;
+use nativeview::web::{
+    SsrDocumentOptions, WebBackend,
+    ssr_variants::{ssr_style_overrides_with_naming, write_scoped_overrides},
+};
+
+/// Minimal document chrome (fonts + full-viewport root container) — all component styles
+/// come directly from NativeView's `TypedStyle` SSR output.
+pub const CHROME_CSS: &str = r#"
+@font-face {
+  font-family: "Geist";
+  src: url("./fonts/geist.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Geist Mono";
+  src: url("./fonts/mono.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  font-family: "Geist", -apple-system, BlinkMacSystemFont, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+#app, #app > [data-nv-id="1"] {
+  width: 100%;
+  height: 100%;
+}
+a {
+  color: inherit;
+  text-decoration: none;
+}
+code, pre {
+  font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+"#;
+
+const THEME_BOOT_SCRIPT: &str = "try{var d=document.documentElement,m=localStorage.getItem('scheit.theme');\
+if(m!=='dark'&&m!=='light')m=matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';\
+d.setAttribute('data-theme',m);d.setAttribute('data-nv-appearance',m);}catch(e){}";
+
+pub struct Assets {
+    pub css: String,
+    pub client: String,
+    pub icon: String,
+    pub portable: bool,
+}
+
+impl Assets {
+    pub fn render(&self, app: &Portfolio, route: Route) -> String {
+        let page = app.catalog.page(route);
+        let mut backend = WebBackend::new();
+        register_web_systems(backend.table_registry_mut());
+
+        let light_store = ssr_store(route, false);
+        let output = backend.render_ssr(&light_store);
+
+        // Diff the dark appearance into scoped CSS overrides so dark-mode visitors never flash.
+        let mut dark_css = String::new();
+        let dark_store = ssr_store(route, true);
+        if let Ok(overrides) = ssr_style_overrides_with_naming(
+            &light_store,
+            &dark_store,
+            backend.table_registry(),
+            backend.css_class_naming(),
+        ) {
+            write_scoped_overrides(
+                &overrides,
+                "html[data-nv-appearance=\"dark\"]",
+                &mut dark_css,
+            );
+        }
+
+        let title = if page.title == AUTHOR {
+            AUTHOR.to_owned()
+        } else {
+            format!("{} · {AUTHOR}", page.title)
+        };
+        let canonical = format!("{DOMAIN}{}", page.path);
+        let image = format!("{DOMAIN}{}", page.image);
+        let extra = html! {
+            link rel="icon" href=(&self.icon) type="image/svg+xml";
+            link rel="alternate" type="application/rss+xml" href="/feed.xml" title="Writing by Samuel Scheit";
+            meta property="og:type" content=(if page.article(){"article"}else{"website"});
+            meta property="og:site_name" content=(AUTHOR);
+            meta property="og:url" content=(&canonical);
+            meta property="og:title" content=(&title);
+            meta property="og:description" content=(page.description);
+            meta property="og:image:alt" content=(&title);
+            meta name="twitter:card" content="summary_large_image";
+            meta name="twitter:image" content=(&image);
+            @if !self.portable {
+                @if let Some(app_id) = APPLE_APP_STORE_ID.filter(|s| !s.trim().is_empty()) {
+                    meta name="apple-itunes-app" content=(smart_app_banner_content(app_id.trim()));
+                }
+            }
+            @if !self.portable {
+                link rel="preload" href="/fonts/geist.woff2" as="font" type="font/woff2" crossorigin;
+            }
+            @if !dark_css.is_empty() {
+                style data-nv-appearance="" { (PreEscaped(minify_css(&dark_css))) }
+            }
+            script { (PreEscaped(THEME_BOOT_SCRIPT)) }
+        };
+        let scripts = html! {
+            script type="module" src=(&self.client) {}
+        };
+        let options = SsrDocumentOptions {
+            title,
+            description: Some(page.description.to_owned()),
+            canonical_url: Some(canonical),
+            og_image: Some(image),
+            lang: Some(page.lang.into()),
+            head_extra: Some(extra.into_string()),
+            body_scripts: Some(scripts.into_string()),
+            enable_event_replay: !self.portable,
+            ..Default::default()
+        }
+        .with_stylesheet_link(self.css.clone());
+        let doc = WebBackend::format_ssr_document(&output, &options);
+        if self.portable {
+            localize(&doc, page.path)
+        } else {
+            doc
+        }
+    }
+}
+
+pub fn localize(html: &str, route: &str) -> String {
+    let prefix = "../".repeat(route.matches('/').count().saturating_sub(1));
+    crate::links::localized_links(html, &prefix)
+}
+
+pub fn feed(c: &Catalog) -> String {
+    let rss = html! {rss version="2.0"{channel{
+        title{"Samuel Scheit"}link{(DOMAIN)"/"}description{"Projects and writing by Samuel Scheit"}
+        @for route in c.routes(){
+            @let p=c.page(route);
+            @if p.article(){item{title{(p.title)}link{(DOMAIN)(p.path)}guid{(DOMAIN)(p.path)}description{(p.description)}}}
+        }
+    }}};
+    format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>{}",
+        rss.into_string()
+    )
+}
+
+pub fn sitemap(c: &Catalog) -> String {
+    let xml = html! {urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"{
+        @for route in c.routes(){url{loc{(DOMAIN)(c.path(route))}}}
+    }};
+    format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>{}",
+        xml.into_string()
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     #[test]
-    fn css_classes_and_semantics() {
-        let result = render_view(
-            element::el("section", "wrap intro")
-                .id("sample")
-                .with(element::anchor("/projects/", "text-link").text("A & B")),
+    fn complete_nve_web_export() {
+        let app = Portfolio::embedded().unwrap();
+        let assets = Assets {
+            css: "/site.css".into(),
+            client: "/portfolio.js".into(),
+            icon: "/media/brand/personal.svg".into(),
+            portable: false,
+        };
+        for r in app.catalog.routes().chain([Route::Missing]) {
+            let html = assets.render(&app, r);
+            assert!(html.contains("data-nv-ssr-hash"), "{r:?}");
+            assert!(html.contains("@view-transition{navigation:auto}"), "{r:?}");
+            assert!(html.contains("href=\"/site.css\""), "{r:?}");
+            assert!(html.contains("data-nv-replay"), "{r:?}");
+            assert!(html.contains("Samuel Scheit"), "SSR body empty for {r:?}");
+            assert!(!html.contains("<!-- demo:"), "{r:?}");
+        }
+        assert_eq!(feed(&app.catalog).matches("<item>").count(), 14);
+        assert_eq!(sitemap(&app.catalog).matches("<url>").count(), 19);
+    }
+    #[test]
+    fn portable_paths() {
+        let f = localize(
+            "<a href=\"/#top\"><img src=\"/media/img.webp\"><a href=\"/about/stats/?view=monthly#github-history\">",
+            "/projects/nativeview/",
         );
-        assert!(
-            result.html.contains("class=\"nv wrap intro\""),
-            "{}",
-            result.html
+        assert_eq!(
+            f,
+            "<a href=\"../../index.html#top\"><img src=\"../../media/img.webp\"><a href=\"../../about/stats/index.html?view=monthly#github-history\">"
         );
-        assert!(
-            result.html.contains("href=\"/projects/\"") && result.html.contains("A &amp; B</a>"),
-            "{}",
-            result.html
-        );
-        assert!(result.html.contains("data-nv-ssr-hash"));
     }
 }

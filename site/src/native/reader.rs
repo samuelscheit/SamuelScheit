@@ -235,7 +235,7 @@ impl Ui {
                     .captures(capture.get(0).unwrap().as_str())
                     .and_then(|v| v.get(1))
                     .map_or("Image", |v| v.as_str());
-                if asset(src).is_some() {
+                if has_asset(src) {
                     parts.push(any(self.illustration(src, alt)))
                 } else {
                     parts.push(any(self.link(alt, src)))

@@ -1,6 +1,7 @@
-//! One native route tree, rendered by NVE's platform hosts.
+//! One NativeView route tree, rendered by NVE's native hosts and Web SSR + hydration.
 mod experiments;
 mod home;
+#[cfg(feature = "inbox")]
 mod inbox;
 mod kit;
 mod media;
@@ -26,6 +27,52 @@ use nativeview::{
     },
 };
 use std::rc::Rc;
+
+#[cfg(feature = "web")]
+pub fn register_web_systems(registry: &mut nativeview::web::WebTableRegistry) {
+    nativeview::modules::web_html_web::register_web_html_systems(registry);
+    nativeview_accessibility_web::register_accessibility_web_tables(registry);
+    nativeview_linking_web::register_linking_web_tables(registry);
+    nativeview_video_web::register_video_web_tables(registry);
+    registry.register(nativeview_image_web::ImageWebSystem);
+    registry.register(nativeview_svg_web::SvgWebSystem);
+    registry.register(nativeview::modules::button_web::ButtonWebSystem);
+    registry.register(nativeview::modules::button_web::PressableWebSystem);
+    registry.register(nativeview::modules::text_input_web::TextInputWebSystem::new());
+    registry.register(nativeview::modules::slider_web::SliderWebSystem::new());
+}
+
+#[cfg(feature = "web")]
+pub fn ssr_store(route: Route, dark: bool) -> nativeview::store::NodeStore {
+    ReactiveSurface::render_to_store(move || root_view(route, dark))
+}
+
+#[cfg(all(feature = "browser", target_arch = "wasm32"))]
+#[wasm_bindgen::prelude::wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(js_name = "__nvLoadChunk")]
+    fn nv_load_chunk(name: &str) -> js_sys::Promise;
+}
+
+#[cfg(all(feature = "browser", target_arch = "wasm32"))]
+fn route_chunk(r: Route) -> Option<&'static str> {
+    match r {
+        Route::Projects => Some("projects"),
+        Route::Activity => Some("stats"),
+        Route::About | Route::Story(_) | Route::Post(_) => Some("reader"),
+        Route::Home | Route::Writing | Route::Missing => None,
+    }
+}
+
+#[cfg(all(feature = "browser", target_arch = "wasm32"))]
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn nv_start() {
+    let _ = nativeview::backends::web_runtime::mount_reactive_app_with(
+        Root::new,
+        nativeview::web::PAGE_MOUNT_ID,
+        register_web_systems,
+    );
+}
 pub struct Spec;
 pub type App = ReactiveSurfaceApp<Spec>;
 
@@ -35,28 +82,51 @@ impl ReactiveAppSpec for Spec {
     }
 }
 
+#[cfg(all(feature = "browser", target_arch = "wasm32"))]
+use nativeview::reactive::{SharedSignal, StoredValue, use_shared_signal};
+
 #[derive(Clone, Copy)]
 struct Navigation {
     page: LocalSignal<Route>,
+    #[cfg(all(feature = "browser", target_arch = "wasm32"))]
+    page_bridge: StoredValue<SharedSignal<Route>>,
     back: LocalSignal<Vec<Route>>,
     dark: LocalSignal<bool>,
+    #[cfg(feature = "inbox")]
     inbox: inbox::Desk,
     search: LocalSignal<search::Search>,
     stats: LocalSignal<crate::activity::Options>,
 }
 impl Navigation {
-    fn go(self, r: Route) {
-        self.inbox.panel.set(inbox::Panel::Closed);
+    fn set_route(self, r: Route, push_back: bool) {
         let current = self.page.peek();
         if current == r {
             return;
         }
-        self.back.with_mut(|stack| stack.push(current));
-        self.page.set(r)
+        if push_back {
+            self.back.with_mut(|stack| stack.push(current));
+        }
+        #[cfg(all(feature = "browser", target_arch = "wasm32"))]
+        if let Some(chunk) = route_chunk(r) {
+            use wasm_bindgen::{JsValue, closure::Closure};
+            let shared = self.page_bridge.with(Clone::clone);
+            let cb = Closure::once(move |_: JsValue| {
+                shared.set(r);
+            });
+            let _ = nv_load_chunk(chunk).then(&cb);
+            cb.forget();
+            return;
+        }
+        self.page.set(r);
+    }
+    fn go(self, r: Route) {
+        #[cfg(feature = "inbox")]
+        self.inbox.panel.set(inbox::Panel::Closed);
+        self.set_route(r, true)
     }
     fn previous(self) {
         if let Some(r) = self.back.with_mut(|s| s.pop()) {
-            self.page.set(r)
+            self.set_route(r, false)
         }
     }
 }
@@ -72,6 +142,7 @@ impl Ui {
         self.width == SizeClass::Compact
     }
 }
+#[cfg(feature = "native")]
 fn connect_links(app: Rc<Portfolio>, state: Navigation) {
     use nativeview::{
         app::{use_direct_event, use_direct_host},
@@ -94,28 +165,126 @@ fn connect_links(app: Rc<Portfolio>, state: Navigation) {
         drain()
     });
 }
-#[component]
-fn Root() -> impl View {
+#[cfg(all(feature = "browser", target_arch = "wasm32"))]
+fn browser_initial(app: &Portfolio) -> (Route, bool) {
+    let Some(win) = web_sys::window() else {
+        return (Route::Home, false);
+    };
+    let path = win.location().pathname().unwrap_or_else(|_| "/".into());
+    let route = app.catalog.route(&path);
+    let dark = win
+        .document()
+        .and_then(|d| d.document_element())
+        .and_then(|el| el.get_attribute("data-theme"))
+        .is_some_and(|v| v == "dark");
+    (route, dark)
+}
+#[cfg(all(feature = "browser", target_arch = "wasm32"))]
+fn connect_browser(app: Rc<Portfolio>, state: Navigation) {
+    use wasm_bindgen::{JsCast, JsValue, closure::Closure};
+    let Some(win) = web_sys::window() else {
+        return;
+    };
+    // Remove SSR dark-mode overrides once NVE's reactive runtime owns live theme styles.
+    if let Some(doc) = win.document()
+        && let Ok(Some(el)) = doc.query_selector("style[data-nv-appearance]")
+    {
+        el.remove();
+    }
+    let app_sync = app.clone();
+    let win_sync = win.clone();
+    nativeview::reactive::create_effect(move || {
+        let route = state.page.get();
+        let page = app_sync.catalog.page(route);
+        let path = app_sync.catalog.path(route);
+        if let Some(doc) = win_sync.document() {
+            let title = if page.title == crate::AUTHOR {
+                crate::AUTHOR.to_owned()
+            } else {
+                format!("{} · {}", page.title, crate::AUTHOR)
+            };
+            doc.set_title(&title);
+            if let Some(root) = doc.document_element() {
+                let _ = root.set_attribute("lang", page.lang);
+            }
+        }
+        let current = win_sync.location().pathname().unwrap_or_default();
+        if current != path
+            && win_sync.location().protocol().as_deref() != Ok("file:")
+            && let Ok(h) = win_sync.history()
+        {
+            let _ = h.push_state_with_url(&JsValue::NULL, "", Some(path));
+        }
+    });
+    let win_theme = win.clone();
+    nativeview::reactive::create_effect(move || {
+        let dark = state.dark.get();
+        let value = if dark { "dark" } else { "light" };
+        if let Some(root) = win_theme.document().and_then(|d| d.document_element()) {
+            let _ = root.set_attribute("data-theme", value);
+            let _ = root.set_attribute("data-nv-appearance", value);
+        }
+        if let Ok(Some(storage)) = win_theme.local_storage() {
+            let _ = storage.set_item("scheit.theme", value);
+        }
+    });
+    let shared_for_effect = state.page_bridge.with(Clone::clone);
+    let shared_handle = use_shared_signal(&shared_for_effect);
+    nativeview::reactive::create_effect(move || {
+        let r = shared_handle.get();
+        if state.page.peek() != r {
+            state.page.set(r);
+        }
+    });
+    let app_pop = app.clone();
+    let win_pop = win.clone();
+    let page_shared = state.page_bridge.with(Clone::clone);
+    let cb = Closure::wrap(Box::new(move |_e: web_sys::Event| {
+        let path = win_pop.location().pathname().unwrap_or_else(|_| "/".into());
+        let r = app_pop.catalog.route(&path);
+        if let Some(chunk) = route_chunk(r) {
+            let s = page_shared.clone();
+            let done = Closure::once(move |_: JsValue| {
+                s.set(r);
+            });
+            let _ = nv_load_chunk(chunk).then(&done);
+            done.forget();
+        } else {
+            page_shared.set(r);
+        }
+    }) as Box<dyn FnMut(web_sys::Event)>);
+    let _ = win.add_event_listener_with_callback("popstate", cb.as_ref().unchecked_ref());
+    cb.forget();
+}
+fn root_view(initial_route: Route, initial_dark: bool) -> impl View {
     let app = Rc::new(Portfolio::embedded().expect("public data validated at build time"));
     let state = Navigation {
-        page: LocalSignal::new(Route::Home),
+        page: LocalSignal::new(initial_route),
+        #[cfg(all(feature = "browser", target_arch = "wasm32"))]
+        page_bridge: StoredValue::new(SharedSignal::new(initial_route)),
         back: LocalSignal::new(Vec::new()),
-        dark: LocalSignal::new(false),
+        dark: LocalSignal::new(initial_dark),
+        #[cfg(feature = "inbox")]
         inbox: inbox::Desk::new(),
         search: LocalSignal::new(search::Search::default()),
         stats: LocalSignal::new(crate::activity::Options::new(&app.activity)),
     };
-    connect_links(app.clone(), state);
-    let launch = app.clone();
-    let props = nativeview::app::use_host_props();
-    nativeview::reactive::create_effect(move || {
-        if let Some(path) = props.get_str("path") {
-            state.go(launch.catalog.route(&path))
-        }
-        if let Some(value) = props.get_str("theme") {
-            state.dark.set(value == "dark")
-        }
-    });
+    #[cfg(feature = "native")]
+    {
+        connect_links(app.clone(), state);
+        let launch = app.clone();
+        let props = nativeview::app::use_host_props();
+        nativeview::reactive::create_effect(move || {
+            if let Some(path) = props.get_str("path") {
+                state.go(launch.catalog.route(&path))
+            }
+            if let Some(value) = props.get_str("theme") {
+                state.dark.set(value == "dark")
+            }
+        });
+    }
+    #[cfg(all(feature = "browser", target_arch = "wasm32"))]
+    connect_browser(app.clone(), state);
     let theme = move || {
         nativeview::ui::ThemeConfig::new(nativeview::ui::AppBrand::Default).resolve(
             if state.dark.get() {
@@ -127,28 +296,43 @@ fn Root() -> impl View {
     };
     let body = KeyedRemount::new(
         move || {
+            #[cfg(feature = "inbox")]
+            let panel = state.inbox.panel.get();
+            #[cfg(not(feature = "inbox"))]
+            let panel = ();
             (
                 state.page.get(),
                 state.dark.get(),
                 use_trait::<SizeClass>(),
-                state.inbox.panel.get(),
+                panel,
             )
         },
-        move |&(route, dark, width, panel)| {
+        move |&(route, dark, width, _panel)| {
             let ui = Ui {
                 app: app.clone(),
                 state,
                 ink: Palette::new(dark),
                 width,
             };
-            if panel == inbox::Panel::Closed {
-                app.view(route, &ui)
-            } else {
-                ui.inbox(panel)
+            #[cfg(feature = "inbox")]
+            if _panel != inbox::Panel::Closed {
+                return ui.inbox(_panel);
             }
+            app.view(route, &ui)
         },
     );
     view! { ThemeProvider(theme: theme) { {body} } }
+}
+#[component]
+fn Root() -> impl View {
+    #[cfg(all(feature = "browser", target_arch = "wasm32"))]
+    let (route, dark) = {
+        let app = Portfolio::embedded().expect("public data validated at build time");
+        browser_initial(&app)
+    };
+    #[cfg(not(all(feature = "browser", target_arch = "wasm32")))]
+    let (route, dark) = (Route::Home, false);
+    root_view(route, dark)
 }
 impl Host for Ui {
     fn section(&self, app: &Portfolio, part: &Section<'_>) -> AnyView {
@@ -267,16 +451,21 @@ impl Ui {
                     .test_id(format!("nav-{}", name.to_lowercase()))
             })
             .collect::<Vec<_>>();
-        let inbox = tap(
-            "Inbox",
-            col(5.).padding_xy(if compact { 3. } else { 11. }, 9.),
-            (
-                text("Inbox", if compact { 13. } else { 15. }, 600, c.blue),
-                node(col(0.).height_px(2.)),
-            ),
-            move || state.inbox.open(),
-        )
-        .test_id("inbox");
+        #[cfg(all(feature = "inbox", not(feature = "web")))]
+        let inbox = Some(
+            tap(
+                "Inbox",
+                col(5.).padding_xy(if compact { 3. } else { 11. }, 9.),
+                (
+                    text("Inbox", if compact { 13. } else { 15. }, 600, c.blue),
+                    node(col(0.).height_px(2.)),
+                ),
+                move || state.inbox.open(),
+            )
+            .test_id("inbox"),
+        );
+        #[cfg(not(all(feature = "inbox", not(feature = "web"))))]
+        let inbox: Option<Node> = None;
         let theme = tap(
             "Toggle theme",
             row(0.).padding(8.),
@@ -306,5 +495,5 @@ impl Ui {
         ))
     }
 }
-#[cfg(test)]
+#[cfg(all(test, feature = "native", feature = "inbox"))]
 mod tests;

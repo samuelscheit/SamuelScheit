@@ -2,7 +2,6 @@ use super::files::{Site, replace_dir, write};
 use crate::profile::{self, Profile, Target};
 use anyhow::{Context, Result, ensure};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use chrono::{Datelike, Utc};
 use portfolio::{
     DOMAIN,
     screen::{Portfolio, Route},
@@ -12,28 +11,8 @@ use sha2::{Digest, Sha256};
 use std::{fs, path::Path, process::Command};
 use walkdir::WalkDir;
 
-const STYLE_ORDER: [&str; 11] = [
-    "base",
-    "covers",
-    "projects",
-    "reading",
-    "story",
-    "experiments",
-    "editorial",
-    "trials",
-    "activity",
-    "charts",
-    "history",
-];
 fn stylesheet(site: &Site, portable: bool) -> Result<String> {
-    let mut css = String::new();
-    for name in STYLE_ORDER {
-        css.push_str(&fs::read_to_string(
-            site.site.join(format!("styles/{name}.css")),
-        )?);
-        css.push('\n');
-    }
-    let mut css = web::minify_css(&css);
+    let mut css = web::minify_css(web::CHROME_CSS);
     if portable {
         for font in ["geist", "mono"] {
             let file = format!("fonts/{font}.woff2");
@@ -50,7 +29,150 @@ fn asset(dir: &Path, name: &str, bytes: impl AsRef<[u8]>) -> Result<String> {
 }
 struct Bindings {
     glue: String,
-    wasm: Vec<u8>,
+    portable_wasm: Vec<u8>,
+    primary_wasm: Vec<u8>,
+    chunks: Vec<(String, Vec<u8>)>,
+    snippets: Vec<(String, Vec<u8>)>,
+}
+fn wasm_opt(input: &Path, output: &Path) {
+    let status = Command::new(std::env::var_os("WASM_OPT").unwrap_or_else(|| "wasm-opt".into()))
+        .args([
+            "-Oz",
+            "--strip-debug",
+            "--enable-bulk-memory",
+            "--enable-nontrapping-float-to-int",
+            "--enable-sign-ext",
+            "--enable-mutable-globals",
+        ])
+        .arg(input)
+        .arg("-o")
+        .arg(output)
+        .status();
+    if status.is_ok_and(|s| s.success()) && output.is_file() {
+        let _ = fs::rename(output, input);
+    } else {
+        let _ = fs::remove_file(output);
+    }
+}
+fn split_route_chunks(bg_wasm: &Path, dir: &Path) -> Option<(Vec<u8>, Vec<(String, Vec<u8>)>)> {
+    let objdump = Command::new("wasm-objdump")
+        .args(["-j", "name", "-x"])
+        .arg(bg_wasm)
+        .output()
+        .ok()
+        .filter(|o| o.status.success())?;
+    let stdout = String::from_utf8_lossy(&objdump.stdout);
+    let mut reader = Vec::new();
+    let mut stats = Vec::new();
+    let mut projects = Vec::new();
+    for line in stdout.lines() {
+        if !line.contains("func[") {
+            continue;
+        }
+        let Some((_, rest)) = line.split_once('<') else {
+            continue;
+        };
+        let Some((name, _)) = rest.rsplit_once('>') else {
+            continue;
+        };
+        // Never split `core`/`alloc`/`std` monomorphizations: LLVM ICF folds identical
+        // `Vec<T>`/`drop_in_place<T>` instantiations across unrelated types in `primary`.
+        let bare = name.trim_start_matches('<');
+        if bare.starts_with("core[") || bare.starts_with("alloc[") || bare.starts_with("std[") {
+            continue;
+        }
+        if [
+            "nativeview_markdown[",
+            "nativeview_mdx[",
+            "limn[",
+            "::native::reader::",
+            "::native::experiments::",
+            "::native::Ui>::article",
+            "::native::Ui>::blocks",
+            "::native::Ui>::story",
+            "::native::Ui>::post",
+        ]
+        .iter()
+        .any(|k| name.contains(k))
+        {
+            reader.push(name.to_owned());
+        } else if [
+            "::native::stats::",
+            "::native::Ui>::dashboard",
+            "::native::Ui>::trend",
+            "::native::Ui>::project_stats",
+            "::native::Ui>::history",
+            "::native::Ui>::calendar",
+            "::native::Ui>::bars",
+            "::native::Ui>::scrub",
+            "::native::Ui>::shares",
+        ]
+        .iter()
+        .any(|k| name.contains(k))
+        {
+            stats.push(name.to_owned());
+        } else if [
+            "::native::projects::",
+            "::native::Ui>::archive",
+            "::native::Ui>::project_row",
+            "::screen::search::Search>::matches",
+            "::screen::search::Search>::terms",
+            "::screen::search::Search>::compare",
+        ]
+        .iter()
+        .any(|k| name.contains(k))
+        {
+            projects.push(name.to_owned());
+        }
+    }
+    let mut sections = Vec::new();
+    for (label, list) in [("reader", &reader), ("stats", &stats), ("projects", &projects)] {
+        if !list.is_empty() {
+            sections.push(format!("{label}\n{}", list.join("\n")));
+        }
+    }
+    if sections.is_empty() {
+        return None;
+    }
+    let manifest = dir.join("split-manifest.txt");
+    fs::write(&manifest, format!("{}\n", sections.join("\n\n"))).ok()?;
+    let primary = dir.join("primary.wasm");
+    let prefix = dir.join("chunk-");
+    let status = Command::new(
+        std::env::var_os("WASM_SPLIT").unwrap_or_else(|| "wasm-split".into()),
+    )
+    .args([
+        "--multi-split",
+        "--manifest",
+    ])
+    .arg(&manifest)
+    .arg("-o")
+    .arg(&primary)
+    .arg("--out-prefix")
+    .arg(&prefix)
+    .args([
+        "--enable-bulk-memory",
+        "--enable-nontrapping-float-to-int",
+        "--enable-sign-ext",
+        "--enable-mutable-globals",
+    ])
+    .arg(bg_wasm)
+    .status()
+    .ok()?;
+    if !status.success() || !primary.is_file() {
+        return None;
+    }
+    wasm_opt(&primary, &dir.join("primary.opt.wasm"));
+    let primary_bytes = fs::read(&primary).ok()?;
+    let mut chunks = Vec::new();
+    for name in ["projects", "stats", "reader"] {
+        let p = dir.join(format!("chunk-{name}.wasm"));
+        if p.is_file() {
+            wasm_opt(&p, &dir.join(format!("chunk-{name}.opt.wasm")));
+            chunks.push((name.to_owned(), fs::read(&p).ok()?));
+        }
+    }
+    Some((primary_bytes, chunks))
 }
 impl Bindings {
     fn compile(site: &Site) -> Result<Self> {
@@ -106,25 +228,79 @@ impl Bindings {
             .input_path(source)
             .out_name("portfolio")
             .typescript(false)
-            .remove_name_section(true)
-            .no_modules(true)?
+            .remove_name_section(false)
+            .web(true)?
             .generate(out.path())?;
         let glue = fs::read_to_string(out.path().join("portfolio.js"))?;
-        let wasm = fs::read(out.path().join("portfolio_bg.wasm"))?;
-        Ok(Self { glue, wasm })
+        let wasm_path = out.path().join("portfolio_bg.wasm");
+        // Split route chunks BEFORE stripping the `name` section, then optimize both split and portable outputs.
+        let split = split_route_chunks(&wasm_path, out.path());
+        wasm_opt(&wasm_path, &out.path().join("portfolio_bg.opt.wasm"));
+        let portable_wasm = fs::read(&wasm_path)?;
+        let (primary_wasm, chunks) = split.unwrap_or_else(|| (portable_wasm.clone(), Vec::new()));
+        let mut snippets = Vec::new();
+        let snippets_dir = out.path().join("snippets");
+        if snippets_dir.exists() {
+            for entry in WalkDir::new(&snippets_dir) {
+                let e = entry?;
+                if e.file_type().is_file() {
+                    let rel = e
+                        .path()
+                        .strip_prefix(out.path())?
+                        .to_string_lossy()
+                        .replace('\\', "/");
+                    snippets.push((rel, fs::read(e.path())?));
+                }
+            }
+        }
+        Ok(Self {
+            glue,
+            portable_wasm,
+            primary_wasm,
+            chunks,
+            snippets,
+        })
     }
     fn write(&self, dir: &Path, portable: bool) -> Result<String> {
+        for (rel, bytes) in &self.snippets {
+            write(dir.join(rel), bytes)?;
+        }
         let mut js = self.glue.clone();
-        // file:// cannot fetch a sibling .wasm file. Pass those same compiled bytes
-        // synchronously to wasm-bindgen, retaining ordinary streaming on a web host.
-        if portable {
-            js.push_str("\nwasm_bindgen.initSync({module:Uint8Array.from(atob('");
-            STANDARD.encode_string(&self.wasm, &mut js);
-            js.push_str("'),c=>c.charCodeAt(0))});\n");
+        if portable || self.chunks.is_empty() {
+            if portable {
+                js.push_str("\nglobalThis.__nvLoadChunk=()=>Promise.resolve();\ninitSync({module:Uint8Array.from(atob('");
+                STANDARD.encode_string(&self.portable_wasm, &mut js);
+                js.push_str("'),c=>c.charCodeAt(0))});\nnv_start();\n");
+            } else {
+                let wasm_url = asset(dir, "portfolio.wasm", &self.primary_wasm)?;
+                js.push_str(&format!(
+                    "\nglobalThis.__nvLoadChunk=()=>Promise.resolve();\n__wbg_init({{module_or_path:'{wasm_url}'}}).then(()=>nv_start());\n"
+                ));
+            }
         } else {
-            let wasm_url = asset(dir, "portfolio.wasm", &self.wasm)?;
+            let mut chunk_entries = Vec::new();
+            let mut ph_lines = String::from("const __nvPh=new Proxy({},{get:(_,n)=>()=>{throw new Error('unloaded wasm chunk: '+String(n));}});");
+            for (name, bytes) in &self.chunks {
+                let url = asset(dir, &format!("chunk-{name}.wasm"), bytes)?;
+                chunk_entries.push(format!("{name}:'{url}'"));
+                ph_lines.push_str(&format!("imports['placeholder.{name}']=__nvPh;"));
+            }
+            let hook = "const imports = __wbg_get_imports();";
+            ensure!(
+                js.contains(hook),
+                "wasm-bindgen glue missing expected __wbg_get_imports() call"
+            );
+            js = js.replace(hook, &format!("{hook}\n    {ph_lines}"));
+            let wasm_url = asset(dir, "portfolio.wasm", &self.primary_wasm)?;
             js.push_str(&format!(
-                "\nwasm_bindgen({{module_or_path:'{wasm_url}'}});\n"
+                "\nconst __nvChunks={{{}}};\n\
+const __nvLoaded=Object.create(null);\n\
+globalThis.__nvLoadChunk=(n)=>{{if(!n||!__nvChunks[n])return Promise.resolve();\
+return(__nvLoaded[n]??=WebAssembly.instantiateStreaming(fetch(__nvChunks[n]),{{primary:wasm}})\
+.catch(()=>fetch(__nvChunks[n]).then(r=>r.arrayBuffer()).then(b=>WebAssembly.instantiate(b,{{primary:wasm}}))));}};\n\
+const __nvRouteChunk=(p)=>(p==='/projects'||p==='/projects/')?'projects':p.startsWith('/about/stats')?'stats':(p==='/'||p==='/writing'||p==='/writing/'?'':'reader');\n\
+(async()=>{{const c=__nvRouteChunk(location.pathname);await __wbg_init({{module_or_path:'{wasm_url}'}});if(c)await globalThis.__nvLoadChunk(c);nv_start();}})();\n",
+                chunk_entries.join(",")
             ));
         }
         asset(dir, "portfolio.js", js)
@@ -153,11 +329,14 @@ fn copy_media(site: &Site, dir: &Path) -> Result<()> {
     write(
         dir.join(".well-known/discord"),
         fs::read(site.site.join("data/discord"))?,
+    )?;
+    write(
+        dir.join(".well-known/apple-app-site-association"),
+        web::apple_app_site_association(),
     )
 }
 fn export(site: &Site, app: &Portfolio, bindings: &Bindings, portable: bool) -> Result<()> {
     let out = site.site.join(if portable { "preview" } else { "dist" });
-    let year = Utc::now().year();
     replace_dir(&out, |dir| {
         copy_media(site, dir)?;
         write(
@@ -176,7 +355,6 @@ fn export(site: &Site, app: &Portfolio, bindings: &Bindings, portable: bool) -> 
         let assets = Assets {
             css: asset(dir, "site.css", stylesheet(site, portable)?)?,
             client: bindings.write(dir, portable)?,
-            activity: asset(dir, "activity-data.js", app.activity.payload()?)?,
             icon,
             portable,
         };
@@ -185,7 +363,7 @@ fn export(site: &Site, app: &Portfolio, bindings: &Bindings, portable: bool) -> 
             if r != Route::Missing {
                 path.push("index.html")
             }
-            write(path, assets.render(app, r, year))?;
+            write(path, assets.render(app, r))?;
         }
         write(dir.join("feed.xml"), web::feed(&app.catalog))?;
         write(dir.join("sitemap.xml"), web::sitemap(&app.catalog))?;

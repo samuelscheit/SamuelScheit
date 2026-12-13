@@ -175,30 +175,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "bincode"
-version = "1.3.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b1f45e9417d87227c7a56d22e471c6206462cba514c7590c09aff4cf6d1ddcad"
-dependencies = [
- "serde",
-]
-
-[[package]]
-name = "bit-set"
-version = "0.8.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "08807e080ed7f9d5433fa9b275196cfc35414f66a0c79d864dc51a0d825231a3"
-dependencies = [
- "bit-vec",
-]
-
-[[package]]
-name = "bit-vec"
-version = "0.8.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5e764a1d40d510daf35e07be9eb06e75770908c27d411ee6c92109c9840eaaf7"
-
-[[package]]
 name = "bitflags"
 version = "2.13.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -627,17 +603,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7360491ce676a36bf9bb3c56c1aa791658183a54d2744120f27285738d90465a"
 
 [[package]]
-name = "fancy-regex"
-version = "0.16.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "998b056554fbe42e03ae0e152895cd1a7e1002aec800fdc6635d20270260c46f"
-dependencies = [
- "bit-set",
- "regex-automata",
- "regex-syntax",
-]
-
-[[package]]
 name = "fastrand"
 version = "2.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -671,12 +636,6 @@ name = "float-cmp"
 version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "98de4bbd547a563b716d8dfa9aad1cb19bfab00f4fa09a6a4ed21dbcf44ce9c4"
-
-[[package]]
-name = "fnv"
-version = "1.0.7"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3f9eec918d3f24069decb9af1554cad7c880e2da24a9afd88aca000531ab82c1"
 
 [[package]]
 name = "foldhash"
@@ -1174,12 +1133,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c3ca9a662780eb0a3be69dfd1f02d5c87ab8edaefcdac2b536f1846d12224b86"
 
 [[package]]
-name = "linked-hash-map"
-version = "0.5.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0717cef1bc8b636c6e1c1bbdefc09e6322da8a9321966e8928ef80d20f7f770f"
-
-[[package]]
 name = "linux-raw-sys"
 version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1366,6 +1319,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "nativeview-accessibility-web"
+version = "0.1.0"
+dependencies = [
+ "nativeview-abi",
+ "nativeview-accessibility",
+ "nativeview-backend-web",
+ "nativeview-store",
+]
+
+[[package]]
 name = "nativeview-adaptive-paint"
 version = "0.1.0"
 dependencies = [
@@ -1388,6 +1351,15 @@ dependencies = [
  "nativeview-store",
  "nativeview-tables",
  "nativeview-view",
+]
+
+[[package]]
+name = "nativeview-assets"
+version = "0.1.0"
+dependencies = [
+ "nativeview-module-build",
+ "nativeview-resources",
+ "nativeview-store",
 ]
 
 [[package]]
@@ -1718,6 +1690,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "nativeview-hybrid-web"
+version = "0.1.0"
+dependencies = [
+ "js-sys",
+ "nativeview-abi",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "nativeview-i18n"
 version = "0.1.0"
 dependencies = [
@@ -1749,6 +1730,18 @@ dependencies = [
  "nativeview-media-fit",
  "nativeview-resources",
  "nativeview-store",
+]
+
+[[package]]
+name = "nativeview-image-web"
+version = "0.1.0"
+dependencies = [
+ "nativeview-assets",
+ "nativeview-backend-web",
+ "nativeview-image",
+ "nativeview-store",
+ "nativeview-tables",
+ "nativeview-web-html",
 ]
 
 [[package]]
@@ -1789,6 +1782,18 @@ dependencies = [
  "nativeview-host-services",
  "nativeview-hybrid-macros",
  "nativeview-module-build",
+ "nativeview-store",
+]
+
+[[package]]
+name = "nativeview-linking-web"
+version = "0.1.0"
+dependencies = [
+ "nativeview-abi",
+ "nativeview-backend-web",
+ "nativeview-host-services",
+ "nativeview-hybrid-web",
+ "nativeview-linking",
  "nativeview-store",
 ]
 
@@ -2185,6 +2190,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "nativeview-svg-web"
+version = "0.1.0"
+dependencies = [
+ "nativeview-backend-web",
+ "nativeview-store",
+ "nativeview-svg",
+]
+
+[[package]]
 name = "nativeview-system-env"
 version = "0.1.0"
 dependencies = [
@@ -2340,6 +2354,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "nativeview-video-web"
+version = "0.1.0"
+dependencies = [
+ "nativeview-abi",
+ "nativeview-backend-web",
+ "nativeview-host-services",
+ "nativeview-hybrid-web",
+ "nativeview-store",
+ "nativeview-video",
+ "web-sys",
+]
+
+[[package]]
 name = "nativeview-view"
 version = "0.1.0"
 dependencies = [
@@ -2395,24 +2422,6 @@ dependencies = [
  "nativeview-host-services",
  "nativeview-hybrid-macros",
  "nativeview-module-build",
-]
-
-[[package]]
-name = "nativeview-web-element"
-version = "0.1.0"
-dependencies = [
- "nativeview-abi",
- "nativeview-codec",
- "nativeview-store",
-]
-
-[[package]]
-name = "nativeview-web-element-web"
-version = "0.1.0"
-dependencies = [
- "nativeview-backend-web",
- "nativeview-store",
- "nativeview-web-element",
 ]
 
 [[package]]
@@ -3078,19 +3087,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 
 [[package]]
-name = "plist"
-version = "1.10.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cb7a42747bbcc4374e6922a15040dccacf720e4ce48a77e668f7116b9aa19a0a"
-dependencies = [
- "base64 0.23.1",
- "indexmap",
- "quick-xml",
- "serde",
- "time",
-]
-
-[[package]]
 name = "polycool"
 version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3110,28 +3106,29 @@ dependencies = [
  "js-sys",
  "maud",
  "nativeview",
+ "nativeview-accessibility-web",
  "nativeview-clipboard",
  "nativeview-engine",
  "nativeview-filesystem",
+ "nativeview-image-web",
+ "nativeview-linking-web",
  "nativeview-reactive",
  "nativeview-storage",
  "nativeview-style",
  "nativeview-svg",
  "nativeview-svg-macros",
+ "nativeview-svg-web",
  "nativeview-video",
+ "nativeview-video-web",
  "nativeview-view",
- "nativeview-web-element",
- "nativeview-web-element-web",
  "pulldown-cmark",
  "regex",
  "serde",
  "serde_json",
- "syntect",
  "tempfile",
  "unicode-normalization",
  "url",
  "wasm-bindgen",
- "wasm-bindgen-futures",
  "web-sys",
 ]
 
@@ -3209,15 +3206,6 @@ name = "qrcodegen"
 version = "1.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4339fc7a1021c9c1621d87f5e3505f2805c8c105420ba2f2a4df86814590c142"
-
-[[package]]
-name = "quick-xml"
-version = "0.42.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "41b1177fdf999d2321d3fb46ff47159d9c1fb9ad66a4879f8c50a0b504615e9b"
-dependencies = [
- "memchr",
-]
 
 [[package]]
 name = "quote"
@@ -3659,27 +3647,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "syntect"
-version = "5.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "656b45c05d95a5704399aeef6bd0ddec7b2b3531b7c9e900abbf7c4d2190c925"
-dependencies = [
- "bincode",
- "fancy-regex",
- "flate2",
- "fnv",
- "once_cell",
- "plist",
- "regex-syntax",
- "serde",
- "serde_derive",
- "serde_json",
- "thiserror",
- "walkdir",
- "yaml-rust",
-]
-
-[[package]]
 name = "taffy"
 version = "0.16.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3791,15 +3758,6 @@ name = "tinyvec"
 version = "1.13.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
-
-[[package]]
-name = "tokio"
-version = "1.54.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f7702d3d4e86c25d85d951165f46c3ca888d603a63ed730268bec62f60d67312"
-dependencies = [
- "pin-project-lite",
-]
 
 [[package]]
 name = "typenum"
@@ -4040,17 +3998,6 @@ dependencies = [
  "walrus",
  "wasm-bindgen-shared",
  "wasmparser",
-]
-
-[[package]]
-name = "wasm-bindgen-futures"
-version = "0.4.80"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5e14e0327cb5368ad60ccb22d04a9827a693c95a926d8d125e9fa39e0baec501"
-dependencies = [
- "js-sys",
- "tokio",
- "wasm-bindgen",
 ]
 
 [[package]]
@@ -4297,15 +4244,6 @@ name = "writeable"
 version = "0.6.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
-
-[[package]]
-name = "yaml-rust"
-version = "0.4.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "56c1936c4cc7a1c9ab21a1ebb602eb942ba868cbd44a99cb7cdc5892335e1c85"
-dependencies = [
- "linked-hash-map",
-]
 
 [[package]]
 name = "yoke"

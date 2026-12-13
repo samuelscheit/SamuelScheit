@@ -8,6 +8,7 @@ use nativeview::{
     view::{LeafNode, table_fn},
 };
 use nativeview_svg::{Svg, SvgPicture};
+#[cfg(all(feature = "native", feature = "embedded-media"))]
 use std::sync::Arc;
 pub type Color = ColorRgba;
 pub const fn rgb(value: u32) -> Color {
@@ -124,20 +125,55 @@ pub fn icon(id: &str, size: f32, c: Color) -> LeafNode {
         SvgPicture::from_markup(&markup).unwrap_or_else(|e| panic!("invalid {id}: {e:?}"));
     vector(picture, col(0.).width_px(size).height_px(size), Some(c))
 }
+#[cfg(feature = "native")]
 pub enum Asset {
+    #[cfg(feature = "embedded-media")]
     Vector(SvgPicture),
+    #[cfg(feature = "embedded-media")]
     Raster(&'static [u8]),
+    #[cfg(not(feature = "embedded-media"))]
+    Remote(&'static str),
 }
+#[cfg(feature = "native")]
 pub fn asset(path: &str) -> Option<Asset> {
     Some(include!(concat!(env!("OUT_DIR"), "/images.rs")))
 }
+pub fn has_asset(path: &str) -> bool {
+    #[cfg(feature = "native")]
+    {
+        asset(path).is_some()
+    }
+    #[cfg(not(feature = "native"))]
+    {
+        path.starts_with("/media/")
+    }
+}
 pub fn image(path: &str, alt: &str, s: TypedStyle, fit: ImageFit) -> LeafNode {
+    #[cfg(not(feature = "native"))]
+    {
+        let src = ImageSrc::Url(path.into());
+        let alt = alt.to_owned();
+        LeafNode::new().style(s).with(table_fn(move |tx, id| {
+            tx.edit::<Image>(id).src(Some(&src)).alt(&alt).fit(fit);
+        }))
+    }
+    #[cfg(feature = "native")]
     match asset(path).unwrap_or_else(|| panic!("missing image {path}")) {
+        #[cfg(feature = "embedded-media")]
         Asset::Vector(pic) => vector(pic, s, None),
+        #[cfg(feature = "embedded-media")]
         Asset::Raster(bytes) => {
             let alt = alt.to_owned();
             LeafNode::new().style(s).with(table_fn(move |tx, id| {
                 let src = ImageSrc::EncodedBytes(Arc::from(bytes));
+                tx.edit::<Image>(id).src(Some(&src)).alt(&alt).fit(fit);
+            }))
+        }
+        #[cfg(not(feature = "embedded-media"))]
+        Asset::Remote(rel) => {
+            let src = ImageSrc::Url(format!("{}{rel}", crate::DOMAIN));
+            let alt = alt.to_owned();
+            LeafNode::new().style(s).with(table_fn(move |tx, id| {
                 tx.edit::<Image>(id).src(Some(&src)).alt(&alt).fit(fit);
             }))
         }
@@ -214,7 +250,9 @@ impl Ui {
             .child(children);
         if path.starts_with('/') && self.app.catalog.route(path) != Route::Missing {
             let route = self.app.catalog.route(path);
-            element.on_press(move |_| state.go(route))
+            element
+                .with(nativeview::ui::link_href_modifier(target))
+                .on_press(move |_| state.go(route))
         } else {
             let url = if target.starts_with('/') {
                 format!("{}{target}", crate::DOMAIN)

@@ -58,11 +58,25 @@ fn main() {
             if path.ends_with(".svg") {
                 writeln!(
                     images,
-                    r#""/{path}" => Asset::Vector(nativeview_svg_macros::svg_picture!("{path}")),"#
+                    r#"#[cfg(feature = "embedded-media")] "/{path}" => Asset::Vector(nativeview_svg_macros::svg_picture!("{path}")),"#
+                )
+                .unwrap();
+                writeln!(
+                    images,
+                    r#"#[cfg(not(feature = "embedded-media"))] "/{path}" => Asset::Remote("/{path}"),"#
                 )
                 .unwrap();
             } else {
-                writeln!(images,r#""/{path}" => Asset::Raster(include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/{path}"))),"#).unwrap();
+                writeln!(
+                    images,
+                    r#"#[cfg(feature = "embedded-media")] "/{path}" => Asset::Raster(include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/{path}"))),"#
+                )
+                .unwrap();
+                writeln!(
+                    images,
+                    r#"#[cfg(not(feature = "embedded-media"))] "/{path}" => Asset::Remote("/{path}"),"#
+                )
+                .unwrap();
             }
         }
     }

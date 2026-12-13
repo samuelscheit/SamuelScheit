@@ -157,7 +157,8 @@ impl Ui {
             .bg(a)
             .linear_gradient(130., [GradientStop::new(0., a), GradientStop::new(1., b)])
             .overflow(Overflow::Hidden)
-            .position_relative();
+            .position_relative()
+            .on_hover_with(|p| p.translate_y(-4.));
         let bg = if full_row {
             bg.width_pct(100.)
         } else {

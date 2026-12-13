@@ -2,11 +2,9 @@
 pub mod activity;
 #[cfg(feature = "rich")]
 pub mod article;
-#[cfg(all(feature = "browser", target_arch = "wasm32"))]
-mod browser;
 pub mod catalog;
 pub mod demos;
-#[cfg(feature = "native")]
+#[cfg(feature = "ui")]
 pub mod native;
 #[cfg(all(feature = "native", not(test)))]
 nativeview_engine::export_nv_app!(native::App);
@@ -15,6 +13,10 @@ pub mod screen;
 pub mod web;
 
 pub const DOMAIN: &str = "https://samuelscheit.com";
+pub const APPLE_TEAM_ID: &str = "PQY57Y26G7";
+pub const APPLE_BUNDLE_ID: &str = "com.samuelscheit.portfolio";
+pub const APPLE_CLIP_BUNDLE_ID: &str = "com.samuelscheit.portfolio.Clip";
+pub const APPLE_APP_STORE_ID: Option<&str> = Some("6846677578");
 pub const MAIL: &str = "contact@samuelscheit.com";
 pub const SUBTITLE: &str = "Software engineer and founder based in Munich.";
 pub const AUTHOR: &str = "Samuel Scheit";

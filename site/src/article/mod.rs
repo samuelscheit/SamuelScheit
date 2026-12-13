@@ -19,7 +19,7 @@ pub struct Clip {
     pub key: &'static str,
     pub label: &'static str,
     pub path: &'static str,
-    #[cfg(feature = "native")]
+    #[cfg(feature = "embedded-media")]
     pub bytes: &'static [u8],
 }
 macro_rules! clip {
@@ -28,7 +28,7 @@ macro_rules! clip {
             key: $key,
             label: $label,
             path: concat!("/media/skia/", $key, ".mp4"),
-            #[cfg(feature = "native")]
+            #[cfg(feature = "embedded-media")]
             bytes: include_bytes!(concat!("../../media/skia/", $key, ".mp4")),
         }
     };

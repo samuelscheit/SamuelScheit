@@ -10,7 +10,7 @@ pub const NAV: [(&str, &str); 4] = [
     ("About", "/about/"),
 ];
 pub const STATS: &str = "/about/stats/";
-pub const ABOUT: &str = "I’m Samuel, a software engineer and founder from Munich. I learn best when I want to build something and don’t know how to do it yet.";
+pub const ABOUT: &str = "I’m Samuel, a software engineer and founder from Munich. I learn best when I want to build something.";
 pub const WORK: &str = "Products I’ve built, experiments that turned into libraries, and open-source projects I’ve contributed to.";
 pub const WRITING: &str = "Engineering articles, research and the stories behind my projects.";
 pub const SIGN_OFF: &str = "What are you building?";
@@ -114,7 +114,10 @@ impl Catalog {
         let target = if let Some(path) = url.strip_prefix("scheit://") {
             format!("/{}", path.trim_start_matches('/'))
         } else if let Some(path) = url.strip_prefix(crate::DOMAIN)
-            && (path.is_empty() || path.starts_with('/'))
+            && (path.is_empty()
+                || path.starts_with('/')
+                || path.starts_with('?')
+                || path.starts_with('#'))
         {
             path.to_owned()
         } else {

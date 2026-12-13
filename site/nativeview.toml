@@ -12,3 +12,14 @@ macos = "macos"
 android = "compose"
 linux = "gtk"
 windows = "windows"
+
+[apple]
+team_id = "PQY57Y26G7"
+associated_domains = ["applinks:samuelscheit.com"]
+
+[apple.app_clip]
+id = "com.samuelscheit.portfolio.Clip"
+associated_domains = ["appclips:samuelscheit.com"]
+invocation_url = "https://samuelscheit.com/"
+no_default_features = true
+features = ["native-clip"]
