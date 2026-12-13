@@ -36,7 +36,7 @@ pub fn register_web_systems(registry: &mut nativeview::web::WebTableRegistry) {
 
 #[cfg(feature = "web")]
 pub fn ssr_store(route: Route, dark: bool) -> nativeview::store::NodeStore {
-    ReactiveSurface::render_to_store(move || root_view(route, dark))
+    ReactiveSurface::render_to_store(move || root_view(route, dark, true))
 }
 
 #[cfg(all(feature = "browser", target_arch = "wasm32"))]
@@ -116,7 +116,6 @@ struct Navigation {
     page: LocalSignal<Route>,
     #[cfg(all(feature = "browser", target_arch = "wasm32"))]
     page_bridge: StoredValue<SharedSignal<Route>>,
-    #[cfg(feature = "web")]
     menu_open: LocalSignal<bool>,
     #[cfg(all(feature = "browser", target_arch = "wasm32"))]
     menu_close_tick: StoredValue<SharedSignal<u64>>,
@@ -129,7 +128,6 @@ struct Navigation {
 }
 impl Navigation {
     fn set_route(self, r: Route, push_back: bool) {
-        #[cfg(feature = "web")]
         self.menu_open.set(false);
         let current = self.page.peek();
         if current == r {
@@ -156,7 +154,6 @@ impl Navigation {
         self.inbox.panel.set(inbox::Panel::Closed);
         self.set_route(r, true)
     }
-    #[cfg(not(feature = "web"))]
     fn previous(self) {
         if let Some(r) = self.back.with_mut(|s| s.pop()) {
             self.set_route(r, false)
@@ -168,6 +165,7 @@ struct Ui {
     app: Rc<Portfolio>,
     state: Navigation,
     ink: Palette,
+    web_shell: bool,
 }
 #[cfg(feature = "native")]
 fn connect_links(app: Rc<Portfolio>, state: Navigation) {
@@ -292,13 +290,12 @@ fn connect_browser(app: Rc<Portfolio>, state: Navigation) {
     let _ = win.add_event_listener_with_callback("keydown", esc_cb.as_ref().unchecked_ref());
     esc_cb.forget();
 }
-fn root_view(initial_route: Route, initial_dark: bool) -> impl View {
+fn root_view(initial_route: Route, initial_dark: bool, web_shell: bool) -> impl View {
     let app = Rc::new(Portfolio::embedded().expect("public data validated at build time"));
     let state = Navigation {
         page: LocalSignal::new(initial_route),
         #[cfg(all(feature = "browser", target_arch = "wasm32"))]
         page_bridge: StoredValue::new(SharedSignal::new(initial_route)),
-        #[cfg(feature = "web")]
         menu_open: LocalSignal::new(false),
         #[cfg(all(feature = "browser", target_arch = "wasm32"))]
         menu_close_tick: StoredValue::new(SharedSignal::new(0)),
@@ -347,6 +344,7 @@ fn root_view(initial_route: Route, initial_dark: bool) -> impl View {
                 app: app.clone(),
                 state,
                 ink: Palette::new(dark),
+                web_shell,
             };
             #[cfg(feature = "inbox")]
             if _panel != inbox::Panel::Closed {
@@ -360,13 +358,14 @@ fn root_view(initial_route: Route, initial_dark: bool) -> impl View {
 #[component]
 fn Root() -> impl View {
     #[cfg(all(feature = "browser", target_arch = "wasm32"))]
-    let (route, dark) = {
+    let (route, dark, web_shell) = {
         let app = Portfolio::embedded().expect("public data validated at build time");
-        browser_initial(&app)
+        let (route, dark) = browser_initial(&app);
+        (route, dark, true)
     };
     #[cfg(not(all(feature = "browser", target_arch = "wasm32")))]
-    let (route, dark) = (Route::Home, false);
-    root_view(route, dark)
+    let (route, dark, web_shell) = (Route::Home, false, false);
+    root_view(route, dark, web_shell)
 }
 impl Host for Ui {
     fn section(&self, app: &Portfolio, part: &Section<'_>) -> AnyView {
@@ -458,9 +457,8 @@ impl Ui {
                 Some(c.blue),
             )
         };
-        #[cfg(feature = "web")]
-        let start = self
-            .go(
+        let start = if self.web_shell {
+            self.go(
                 "Samuel Scheit, home",
                 "/",
                 row(0.)
@@ -470,9 +468,8 @@ impl Ui {
                     .group(),
                 monogram(),
             )
-            .test_id("nav-home");
-        #[cfg(not(feature = "web"))]
-        let start = {
+            .test_id("nav-home")
+        } else {
             let back = !state.back.with_untracked(Vec::is_empty);
             let mark = if back {
                 icon("back", 22., c.blue)
@@ -585,8 +582,7 @@ impl Ui {
         .test_id("theme");
         let email = node(row(0.).show_on(MediaQuery::not_compact()))
             .child(self.pill_link("Get in touch", &format!("mailto:{}", crate::MAIL)));
-        #[cfg(feature = "web")]
-        let compact_email = {
+        let compact_email = self.web_shell.then(|| {
             let hover_bg = mix(c.ink, c.paper, 0.86);
             let compact_pill = self.go(
                 "Get in touch",
@@ -616,12 +612,9 @@ impl Ui {
                     .child(icon_inherit("external", 14.)),
                 ),
             );
-            Some(node(row(0.).show_on(MediaQuery::compact())).child(compact_pill))
-        };
-        #[cfg(not(feature = "web"))]
-        let compact_email: Option<Node> = None;
-        #[cfg(feature = "web")]
-        let mobile_toggle = {
+            node(row(0.).show_on(MediaQuery::compact())).child(compact_pill)
+        });
+        let mobile_toggle = self.web_shell.then(|| {
             let open_icon = Show::new(
                 move || state.menu_open.get(),
                 move || icon_inherit("close", 21.),
@@ -630,33 +623,30 @@ impl Ui {
                 move || !state.menu_open.get(),
                 move || icon_inherit("menu", 21.),
             );
-            Some(
-                tap(
-                    "Menu",
-                    row(0.)
-                        .width_px(40.)
-                        .height_px(40.)
-                        .justify_content(FlexJustify::Center)
-                        .border_radius(20.)
-                        .text_color(c.mid)
-                        .show_on(MediaQuery::compact())
-                        .transition_all()
-                        .duration_ms(150)
-                        .ease_cubic_bezier(0.2, 0., 0., 1.)
-                        .on_hover_with(move |h| h.bg(c.surface).text_color(c.ink))
-                        .on_active_with(|a| a.scale_xy(0.96, 0.96)),
-                    (open_icon, closed_icon),
-                    move || state.menu_open.set(!state.menu_open.peek()),
-                )
-                .test_id("mobile-menu"),
+            tap(
+                "Menu",
+                row(0.)
+                    .width_px(40.)
+                    .height_px(40.)
+                    .justify_content(FlexJustify::Center)
+                    .border_radius(20.)
+                    .text_color(c.mid)
+                    .show_on(MediaQuery::compact())
+                    .transition_all()
+                    .duration_ms(150)
+                    .ease_cubic_bezier(0.2, 0., 0., 1.)
+                    .on_hover_with(move |h| h.bg(c.surface).text_color(c.ink))
+                    .on_active_with(|a| a.scale_xy(0.96, 0.96)),
+                (open_icon, closed_icon),
+                move || state.menu_open.set(!state.menu_open.peek()),
             )
+            .test_id("mobile-menu")
+        });
+        let nav_row_style = if self.web_shell {
+            row(34.).show_on(MediaQuery::not_compact())
+        } else {
+            row(34.).at_with(MediaQuery::compact(), |m| m.gap(8.))
         };
-        #[cfg(not(feature = "web"))]
-        let mobile_toggle: Option<Node> = None;
-        #[cfg(feature = "web")]
-        let nav_row_style = row(34.).show_on(MediaQuery::not_compact());
-        #[cfg(not(feature = "web"))]
-        let nav_row_style = row(34.).at_with(MediaQuery::compact(), |m| m.gap(8.));
         let left_group = node(row(44.).at_with(MediaQuery::compact(), |m| m.gap(10.)))
             .children((start, node(nav_row_style).children((nav, inbox))));
         let actions = node(row(16.).at_with(MediaQuery::compact(), |m| m.gap(7.))).children((
@@ -675,11 +665,10 @@ impl Ui {
                 .at_with(MediaQuery::compact(), |m| m.height_px(72.).padding_x(18.)),
         )
         .children((left_group, actions));
-        #[cfg(feature = "web")]
-        let drawer = {
+        let drawer = self.web_shell.then(|| {
             let ui = self.clone();
             let active_nav = page.nav.to_owned();
-            Some(Show::new(
+            Show::new(
                 move || state.menu_open.get(),
                 move || {
                     let items = NAV
@@ -740,10 +729,8 @@ impl Ui {
                         .children(items),
                     )
                 },
-            ))
-        };
-        #[cfg(not(feature = "web"))]
-        let drawer: Option<Node> = None;
+            )
+        });
         node(col(0.).width_pct(100.).align_items(FlexAlign::Center)).children((bar, drawer))
     }
     fn footer(&self) -> Node {
