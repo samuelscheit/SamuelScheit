@@ -1220,6 +1220,7 @@ version = "0.1.0"
 dependencies = [
  "nativeview-abi",
  "nativeview-accessibility",
+ "nativeview-accessibility-web",
  "nativeview-adaptive-paint",
  "nativeview-app",
  "nativeview-backend-headless",
@@ -1246,14 +1247,17 @@ dependencies = [
  "nativeview-http-web",
  "nativeview-i18n",
  "nativeview-image",
+ "nativeview-image-web",
  "nativeview-interop",
  "nativeview-island",
  "nativeview-layout",
  "nativeview-linking",
+ "nativeview-linking-web",
  "nativeview-markdown",
  "nativeview-mdx",
  "nativeview-media-fit",
  "nativeview-motion",
+ "nativeview-motion-web",
  "nativeview-physics",
  "nativeview-progress",
  "nativeview-progress-web",
@@ -1274,6 +1278,8 @@ dependencies = [
  "nativeview-stepper-web",
  "nativeview-store",
  "nativeview-style",
+ "nativeview-svg",
+ "nativeview-svg-web",
  "nativeview-tables",
  "nativeview-text-input",
  "nativeview-text-input-web",
@@ -1853,6 +1859,22 @@ dependencies = [
  "nativeview-style",
  "nativeview-tables",
  "nativeview-view",
+]
+
+[[package]]
+name = "nativeview-motion-web"
+version = "0.1.0"
+dependencies = [
+ "js-sys",
+ "nativeview-abi",
+ "nativeview-backend-web",
+ "nativeview-engine",
+ "nativeview-motion",
+ "nativeview-physics",
+ "nativeview-store",
+ "nativeview-tables",
+ "wasm-bindgen",
+ "web-sys",
 ]
 
 [[package]]
@@ -3106,18 +3128,14 @@ dependencies = [
  "js-sys",
  "maud",
  "nativeview",
- "nativeview-accessibility-web",
  "nativeview-clipboard",
  "nativeview-engine",
  "nativeview-filesystem",
- "nativeview-image-web",
- "nativeview-linking-web",
  "nativeview-reactive",
  "nativeview-storage",
  "nativeview-style",
  "nativeview-svg",
  "nativeview-svg-macros",
- "nativeview-svg-web",
  "nativeview-video",
  "nativeview-video-web",
  "nativeview-view",

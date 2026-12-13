@@ -8,7 +8,7 @@ use nativeview::{
         layout_ext::{GridSingleTrack, GridTrack, GridTrackUnit},
         media::MediaQuery,
         paint::GradientStop,
-        tables::{AlignSelf, BoxShadow},
+        tables::{AlignSelf, BoxShadow, TextAlign},
     },
 };
 
@@ -85,6 +85,7 @@ impl Ui {
                 .width_px(expanded - 10.)
                 .height_px(expanded - 10.)
                 .border_radius(expanded / 10.)
+                .bg(Color::rgb(43, 45, 52))
                 .overflow(Overflow::Hidden),
             |p, side| {
                 p.width_px(side - 10.)
@@ -98,14 +99,18 @@ impl Ui {
                 .border_radius(expanded / 8.5)
                 .bg(rgb(0xffffff))
                 .box_shadows([cover_box_shadow(rgba(0x11112a, 34), false, 10., 26., -6.)])
-                .rotate(5.),
+                .rotate(4.7)
+                .transition_transform()
+                .duration_ms(340)
+                .ease_cubic_bezier(0.2, 0., 0., 1.)
+                .on_group_hover_with(|h| h.rotate(1.3).translate(0., -4.)),
             |p, side| p.border_radius(side / 8.5),
         );
         let border = node(border_style).child(image(
             "/media/photo/samuel-scheit.webp",
             "",
             img_style,
-            ImageFit::Contain,
+            ImageFit::Cover,
         ));
         let rays_right = |side: f32| {
             if side < 110. {
@@ -143,7 +148,8 @@ impl Ui {
                 .position_relative()
                 .width_px(expanded)
                 .height_px(expanded)
-                .margin(8.),
+                .margin(8.)
+                .group(),
             |p, side| p.width_px(side).height_px(side),
         );
         node(outer_style)
@@ -153,17 +159,28 @@ impl Ui {
     fn socials(&self) -> Node {
         let c = self.ink;
         let links = SOCIAL.map(|(id, name, path)| {
+            let icon_size = if id == "x" { 17. } else { 19. };
             self.go(
                 name,
                 path,
                 row(7.)
                     .padding_y(6.)
-                    .transition_colors()
-                    .duration_ms(150)
+                    .min_height_px(36.)
+                    .text_color(c.ink)
+                    .group()
+                    .transition_all()
+                    .duration_ms(160)
+                    .ease_cubic_bezier(0.2, 0., 0., 1.)
+                    .on_hover_with(move |h| h.text_color(c.blue))
                     .on_active_with(|a| a.scale_xy(0.96, 0.96)),
                 (
-                    icon(id, 17., c.ink),
-                    text(if id == "x" { "Twitter" } else { name }, 15., 560, c.ink),
+                    icon_inherit(id, icon_size),
+                    Text(if id == "x" { "Twitter" } else { name }.to_owned()).style(
+                        style(15., 550, c.ink)
+                            .transition_colors()
+                            .duration_ms(160)
+                            .on_group_hover_with(move |h| h.text_color(c.blue)),
+                    ),
                 ),
             )
         });
@@ -196,8 +213,8 @@ impl Ui {
         .children((
             Text(format!("{first} ")).style(heading_style.clone()),
             node(row(0.).align_items(FlexAlign::FlexEnd)).children((
-                Text(last.to_owned()).style(heading_style.clone()),
-                Text(".").style(heading_style.text_color(c.blue)),
+                Text(last.to_owned()).style(heading_style),
+                self.title_dot(84., Some(62.), 48.),
             )),
         ))
         .aria(
@@ -228,8 +245,16 @@ impl Ui {
                 self.go(
                     &p.name,
                     &p.route,
-                    row(6.).padding_y(4.).transition_colors().duration_ms(160),
-                    (badge, text(&p.name, 16.5, 575, c.ink)),
+                    row(6.).padding_y(4.).group(),
+                    (
+                        badge,
+                        Text(p.name.clone()).style(
+                            style(16.5, 575, c.ink)
+                                .transition_colors()
+                                .duration_ms(160)
+                                .on_group_hover_with(move |h| h.text_color(c.blue)),
+                        ),
+                    ),
                 )
             })
             .collect::<Vec<_>>();
@@ -352,6 +377,7 @@ impl Ui {
                     .inset_top(Dimension::Percent(-11.))
                     .at_with(MediaQuery::compact(), |m| m.width_pct(72.))
                     .rotate(1.)
+                    .transform_origin(0.75, 0.04)
                     .drop_shadow(-8., 16., 15., rgba(0x1e043f, 153));
                 (ink, rgb(0x36116e), bg, pat, art)
             }
@@ -373,7 +399,9 @@ impl Ui {
                     .inset_left_px(0.)
                     .pointer_events(nativeview::tables::tables::PointerEvents::None)
                     .pattern_grid(35., 1., rgba(0x4569e6, 29))
-                    .mask_fade(105., 0.11, 0.85);
+                    .mask_fade(105., 0.11, 0.85)
+                    .rotate(-24.)
+                    .scale_xy(1.32, 1.32);
                 let art = col(0.)
                     .position_absolute()
                     .width_pct(72.)
@@ -460,12 +488,15 @@ impl Ui {
             .position_relative()
             .group()
             .grid_column_span(tile_span)
-            .at_with(MediaQuery::max_width(900), |m| m.grid_column_span(6))
             .at_with(MediaQuery::max_width(640), |m| m.grid_column_span(12))
             .transition_all()
             .duration_ms(220)
-            .on_hover_with(|h| {
-                h.box_shadows([cover_box_shadow(rgba(0x11112a, 34), false, 14., 28., -10.)])
+            .ease_cubic_bezier(0.2, 0., 0., 1.)
+            .on_hover_with(move |h| {
+                h.box_shadows([
+                    cover_box_shadow(inset_ring, true, 0., 0., 1.),
+                    cover_box_shadow(rgba(0x11112a, 34), false, 14., 28., -10.),
+                ])
             })
             .on_active_with(|a| a.scale_xy(0.988, 0.988));
 
@@ -473,10 +504,13 @@ impl Ui {
         let art_hover = art_style
             .pointer_events(nativeview::tables::tables::PointerEvents::None)
             .transition_transform()
-            .duration_ms(450)
-            .on_group_hover_with(|h| {
+            .duration_ms(470)
+            .ease_cubic_bezier(0.22, 0.85, 0.25, 1.)
+            .on_group_hover_with(move |h| {
                 if id == "myrodex" {
-                    h.rotate(4.)
+                    h.rotate(5.)
+                } else if id == "spacebar" {
+                    h.translate(0., -5.).rotate(2.).scale_xy(1.045, 1.045)
                 } else {
                     h.translate(0., -5.).rotate(3.).scale_xy(1.045, 1.045)
                 }
@@ -506,23 +540,25 @@ impl Ui {
                 })
                 .justify_content(FlexJustify::Center)
                 .bg(arrow_bg)
+                .text_color(ink)
                 .backdrop_blur(8.)
                 .z_index(3)
                 .transition_colors()
                 .duration_ms(220)
+                .ease_cubic_bezier(0.2, 0., 0., 1.)
                 .on_group_hover_with(move |h| h.bg(ink).text_color(arrow_hover_ink)),
         )
         .child(
             node(
                 row(0.)
                     .transition_transform()
-                    .duration_ms(220)
+                    .duration_ms(230)
+                    .ease_cubic_bezier(0.2, 0., 0., 1.)
                     .on_group_hover_with(|h| h.translate(1., -1.)),
             )
-            .child(icon_with(
+            .child(icon_inherit_with(
                 "external",
                 18.,
-                ink,
                 col(0.).at_with(MediaQuery::compact(), |m| m.width_px(16.).height_px(16.)),
             )),
         );
@@ -554,11 +590,13 @@ impl Ui {
         let desc = Text(p.story().summary.clone()).style(desc_style);
         let read_arrow = node(
             row(0.)
+                .text_color(ink)
                 .transition_transform()
-                .duration_ms(220)
+                .duration_ms(230)
+                .ease_cubic_bezier(0.2, 0., 0., 1.)
                 .on_group_hover_with(|h| h.translate(3., 0.)),
         )
-        .child(icon("arrow", 15., ink));
+        .child(icon_inherit("arrow", 15.));
         let read = node(row(6.)).children((text("Read story", 14., 565, ink), read_arrow));
 
         let overlay = node(
@@ -605,31 +643,68 @@ impl Ui {
     pub fn summary(&self) -> Node {
         let c = self.ink;
         let fields = self.app.activity.figures().map(|(k, v)| {
-            node(col(6.)).children((self.small(k), responsive_text(v, 30., 24., 610, c.ink)))
+            node(col(6.)).children((self.small(k), responsive_text(v, 28., 22., 610, c.ink)))
         });
-        let grid = node(
+        let kpi_grid = node(
             TypedStyle::new()
                 .display_grid()
                 .grid_cols(grid_cols_n(4))
-                .gap(24.)
+                .gap(20.)
                 .width_pct(100.)
                 .at_with(MediaQuery::max_width(640), |m| {
                     m.grid_cols(grid_cols_n(2)).gap(16.)
                 }),
         )
         .children(Vec::from(fields));
-        let head = node(spread()).children((
-            self.section_title("Activity"),
-            node(row(6.)).children((
-                text("All stats", 15., 560, c.blue),
-                icon("arrow", 15., c.blue),
-            )),
+        let heading = Text("Activity".to_owned())
+            .style(responsive_style(30., 25., 600, c.ink))
+            .aria(AriaProps::new().role(AriaRole::Heading).level(2u8));
+        let all_stats = node(row(6.).align_self(AlignSelf::FlexEnd)).children((
+            Text("All stats".to_owned()).style(
+                style(15., 560, c.ink)
+                    .transition_colors()
+                    .duration_ms(150)
+                    .on_group_hover_with(move |h| h.text_color(c.blue)),
+            ),
+            node(
+                row(0.)
+                    .text_color(c.ink)
+                    .transition_all()
+                    .duration_ms(180)
+                    .ease_cubic_bezier(0.2, 0., 0., 1.)
+                    .on_group_hover_with(move |h| h.text_color(c.blue).translate(3., 0.)),
+            )
+            .child(icon_inherit("arrow", 15.)),
         ));
+        let right = node(col(14.).width_pct(100.)).children((all_stats, kpi_grid));
+        let strip = node(
+            TypedStyle::new()
+                .display_grid()
+                .grid_cols(vec![
+                    GridTrack::Px(180.),
+                    GridTrack::MinMax(GridTrackUnit::Px(0.), GridTrackUnit::Fr(1.)),
+                ])
+                .align_items(FlexAlign::Center)
+                .column_gap(24.)
+                .row_gap(18.)
+                .padding_y(30.)
+                .width_pct(100.)
+                .at_with(MediaQuery::medium(), |m| {
+                    m.grid_cols(vec![
+                        GridTrack::Px(140.),
+                        GridTrack::MinMax(GridTrackUnit::Px(0.), GridTrackUnit::Fr(1.)),
+                    ])
+                })
+                .at_with(MediaQuery::compact(), |m| {
+                    m.grid_cols(grid_cols_n(1)).padding_y(22.)
+                }),
+        )
+        .children((heading, right));
         self.go(
             "All activity stats",
             STATS,
-            col(18.).padding_y(6.),
-            (line(c.line), head, grid, line(c.line)),
+            col(0.).width_pct(100.).group(),
+            (line(c.line), strip, line(c.line)),
         )
         .test_id("open-activity")
     }
@@ -639,29 +714,85 @@ impl Ui {
             .iter()
             .map(|i| {
                 let title_node = Text(i.title.to_owned()).style(
-                    responsive_style(19.5, 17., 560, c.ink)
+                    responsive_style(20., 17., 550, c.ink)
+                        .line_height_ratio(1.32)
                         .transition_colors()
                         .duration_ms(150)
-                        .on_group_hover_with(move |h| h.text_color(c.blue)),
+                        .on_group_hover_with(move |h| h.text_color(c.blue))
+                        .at_with(MediaQuery::max_width(610), |m| {
+                            m.grid_column_start(GridLine::Line(1))
+                                .grid_column_end(GridLine::Line(2))
+                                .grid_row_start(GridLine::Line(1))
+                        }),
                 );
-                let copy = node(col(5.).flex_shrink(1.).flex_grow(1.)).children((
-                    title_node,
-                    self.small(format!("{}   ·   {}", i.kind, i.date)),
-                ));
+                let kind_node = Text(i.kind.to_owned()).style(
+                    style(15., 460, c.muted)
+                        .at_with(MediaQuery::max_width(850), |m| m.display(Display::None)),
+                );
+                let date_node = Text(i.date.clone()).style(
+                    style(15., 460, c.muted)
+                        .font_family(MONO_FONT)
+                        .text_align(TextAlign::Right)
+                        .at_with(MediaQuery::max_width(610), |m| {
+                            m.font_size(13.)
+                                .text_align(TextAlign::Left)
+                                .grid_column_start(GridLine::Line(1))
+                                .grid_column_end(GridLine::Line(2))
+                                .grid_row_start(GridLine::Line(2))
+                        }),
+                );
                 let arrow = node(
                     row(0.)
-                        .transition_transform()
+                        .justify_content(FlexJustify::FlexEnd)
+                        .text_color(c.muted)
+                        .transition_all()
                         .duration_ms(180)
-                        .on_group_hover_with(|h| h.translate(4., 0.)),
+                        .ease_cubic_bezier(0.2, 0., 0., 1.)
+                        .on_group_hover_with(move |h| h.text_color(c.blue).translate(3., 0.))
+                        .at_with(MediaQuery::max_width(610), |m| {
+                            m.grid_column_start(GridLine::Line(2))
+                                .grid_column_end(GridLine::Line(3))
+                                .grid_row_start(GridLine::Line(1))
+                        }),
                 )
-                .child(icon("arrow", 19., c.muted));
+                .child(icon_inherit("arrow", 18.));
+                let row_style = TypedStyle::new()
+                    .display_grid()
+                    .grid_cols(vec![
+                        GridTrack::MinMax(GridTrackUnit::Px(0.), GridTrackUnit::Fr(1.)),
+                        GridTrack::Px(132.),
+                        GridTrack::Px(82.),
+                        GridTrack::Px(22.),
+                    ])
+                    .column_gap(22.)
+                    .align_items(FlexAlign::Center)
+                    .padding_y(24.)
+                    .width_pct(100.)
+                    .group()
+                    .at_with(MediaQuery::max_width(850), |m| {
+                        m.grid_cols(vec![
+                            GridTrack::MinMax(GridTrackUnit::Px(0.), GridTrackUnit::Fr(1.)),
+                            GridTrack::Px(72.),
+                            GridTrack::Px(18.),
+                        ])
+                        .column_gap(16.)
+                    })
+                    .at_with(MediaQuery::max_width(610), |m| {
+                        m.grid_cols(vec![
+                            GridTrack::MinMax(GridTrackUnit::Px(0.), GridTrackUnit::Fr(1.)),
+                            GridTrack::Px(24.),
+                        ])
+                        .column_gap(16.)
+                        .row_gap(6.)
+                        .padding_y(19.)
+                    });
                 let slug = i.href.trim_end_matches('/').rsplit('/').next().unwrap();
                 let item = self
                     .go(
                         i.title,
                         i.href,
-                        spread().padding_y(18.).group(),
-                        (copy, arrow),
+                        row_style,
+                        (title_node, kind_node, date_node, arrow),
                     )
                     .test_id(format!("read-{slug}"));
                 (line(c.line), item)
@@ -673,6 +804,7 @@ impl Ui {
         ))
     }
     pub fn about(&self, chapters: &[Chapter]) -> Node {
+        let c = self.ink;
         let head = node(spread()).children((
             self.page_title("About me."),
             self.photo(128., None, Some(84.)),
@@ -680,12 +812,35 @@ impl Ui {
         let chapters = chapters
             .iter()
             .map(|ch| {
-                node(col(12.))
-                    .children((
-                        self.small(&ch.period),
-                        self.section_title(&ch.title),
-                        self.prose(&ch.body),
-                    ))
+                let period = Text(ch.period.clone()).style(
+                    style(13., 480, c.muted)
+                        .font_family(MONO_FONT)
+                        .letter_spacing(-13. * 0.035)
+                        .padding_top(6.),
+                );
+                let body =
+                    node(col(16.)).children((self.section_title(&ch.title), self.prose(&ch.body)));
+                let section_style = TypedStyle::new()
+                    .display_grid()
+                    .grid_cols(vec![
+                        GridTrack::Px(180.),
+                        GridTrack::MinMax(GridTrackUnit::Px(0.), GridTrackUnit::Fr(1.)),
+                    ])
+                    .column_gap(24.)
+                    .row_gap(12.)
+                    .padding_y(40.)
+                    .width_pct(100.)
+                    .at_with(MediaQuery::medium(), |m| {
+                        m.grid_cols(vec![
+                            GridTrack::Px(150.),
+                            GridTrack::MinMax(GridTrackUnit::Px(0.), GridTrackUnit::Fr(1.)),
+                        ])
+                    })
+                    .at_with(MediaQuery::compact(), |m| {
+                        m.grid_cols(grid_cols_n(1)).padding_y(26.)
+                    });
+                node(col(0.).width_pct(100.))
+                    .children((line(c.line), node(section_style).children((period, body))))
                     .test_id(format!("about-{}", ch.id))
             })
             .collect::<Vec<_>>();
@@ -694,7 +849,7 @@ impl Ui {
             self.body(ABOUT),
             self.socials(),
             self.summary(),
-            chapters,
+            node(col(0.).width_pct(100.)).children(chapters),
         ))
     }
 }

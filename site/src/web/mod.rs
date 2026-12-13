@@ -47,13 +47,21 @@ pub const CHROME_CSS: &str = r#"
   font-family: "Geist";
   src: url("/fonts/geist.woff2") format("woff2");
   font-weight: 100 900;
-  font-display: swap;
+  font-display: optional;
+}
+@font-face {
+  font-family: "Geist Fallback";
+  src: local("Inter"), local("SF Pro Text"), local("Helvetica Neue"), local("Arial");
+  size-adjust: 100.5%;
+  ascent-override: 95%;
+  descent-override: 24%;
+  line-gap-override: 0%;
 }
 @font-face {
   font-family: "Geist Mono";
   src: url("/fonts/mono.woff2") format("woff2");
   font-weight: 100 900;
-  font-display: swap;
+  font-display: optional;
 }
 *, *::before, *::after {
   box-sizing: border-box;
@@ -61,6 +69,7 @@ pub const CHROME_CSS: &str = r#"
 html {
   color-scheme: light;
   background-color: #fdfdfc;
+  scroll-padding-top: 34px;
 }
 html[data-nv-appearance="dark"],
 html[data-theme="dark"] {
@@ -73,7 +82,7 @@ html, body {
   width: 100%;
   height: 100%;
   background-color: #fdfdfc;
-  font-family: "Geist", -apple-system, BlinkMacSystemFont, sans-serif;
+  font-family: "Geist", "Geist Fallback", -apple-system, BlinkMacSystemFont, sans-serif;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
@@ -89,8 +98,33 @@ a {
   color: inherit;
   text-decoration: none;
 }
+a, button, input, summary {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+:focus-visible {
+  outline: 3px solid #253cf0;
+  outline-offset: 5px;
+  border-radius: 4px;
+}
+html[data-nv-appearance="dark"] :focus-visible,
+html[data-theme="dark"] :focus-visible {
+  outline-color: #6284ff;
+}
+::selection {
+  background: #ffdf80;
+  color: #18181b;
+}
 code, pre {
   font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+"#;
+
+const NOSCRIPT_CSS: &str = r#"
+[data-nv-test-id="theme"],
+[data-nv-test-id="mobile-menu"],
+[data-nv-test-id="copy-email"] {
+  display: none !important;
 }
 "#;
 
@@ -137,7 +171,17 @@ impl Assets {
         };
         let canonical = format!("{DOMAIN}{}", page.path);
         let image = format!("{DOMAIN}{}", page.image);
-        let extra = html! {
+        let head_top = html! {
+            script { (PreEscaped(THEME_BOOT_SCRIPT)) }
+            @if !self.portable {
+                link rel="preload" href="/fonts/geist.woff2" as="font" type="font/woff2" crossorigin;
+                link rel="preload" href="/fonts/mono.woff2" as="font" type="font/woff2" crossorigin;
+                @if matches!(route, Route::Home) || page.path == "/" {
+                    link rel="preload" as="image" href="/media/photo/samuel-scheit.webp" fetchpriority="high";
+                }
+            }
+        };
+        let head_meta_and_chrome = html! {
             link rel="icon" href=(&self.icon) type="image/svg+xml";
             link rel="alternate" type="application/rss+xml" href="/feed.xml" title="Writing by Samuel Scheit";
             meta property="og:type" content=(if page.article(){"article"}else{"website"});
@@ -153,17 +197,15 @@ impl Assets {
                     meta name="apple-itunes-app" content=(smart_app_banner_content(app_id.trim()));
                 }
             }
-            @if !self.portable {
-                link rel="preload" href="/fonts/geist.woff2" as="font" type="font/woff2" crossorigin;
-                link rel="preload" href="/fonts/mono.woff2" as="font" type="font/woff2" crossorigin;
-            }
             @if !self.css.is_empty() {
                 style { (PreEscaped(&self.css)) }
             }
+        };
+        let head_tail = html! {
             @if !dark_css.is_empty() {
                 style data-nv-appearance="" { (PreEscaped(minify_css(&dark_css))) }
             }
-            script { (PreEscaped(THEME_BOOT_SCRIPT)) }
+            noscript { style { (PreEscaped(minify_css(NOSCRIPT_CSS))) } }
         };
         let scripts = html! {
             script type="module" src=(&self.client) {}
@@ -174,12 +216,25 @@ impl Assets {
             canonical_url: Some(canonical),
             og_image: Some(image),
             lang: Some(page.lang.into()),
-            head_extra: Some(extra.into_string()),
+            head_extra: Some(head_tail.into_string()),
             body_scripts: Some(scripts.into_string()),
             enable_event_replay: !self.portable,
             ..Default::default()
         };
-        let doc = WebBackend::format_ssr_document(&output, &options);
+        let mut doc = WebBackend::format_ssr_document(&output, &options);
+        let base_style_pos = doc
+            .find("<style data-nv-base")
+            .expect("SSR document missing <style data-nv-base");
+        doc.insert_str(base_style_pos, &head_meta_and_chrome.into_string());
+        let viewport_start = doc
+            .find("<meta name=\"viewport\"")
+            .expect("SSR document missing viewport meta");
+        let viewport_end = viewport_start
+            + doc[viewport_start..]
+                .find('>')
+                .expect("SSR document missing viewport meta end")
+            + 1;
+        doc.insert_str(viewport_end, &head_top.into_string());
         if self.portable {
             localize(&doc, page.path)
         } else {
@@ -235,7 +290,39 @@ mod tests {
             assert!(html.contains("@view-transition{navigation:auto}"), "{r:?}");
             assert!(!html.contains("href=\"/site.css\""), "{r:?}");
             assert!(html.contains("font-family:\"Geist\""), "{r:?}");
+            assert!(html.contains("font-family:\"Geist Fallback\""), "{r:?}");
+            assert!(html.contains("font-display:optional"), "{r:?}");
+            assert!(!html.contains("font-display:swap"), "{r:?}");
             assert!(html.contains("href=\"/fonts/mono.woff2\""), "{r:?}");
+            let viewport_pos = html.find("<meta name=\"viewport\"").expect("viewport meta");
+            let boot_pos = html.find(THEME_BOOT_SCRIPT).expect("theme boot script");
+            let geist_preload_pos = html
+                .find("href=\"/fonts/geist.woff2\"")
+                .expect("geist preload");
+            let title_pos = html.find("<title>").expect("title tag");
+            let chrome_style_pos = html.find("<style>@font-face").expect("chrome style");
+            let base_style_pos = html.find("<style data-nv-base").expect("base style");
+            let ssr_style_pos = html.find("<style data-nv-ssr").expect("ssr style");
+            let appearance_pos = html
+                .find("<style data-nv-appearance")
+                .expect("appearance style");
+            assert!(
+                viewport_pos < boot_pos
+                    && boot_pos < geist_preload_pos
+                    && geist_preload_pos < title_pos
+                    && title_pos < chrome_style_pos
+                    && chrome_style_pos < base_style_pos
+                    && base_style_pos < ssr_style_pos
+                    && ssr_style_pos < appearance_pos,
+                "unexpected <head> tag order for {r:?}"
+            );
+            let portrait_preload = "<link rel=\"preload\" as=\"image\" href=\"/media/photo/samuel-scheit.webp\" fetchpriority=\"high\">";
+            if matches!(r, Route::Home) {
+                let p_pos = html.find(portrait_preload).expect("home portrait preload");
+                assert!(geist_preload_pos < p_pos && p_pos < title_pos, "{r:?}");
+            } else {
+                assert!(!html.contains(portrait_preload), "{r:?}");
+            }
             assert!(html.contains("color-scheme:dark"), "{r:?}");
             assert!(html.contains("#141416"), "{r:?}");
             assert!(html.contains("display:none"), "{r:?}");

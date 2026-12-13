@@ -11,15 +11,508 @@ use nativeview::{
         layout_ext::{GridSingleTrack, GridTrack, GridTrackUnit},
         media::MediaQuery,
         paint::GradientStop,
-        tables::{BoxShadow, Display, PointerEvents, TextAlign, WhiteSpace},
+        tables::{BoxShadow, DebugId, Display, PointerEvents, TextAlign, WhiteSpace},
     },
-    view::Show,
+    view::{LeafNode, Show, table_fn},
 };
 use nativeview_clipboard::{ClipboardBackend, DirectClipboardClient};
+use nativeview_svg::SvgPicture;
 use regex::Regex;
 use std::sync::LazyLock;
 
-const MONO: &str = "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace";
+const MONO: &str =
+    "\"Geist Mono\", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace";
+
+fn icon_inherit(id: &str, size: f32, style: TypedStyle) -> LeafNode {
+    let markup = crate::visual::icon(id, 24).into_string();
+    let picture =
+        SvgPicture::from_markup(&markup).unwrap_or_else(|e| panic!("invalid {id}: {e:?}"));
+    vector(picture, style.width_px(size).height_px(size), None)
+}
+
+fn dom_id(id: impl Into<String>) -> impl nativeview::view::Modifier + 'static {
+    let id = id.into();
+    table_fn(move |tx, node_id| {
+        tx.edit::<DebugId>(node_id).id(&id);
+    })
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TokenKind {
+    Plain,
+    Keyword,
+    Entity,
+    String,
+    Comment,
+    Constant,
+}
+
+impl TokenKind {
+    fn color(self) -> Color {
+        match self {
+            Self::Plain => rgb(0xe5e6f4),
+            Self::Keyword => rgb(0xffa5c4),
+            Self::Entity => rgb(0xb4bbff),
+            Self::String => rgb(0xffdc89),
+            Self::Comment => rgb(0xafb1be),
+            Self::Constant => rgb(0x95c7ff),
+        }
+    }
+}
+
+fn is_keyword(word: &str, lang: &str) -> bool {
+    match lang {
+        "bash" | "sh" | "zsh" => matches!(
+            word,
+            "if" | "then"
+                | "else"
+                | "elif"
+                | "fi"
+                | "for"
+                | "in"
+                | "do"
+                | "done"
+                | "while"
+                | "case"
+                | "esac"
+                | "function"
+                | "export"
+                | "local"
+                | "return"
+                | "set"
+                | "unset"
+        ),
+        _ => matches!(
+            word,
+            "fn" | "let"
+                | "mut"
+                | "pub"
+                | "use"
+                | "mod"
+                | "struct"
+                | "enum"
+                | "impl"
+                | "trait"
+                | "for"
+                | "in"
+                | "if"
+                | "else"
+                | "match"
+                | "while"
+                | "loop"
+                | "return"
+                | "async"
+                | "await"
+                | "const"
+                | "static"
+                | "type"
+                | "where"
+                | "as"
+                | "ref"
+                | "move"
+                | "unsafe"
+                | "extern"
+                | "crate"
+                | "dyn"
+                | "import"
+                | "export"
+                | "from"
+                | "function"
+                | "class"
+                | "interface"
+                | "extends"
+                | "implements"
+                | "new"
+                | "try"
+                | "catch"
+                | "finally"
+                | "throw"
+                | "var"
+                | "void"
+                | "typeof"
+                | "keyof"
+                | "switch"
+                | "case"
+                | "break"
+                | "continue"
+                | "default"
+                | "yield"
+                | "of"
+                | "int"
+                | "float"
+                | "double"
+                | "char"
+                | "bool"
+                | "boolean"
+                | "number"
+                | "string"
+                | "u8"
+                | "u16"
+                | "u32"
+                | "u64"
+                | "u128"
+                | "usize"
+                | "i8"
+                | "i16"
+                | "i32"
+                | "i64"
+                | "i128"
+                | "isize"
+                | "f32"
+                | "f64"
+                | "str"
+                | "auto"
+                | "typedef"
+                | "sizeof"
+                | "inline"
+        ),
+    }
+}
+
+fn is_constant(word: &str) -> bool {
+    matches!(
+        word,
+        "true"
+            | "false"
+            | "null"
+            | "undefined"
+            | "nil"
+            | "NULL"
+            | "YES"
+            | "NO"
+            | "None"
+            | "Some"
+            | "Ok"
+            | "Err"
+            | "self"
+            | "Self"
+            | "this"
+            | "super"
+    )
+}
+
+fn tokenize_code(language: &str, source: &str) -> Vec<Vec<(TokenKind, String)>> {
+    let lang = language.to_ascii_lowercase();
+    let hash_comments = matches!(
+        lang.as_str(),
+        "bash" | "sh" | "zsh" | "python" | "py" | "toml" | "yaml" | "yml"
+    );
+    let rust_like = matches!(lang.as_str(), "rust" | "rs");
+    let bytes = source.as_bytes();
+    let mut lines: Vec<Vec<(TokenKind, String)>> = vec![Vec::new()];
+    let mut i = 0;
+
+    let push_tok = |lines: &mut Vec<Vec<(TokenKind, String)>>, kind: TokenKind, text: &str| {
+        for (idx, part) in text.split('\n').enumerate() {
+            if idx > 0 {
+                lines.push(Vec::new());
+            }
+            if part.is_empty() {
+                continue;
+            }
+            let line = lines.last_mut().unwrap();
+            if let Some((last_kind, last_text)) = line.last_mut()
+                && *last_kind == kind
+            {
+                last_text.push_str(part);
+            } else {
+                line.push((kind, part.to_owned()));
+            }
+        }
+    };
+
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b == b'\n' {
+            lines.push(Vec::new());
+            i += 1;
+            continue;
+        }
+        // Line comments: // or # (for shell/python/etc.)
+        if (b == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'/')
+            || (hash_comments && b == b'#')
+        {
+            let start = i;
+            while i < bytes.len() && bytes[i] != b'\n' {
+                i += 1;
+            }
+            push_tok(&mut lines, TokenKind::Comment, &source[start..i]);
+            continue;
+        }
+        // Block comments: /* ... */
+        if b == b'/' && i + 1 < bytes.len() && bytes[i + 1] == b'*' {
+            let start = i;
+            i += 2;
+            while i + 1 < bytes.len() && !(bytes[i] == b'*' && bytes[i + 1] == b'/') {
+                i += 1;
+            }
+            i = (i + 2).min(bytes.len());
+            push_tok(&mut lines, TokenKind::Comment, &source[start..i]);
+            continue;
+        }
+        // Strings: "...", `...`, and '...' (avoiding Rust lifetimes like 'a)
+        if b == b'"' || b == b'`' || (b == b'\'' && !rust_like) {
+            let quote = b;
+            let start = i;
+            i += 1;
+            while i < bytes.len() {
+                if bytes[i] == b'\\' && i + 1 < bytes.len() {
+                    i += 2;
+                    continue;
+                }
+                if bytes[i] == quote {
+                    i += 1;
+                    break;
+                }
+                if bytes[i] == b'\n' && quote != b'`' {
+                    break;
+                }
+                i += 1;
+            }
+            push_tok(&mut lines, TokenKind::String, &source[start..i]);
+            continue;
+        }
+        // Rust char literal vs lifetime
+        if b == b'\'' && rust_like {
+            if i + 2 < bytes.len()
+                && bytes[i + 1] == b'\\'
+                && i + 3 < bytes.len()
+                && bytes[i + 3] == b'\''
+            {
+                push_tok(&mut lines, TokenKind::String, &source[i..i + 4]);
+                i += 4;
+                continue;
+            }
+            if i + 2 < bytes.len() && bytes[i + 2] == b'\'' && bytes[i + 1] != b'\n' {
+                push_tok(&mut lines, TokenKind::String, &source[i..i + 3]);
+                i += 3;
+                continue;
+            }
+            // Lifetime like 'a or 'static
+            let start = i;
+            i += 1;
+            while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
+                i += 1;
+            }
+            push_tok(&mut lines, TokenKind::Keyword, &source[start..i]);
+            continue;
+        }
+        // ObjC / decorator @keyword
+        if b == b'@'
+            && i + 1 < bytes.len()
+            && (bytes[i + 1].is_ascii_alphabetic() || bytes[i + 1] == b'"')
+        {
+            if bytes[i + 1] == b'"' {
+                let start = i;
+                i += 2;
+                while i < bytes.len() {
+                    if bytes[i] == b'\\' && i + 1 < bytes.len() {
+                        i += 2;
+                        continue;
+                    }
+                    if bytes[i] == b'"' {
+                        i += 1;
+                        break;
+                    }
+                    i += 1;
+                }
+                push_tok(&mut lines, TokenKind::String, &source[start..i]);
+                continue;
+            }
+            let start = i;
+            i += 1;
+            while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
+                i += 1;
+            }
+            push_tok(&mut lines, TokenKind::Keyword, &source[start..i]);
+            continue;
+        }
+        // Numbers
+        if b.is_ascii_digit() {
+            let start = i;
+            if b == b'0' && i + 1 < bytes.len() && matches!(bytes[i + 1], b'x' | b'X' | b'b' | b'B')
+            {
+                i += 2;
+                while i < bytes.len() && (bytes[i].is_ascii_hexdigit() || bytes[i] == b'_') {
+                    i += 1;
+                }
+            } else {
+                while i < bytes.len()
+                    && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_' || bytes[i] == b'.')
+                {
+                    i += 1;
+                }
+            }
+            push_tok(&mut lines, TokenKind::Constant, &source[start..i]);
+            continue;
+        }
+        // Identifiers
+        if b.is_ascii_alphabetic() || b == b'_' {
+            let start = i;
+            while i < bytes.len() && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_') {
+                i += 1;
+            }
+            let word = &source[start..i];
+            let next_byte = bytes.get(i).copied();
+            let kind = if is_keyword(word, &lang) {
+                TokenKind::Keyword
+            } else if is_constant(word)
+                || (word.len() > 1
+                    && word
+                        .bytes()
+                        .all(|ch| ch.is_ascii_uppercase() || ch.is_ascii_digit() || ch == b'_'))
+            {
+                TokenKind::Constant
+            } else if next_byte == Some(b'(')
+                || next_byte == Some(b'!')
+                || word.as_bytes()[0].is_ascii_uppercase()
+            {
+                TokenKind::Entity
+            } else {
+                TokenKind::Plain
+            };
+            push_tok(&mut lines, kind, word);
+            continue;
+        }
+        // Non-ASCII or punctuation: advance one UTF-8 char
+        let ch = source[i..].chars().next().unwrap();
+        let next = i + ch.len_utf8();
+        push_tok(&mut lines, TokenKind::Plain, &source[i..next]);
+        i = next;
+    }
+    lines
+}
+
+#[cfg(all(feature = "browser", target_arch = "wasm32"))]
+fn web_copy_and_reset(text: &str, copied: LocalSignal<bool>) {
+    use wasm_bindgen::{JsCast, JsValue, closure::Closure};
+    let Some(win) = web_sys::window() else {
+        return;
+    };
+    if let Ok(nav) = js_sys::Reflect::get(&win, &JsValue::from_str("navigator"))
+        && let Ok(clip) = js_sys::Reflect::get(&nav, &JsValue::from_str("clipboard"))
+        && let Ok(write_fn) = js_sys::Reflect::get(&clip, &JsValue::from_str("writeText"))
+        && let Some(func) = write_fn.dyn_ref::<js_sys::Function>()
+    {
+        let _ = func.call1(&clip, &JsValue::from_str(text));
+    }
+    copied.set(true);
+    let cb = Closure::once(move || {
+        copied.set(false);
+    });
+    let _ = win
+        .set_timeout_with_callback_and_timeout_and_arguments_0(cb.as_ref().unchecked_ref(), 1700);
+    cb.forget();
+}
+
+#[cfg(all(feature = "browser", target_arch = "wasm32"))]
+fn mount_scroll_spy(ids: Vec<String>, active: LocalSignal<usize>) {
+    use std::{cell::Cell, rc::Rc};
+    use wasm_bindgen::{JsCast, JsValue, closure::Closure};
+
+    let Some(win) = web_sys::window() else {
+        return;
+    };
+    let win_update = win.clone();
+    let update = Rc::new(move || {
+        let Some(doc) = win_update.document() else {
+            return;
+        };
+        let top = (win_update
+            .inner_height()
+            .ok()
+            .and_then(|v| v.as_f64())
+            .unwrap_or(0.)
+            * 0.27)
+            .max(98.);
+        let mut current = 0usize;
+        for (i, id) in ids.iter().enumerate() {
+            if let Some(el) = doc.get_element_by_id(id)
+                && let Ok(rect_fn) =
+                    js_sys::Reflect::get(&el, &JsValue::from_str("getBoundingClientRect"))
+                && let Some(func) = rect_fn.dyn_ref::<js_sys::Function>()
+                && let Ok(rect) = func.call0(&el)
+                && let Ok(rect_top) = js_sys::Reflect::get(&rect, &JsValue::from_str("top"))
+                && let Some(y) = rect_top.as_f64()
+                && y <= top
+            {
+                current = i;
+            }
+        }
+        if active.peek() != current {
+            active.set(current);
+        }
+    });
+
+    update();
+    let queued = Rc::new(Cell::new(false));
+    let win_raf = win.clone();
+    let make_handler = || {
+        let queued = queued.clone();
+        let update = update.clone();
+        let win_raf = win_raf.clone();
+        Closure::wrap(Box::new(move |_: web_sys::Event| {
+            if queued.replace(true) {
+                return;
+            }
+            let queued = queued.clone();
+            let update = update.clone();
+            let frame_cb = Closure::once(move || {
+                queued.set(false);
+                update();
+            });
+            let _ = win_raf.request_animation_frame(frame_cb.as_ref().unchecked_ref());
+            frame_cb.forget();
+        }) as Box<dyn FnMut(web_sys::Event)>)
+    };
+
+    let scroll_cb = make_handler();
+    let resize_cb = make_handler();
+    // Capture phase on window catches scroll events from inner scroll containers like [data-testid="page-scroll"].
+    let _ = win.add_event_listener_with_callback_and_bool(
+        "scroll",
+        scroll_cb.as_ref().unchecked_ref(),
+        true,
+    );
+    let _ = win.add_event_listener_with_callback("resize", resize_cb.as_ref().unchecked_ref());
+    let win_cleanup = win;
+    nativeview::reactive::on_cleanup(move || {
+        let _ = win_cleanup.remove_event_listener_with_callback_and_bool(
+            "scroll",
+            scroll_cb.as_ref().unchecked_ref(),
+            true,
+        );
+        let _ = win_cleanup
+            .remove_event_listener_with_callback("resize", resize_cb.as_ref().unchecked_ref());
+        drop(scroll_cb);
+        drop(resize_cb);
+    });
+}
+
+#[cfg(all(feature = "browser", target_arch = "wasm32"))]
+fn mount_escape_close(open: LocalSignal<bool>) {
+    use wasm_bindgen::{JsCast, JsValue, closure::Closure};
+    let Some(win) = web_sys::window() else {
+        return;
+    };
+    let cb = Closure::wrap(Box::new(move |e: web_sys::Event| {
+        let key = js_sys::Reflect::get(&e, &JsValue::from_str("key"))
+            .ok()
+            .and_then(|v| v.as_string())
+            .unwrap_or_default();
+        if key == "Escape" {
+            e.prevent_default();
+            open.set(false);
+        }
+    }) as Box<dyn FnMut(web_sys::Event)>);
+    let _ = win.add_event_listener_with_callback("keydown", cb.as_ref().unchecked_ref());
+    let win_cleanup = win;
+    nativeview::reactive::on_cleanup(move || {
+        let _ =
+            win_cleanup.remove_event_listener_with_callback("keydown", cb.as_ref().unchecked_ref());
+        drop(cb);
+    });
+}
 
 fn grid_repeat(n: u16) -> Vec<GridTrack> {
     vec![GridTrack::Repeat(
@@ -83,6 +576,18 @@ impl Ui {
             style(15., 500, c.muted)
                 .transition_colors()
                 .duration_ms(150)
+                .ease_cubic_bezier(0.2, 0., 0., 1.)
+                .on_group_hover_with(move |h| h.text_color(c.blue)),
+        );
+        let back_icon = icon_inherit(
+            "back",
+            16.,
+            col(0.)
+                .flex_shrink(0.)
+                .text_color(c.muted)
+                .transition_colors()
+                .duration_ms(150)
+                .ease_cubic_bezier(0.2, 0., 0., 1.)
                 .on_group_hover_with(move |h| h.text_color(c.blue)),
         );
         self.go(
@@ -92,8 +597,9 @@ impl Ui {
                 .min_height_px(40.)
                 .group()
                 .transition_colors()
-                .duration_ms(150),
-            (icon("back", 16., c.muted), label_view),
+                .duration_ms(150)
+                .ease_cubic_bezier(0.2, 0., 0., 1.),
+            (back_icon, label_view),
         )
     }
 
@@ -128,6 +634,18 @@ impl Ui {
                 .line_height_ratio(1.4)
                 .transition_colors()
                 .duration_ms(150)
+                .ease_cubic_bezier(0.2, 0., 0., 1.)
+                .on_group_hover_with(move |h| h.text_color(c.blue)),
+        );
+        let ext_icon = icon_inherit(
+            "external",
+            16.,
+            col(0.)
+                .flex_shrink(0.)
+                .text_color(c.ink)
+                .transition_colors()
+                .duration_ms(150)
+                .ease_cubic_bezier(0.2, 0., 0., 1.)
                 .on_group_hover_with(move |h| h.text_color(c.blue)),
         );
         let underline = node(
@@ -137,12 +655,11 @@ impl Ui {
                 .bg(c.line)
                 .transition_colors()
                 .duration_ms(150)
+                .ease_cubic_bezier(0.2, 0., 0., 1.)
                 .on_group_hover_with(move |h| h.bg(c.blue)),
         );
-        let inner = node(col(5.)).children((
-            node(row(5.)).children((text_view, icon("external", 16., c.ink))),
-            underline,
-        ));
+        let inner =
+            node(col(5.)).children((node(row(5.)).children((text_view, ext_icon)), underline));
         self.go(label, href, col(0.).padding_y(4.).group(), inner)
     }
 
@@ -426,13 +943,16 @@ impl Ui {
             &next.story().title,
             &next.route,
         );
-        node(col(0.).width_pct(100.)).test_id("top").children((
-            self.crumb("Projects", "/projects/"),
-            story_top,
-            facts,
-            self.recorded(&s.slug),
-            self.reader_body(article, "en", next_card),
-        ))
+        node(col(0.).width_pct(100.))
+            .test_id("top")
+            .with(dom_id("top"))
+            .children((
+                self.crumb("Projects", "/projects/"),
+                story_top,
+                facts,
+                self.recorded(&s.slug),
+                self.reader_body(article, "en", next_card),
+            ))
     }
 
     pub fn post(&self, p: &Post, next: &Post) -> Node {
@@ -489,13 +1009,16 @@ impl Ui {
             &next.title,
             &next.path,
         );
-        node(col(0.).width_pct(100.)).test_id("top").children((
-            self.crumb("Writing", "/writing/"),
-            header,
-            line(c.line),
-            self.recorded(&p.slug),
-            self.reader_body(article, lang, next_card),
-        ))
+        node(col(0.).width_pct(100.))
+            .test_id("top")
+            .with(dom_id("top"))
+            .children((
+                self.crumb("Writing", "/writing/"),
+                header,
+                line(c.line),
+                self.recorded(&p.slug),
+                self.reader_body(article, lang, next_card),
+            ))
     }
 
     fn recorded(&self, slug: &str) -> Option<Node> {
@@ -522,23 +1045,25 @@ impl Ui {
                 ))
             }),
         ));
-        let chevron = Show::new(
-            move || expanded.get(),
-            move || node(row(0.).rotate(180.)).child(icon("down", 16., c.muted)),
-        );
-        let chevron_closed = Show::new(
-            move || !expanded.get(),
-            move || node(row(0.)).child(icon("down", 16., c.muted)),
-        );
+        let chevron = Node::new()
+            .style(move || {
+                let base = row(0.)
+                    .transition_transform()
+                    .duration_ms(180)
+                    .ease_cubic_bezier(0.2, 0., 0., 1.);
+                if expanded.get() {
+                    base.rotate(180.)
+                } else {
+                    base.rotate(0.)
+                }
+            })
+            .child(icon("down", 16., c.muted));
         let summary_left = node(row(9.)).children((
             icon("activity", 16., c.blue),
             text("Recorded activity", 15., 540, c.ink),
         ));
-        let summary_right = node(row(12.).align_items(FlexAlign::Center)).children((
-            snippets,
-            chevron,
-            chevron_closed,
-        ));
+        let summary_right =
+            node(row(12.).align_items(FlexAlign::Center)).children((snippets, chevron));
         let toggle = tap(
             "Recorded activity",
             spread()
@@ -602,6 +1127,9 @@ impl Ui {
     fn toc(&self, headings: &[Heading], de: bool) -> Node {
         let c = self.ink;
         let dated = headings.iter().any(|h| h.stamp.is_some());
+        let active = LocalSignal::new(0usize);
+        #[cfg(all(feature = "browser", target_arch = "wasm32"))]
+        mount_scroll_spy(headings.iter().map(|h| h.id.clone()).collect(), active);
         let heading_label = if de {
             "In diesem Beitrag"
         } else if dated {
@@ -609,17 +1137,32 @@ impl Ui {
         } else {
             "On this page"
         };
+        let dot_halo = BoxShadow {
+            offset_x: 0.,
+            offset_y: 0.,
+            blur_radius: 0.,
+            spread_radius: 6.,
+            color: ColorRgba::rgba(c.blue.r, c.blue.g, c.blue.b, 36).into(),
+            inset: false,
+        };
         let links = headings
             .iter()
-            .map(|h| {
+            .enumerate()
+            .map(|(idx, h)| {
                 let href = format!("#{}", h.id);
-                let label = Text(h.label.clone()).style(
-                    style(14., 460, c.muted)
-                        .line_height_ratio(1.4)
-                        .transition_colors()
-                        .duration_ms(150)
-                        .on_group_hover_with(move |s| s.text_color(c.blue)),
-                );
+                let label = Text(h.label.clone()).style(move || {
+                    let is_active = active.get() == idx;
+                    style(
+                        14.,
+                        if is_active { 540 } else { 460 },
+                        if is_active { c.blue } else { c.muted },
+                    )
+                    .line_height_ratio(1.4)
+                    .transition_colors()
+                    .duration_ms(150)
+                    .ease_cubic_bezier(0.2, 0., 0., 1.)
+                    .on_group_hover_with(move |s| s.text_color(c.blue))
+                });
                 if dated {
                     let rail = node(
                         col(0.)
@@ -630,27 +1173,37 @@ impl Ui {
                             .width_px(1.5)
                             .bg(c.line),
                     );
-                    let dot = node(
-                        col(0.)
+                    let dot = Node::new().style(move || {
+                        let is_active = active.get() == idx;
+                        let mut s = col(0.)
                             .position_absolute()
                             .inset_left_px(0.5)
                             .inset_top_px(13.)
                             .width_px(9.)
                             .height_px(9.)
                             .border_radius(4.5)
-                            .bg(c.line)
+                            .bg(if is_active { c.blue } else { c.line })
                             .border(2., c.paper)
-                            .transition_colors()
+                            .transition_all()
                             .duration_ms(150)
-                            .on_group_hover_with(move |s| s.bg(c.blue)),
-                    );
+                            .ease_cubic_bezier(0.2, 0., 0., 1.)
+                            .on_group_hover_with(move |h| h.bg(c.blue).box_shadows([dot_halo]));
+                        if is_active {
+                            s = s.box_shadows([dot_halo]);
+                        }
+                        s
+                    });
                     let stamp = h.stamp.as_ref().map(|d| {
-                        Text(d.clone()).style(
-                            style(12., 520, c.muted)
+                        Text(d.clone()).style(move || {
+                            let is_active = active.get() == idx;
+                            style(12., 520, if is_active { c.blue } else { c.muted })
                                 .font_family(MONO)
                                 .line_height_ratio(1.4)
-                                .on_group_hover_with(move |s| s.text_color(c.blue)),
-                        )
+                                .transition_colors()
+                                .duration_ms(150)
+                                .ease_cubic_bezier(0.2, 0., 0., 1.)
+                                .on_group_hover_with(move |s| s.text_color(c.blue))
+                        })
                     });
                     let content =
                         node(col(3.).padding_left(22.).padding_y(7.)).children((stamp, label));
@@ -672,6 +1225,17 @@ impl Ui {
             })
             .collect::<Vec<_>>();
         let top_text = if de { "Nach oben" } else { "Back to top" };
+        let up_icon = icon_inherit(
+            "up",
+            15.,
+            col(0.)
+                .flex_shrink(0.)
+                .text_color(c.muted)
+                .transition_colors()
+                .duration_ms(150)
+                .ease_cubic_bezier(0.2, 0., 0., 1.)
+                .on_group_hover_with(move |s| s.text_color(c.blue)),
+        );
         let to_top = node(
             row(5.)
                 .margin_top(14.)
@@ -682,11 +1246,12 @@ impl Ui {
         .aria(AriaProps::new().role(AriaRole::Link).label(top_text))
         .with(nativeview::ui::link_href_modifier("#top".to_owned()))
         .children((
-            icon("up", 15., c.muted),
+            up_icon,
             Text(top_text).style(
                 style(14., 480, c.muted)
                     .transition_colors()
                     .duration_ms(150)
+                    .ease_cubic_bezier(0.2, 0., 0., 1.)
                     .on_group_hover_with(move |s| s.text_color(c.blue)),
             ),
         ));
@@ -753,15 +1318,27 @@ impl Ui {
                 })
                 .transition_colors()
                 .duration_ms(150)
+                .ease_cubic_bezier(0.2, 0., 0., 1.)
                 .on_group_hover_with(move |h| h.text_color(c.blue)),
         );
         let arrow = node(
             row(0.)
                 .transition_transform()
                 .duration_ms(180)
+                .ease_cubic_bezier(0.2, 0., 0., 1.)
                 .on_group_hover_with(|h| h.translate(3., 0.)),
         )
-        .child(icon("arrow", 26., c.muted));
+        .child(icon_inherit(
+            "arrow",
+            26.,
+            col(0.)
+                .flex_shrink(0.)
+                .text_color(c.muted)
+                .transition_colors()
+                .duration_ms(150)
+                .ease_cubic_bezier(0.2, 0., 0., 1.)
+                .on_group_hover_with(move |h| h.text_color(c.blue)),
+        ));
         let grid = node(
             TypedStyle::new()
                 .display_grid()
@@ -803,15 +1380,21 @@ impl Ui {
                 .justify_content(FlexJustify::Center)
                 .transition_colors()
                 .duration_ms(150)
+                .ease_cubic_bezier(0.2, 0., 0., 1.)
                 .on_hover_with(|h| h.bg(rgba(0xffffff, 26))),
             (copy_icon, default_icon),
             move || {
-                if let Some(client) =
-                    nativeview::app::use_direct_host().client::<DirectClipboardClient>()
+                #[cfg(all(feature = "browser", target_arch = "wasm32"))]
+                web_copy_and_reset(&copy_payload, copied);
+                #[cfg(not(all(feature = "browser", target_arch = "wasm32")))]
                 {
-                    let _ = client.write_text(&copy_payload);
+                    if let Some(client) =
+                        nativeview::app::use_direct_host().client::<DirectClipboardClient>()
+                    {
+                        let _ = client.write_text(&copy_payload);
+                    }
+                    copied.set(true);
                 }
-                copied.set(true);
             },
         );
         let toolbar = node(
@@ -829,24 +1412,56 @@ impl Ui {
             ),
             copy_btn,
         ));
+        let highlighted_lines = tokenize_code(language, code_source)
+            .into_iter()
+            .map(|tokens| {
+                let spans = if tokens.is_empty() {
+                    vec![
+                        Text(" ").style(
+                            TypedStyle::new()
+                                .display(Display::Inline)
+                                .font_size(14.)
+                                .font_weight(440)
+                                .text_color(TokenKind::Plain.color())
+                                .font_family(MONO)
+                                .line_height_ratio(1.65)
+                                .white_space(WhiteSpace::Pre)
+                                .letter_spacing(0.),
+                        ),
+                    ]
+                } else {
+                    tokens
+                        .into_iter()
+                        .map(|(kind, text)| {
+                            Text(text).style(
+                                TypedStyle::new()
+                                    .display(Display::Inline)
+                                    .font_size(14.)
+                                    .font_weight(440)
+                                    .text_color(kind.color())
+                                    .font_family(MONO)
+                                    .line_height_ratio(1.65)
+                                    .white_space(WhiteSpace::Pre)
+                                    .letter_spacing(0.),
+                            )
+                        })
+                        .collect()
+                };
+                node(
+                    TypedStyle::new()
+                        .display(Display::Block)
+                        .white_space(WhiteSpace::Pre),
+                )
+                .children(spans)
+            })
+            .collect::<Vec<_>>();
         let body = node(
             col(0.)
                 .width_pct(100.)
                 .padding_xy(22., 18.)
                 .overflow_x(Overflow::Auto),
         )
-        .child(
-            Text(code_source.to_owned()).style(
-                TypedStyle::new()
-                    .font_size(14.)
-                    .font_weight(440)
-                    .text_color(rgb(0xe5e6f4))
-                    .font_family(MONO)
-                    .line_height_ratio(1.65)
-                    .white_space(WhiteSpace::Pre)
-                    .letter_spacing(0.),
-            ),
-        );
+        .children(highlighted_lines);
         node(
             col(0.)
                 .width_pct(100.)
@@ -862,21 +1477,23 @@ impl Ui {
         let c = self.ink;
         let ui = self.clone();
         let open = LocalSignal::new(false);
-        let chev_open = Show::new(
-            move || open.get(),
-            move || node(row(0.).rotate(180.)).child(icon("down", 16., c.blue)),
-        );
-        let chev_closed = Show::new(
-            move || !open.get(),
-            move || node(row(0.)).child(icon("down", 16., c.blue)),
-        );
+        let chevron = Node::new()
+            .style(move || {
+                let base = row(0.)
+                    .transition_transform()
+                    .duration_ms(180)
+                    .ease_cubic_bezier(0.2, 0., 0., 1.);
+                if open.get() {
+                    base.rotate(180.)
+                } else {
+                    base.rotate(0.)
+                }
+            })
+            .child(icon("down", 16., c.blue));
         let trigger = tap(
             summary,
             spread().width_pct(100.),
-            (
-                text(summary, 16., 590, c.ink),
-                node(row(0.)).children((chev_open, chev_closed)),
-            ),
+            (text(summary, 16., 590, c.ink), chevron),
             move || open.set(!open.peek()),
         );
         let body = Show::new(
@@ -986,7 +1603,8 @@ impl Ui {
                         .style(heading_style)
                         .aria(AriaProps::new().role(AriaRole::Heading).level(h.level));
                     sections.push(any(node(col(8.).padding_top(top_pad).width_pct(100.))
-                        .test_id(format!("section-{}", h.id))
+                        .test_id(h.id.clone())
+                        .with(dom_id(h.id.clone()))
                         .children((date, heading_view))));
                 }
                 Block::Code { language, source } => {
@@ -1012,7 +1630,8 @@ impl Ui {
             .border_radius(13.)
             .border(1., c.line)
             .overflow_clip()
-            .bg(bg);
+            .bg(bg)
+            .cursor(CursorKind::Pointer);
         let open = LocalSignal::new(false);
         let url = path.to_owned();
         let title_str = alt.to_owned();
@@ -1027,6 +1646,8 @@ impl Ui {
         let lightbox = Show::new(
             move || open.get(),
             move || {
+                #[cfg(all(feature = "browser", target_arch = "wasm32"))]
+                mount_escape_close(open);
                 let close_btn = tap(
                     "Close image",
                     row(6.)
@@ -1046,7 +1667,8 @@ impl Ui {
                         .width_pct(90.)
                         .height_pct(78.)
                         .border_radius(10.)
-                        .overflow_clip(),
+                        .overflow_clip()
+                        .cursor(CursorKind::Pointer),
                     ImageFit::Contain,
                 );
                 node(
@@ -1061,8 +1683,15 @@ impl Ui {
                         .backdrop_blur(8.)
                         .align_items(FlexAlign::Center)
                         .justify_content(FlexJustify::Center)
-                        .padding(24.),
+                        .padding(24.)
+                        .cursor(CursorKind::Pointer),
                 )
+                .aria(
+                    AriaProps::new()
+                        .role(AriaRole::Dialog)
+                        .label("Image detail"),
+                )
+                .on_press(move |_| open.set(false))
                 .children((close_btn, full_img))
             },
         );

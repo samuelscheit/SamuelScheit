@@ -15,7 +15,8 @@ use nativeview::{
     view::Match,
 };
 
-const MONO: &str = "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace";
+const MONO: &str =
+    "\"Geist Mono\", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace";
 
 fn grid_repeat(n: u16) -> Vec<GridTrack> {
     vec![GridTrack::Repeat(
@@ -94,15 +95,19 @@ impl Ui {
 
     fn choice_button(&self, label: &str, active: bool, action: impl Fn() + 'static) -> Node {
         let c = self.ink;
-        let s = row(0.)
+        let mut s = row(0.)
             .padding_xy(14., 8.)
             .min_height_px(39.)
             .border_radius(9.)
             .border(1., if active { c.ink } else { c.line })
             .bg(if active { c.ink } else { c.paper })
-            .transition_colors()
-            .duration_ms(140)
+            .transition_all()
+            .duration_ms(160)
+            .ease_cubic_bezier(0.2, 0., 0., 1.)
             .on_active_with(|a| a.scale_xy(0.97, 0.97));
+        if !active {
+            s = s.on_hover_with(move |h| h.bg(c.surface).border_color(c.mid));
+        }
         tap(
             label,
             s,
@@ -642,6 +647,20 @@ impl Ui {
                         .bg(rgb(0xea5a24))
                         .z_index(1),
                 );
+                let ticks = (1..20)
+                    .map(|i| {
+                        node(
+                            col(0.)
+                                .position_absolute()
+                                .inset_top_px(0.)
+                                .inset_bottom_px(0.)
+                                .inset_left(Dimension::Percent(i as f32 * 5.))
+                                .width_px(1.)
+                                .bg(c.line)
+                                .pointer_events(PointerEvents::None),
+                        )
+                    })
+                    .collect::<Vec<_>>();
                 let track = node(
                     col(0.)
                         .position_relative()
@@ -652,7 +671,7 @@ impl Ui {
                         .bg(c.paper)
                         .margin_y(6.),
                 )
-                .children((visible, prepared, marker));
+                .children((visible, prepared, ticks, marker));
                 let swatch = |color: Color, label: &str| {
                     node(row(6.)).children((
                         node(
@@ -893,6 +912,11 @@ impl Ui {
                 .border(1., c.line)
                 .border_radius(10.)
                 .padding_xy(14., 10.)
+                .transition_colors()
+                .duration_ms(150)
+                .ease_cubic_bezier(0.2, 0., 0., 1.)
+                .on_hover_with(move |h| h.border_color(c.mid))
+                .on_focus_within_with(move |f| f.border_color(c.blue))
         )};
         let ui = self.clone();
         let results = Match::new(

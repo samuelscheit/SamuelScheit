@@ -23,11 +23,7 @@ ui = [
 web = [
   "ui",
   "nativeview/web",
-  "dep:nativeview-image-web",
-  "dep:nativeview-svg-web",
   "dep:nativeview-video-web",
-  "dep:nativeview-accessibility-web",
-  "dep:nativeview-linking-web",
 ]
 native = [
   "ui",
@@ -56,10 +52,6 @@ nativeview-style = { path = "../vendor/nativeview/packages/core/style", features
 nativeview-reactive = { path = "../vendor/nativeview/packages/core/reactive" }
 nativeview-video = { path = "../vendor/nativeview/packages/modules/video", optional = true }
 nativeview-video-web = { path = "../vendor/nativeview/packages/modules/video/web", optional = true }
-nativeview-image-web = { path = "../vendor/nativeview/packages/modules/image/web", optional = true }
-nativeview-svg-web = { path = "../vendor/nativeview/packages/modules/svg/web", optional = true }
-nativeview-accessibility-web = { path = "../vendor/nativeview/packages/modules/accessibility/web", optional = true }
-nativeview-linking-web = { path = "../vendor/nativeview/packages/modules/linking/web", optional = true }
 url = { version = "2", optional = true }
 tempfile = { workspace = true, optional = true }
 nativeview-storage = { path = "../vendor/nativeview/packages/modules/storage", optional = true }
@@ -82,8 +74,8 @@ unicode-normalization = "0.1"
 wasm-bindgen = { version = "=0.2.130", optional = true }
 js-sys = { version = "0.3", optional = true }
 web-sys = { version = "0.3", optional = true, features = [
-  "console", "Document", "DomStringMap", "Element", "Event", "EventTarget",
-  "History", "HtmlElement", "Location", "Storage", "Window"
+  "Clipboard", "console", "Document", "DomStringMap", "Element", "Event", "EventTarget",
+  "History", "HtmlElement", "KeyboardEvent", "Location", "Navigator", "Storage", "Window"
 ] }
 
 [dev-dependencies]

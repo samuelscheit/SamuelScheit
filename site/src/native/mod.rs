@@ -22,24 +22,16 @@ use nativeview::{
     },
     ui::ThemeProvider,
     view::{
-        AnyView, AriaProps, KeyedRemount, Node, ReactiveSurface, ScrollProps, Text, TextView, View,
-        component, view,
+        AnyView, AriaProps, KeyedRemount, Node, ReactiveSurface, ScrollProps, Show, Text, TextView,
+        View, component, view,
     },
 };
 use std::rc::Rc;
 
 #[cfg(feature = "web")]
 pub fn register_web_systems(registry: &mut nativeview::web::WebTableRegistry) {
-    nativeview::modules::web_html_web::register_web_html_systems(registry);
-    nativeview_accessibility_web::register_accessibility_web_tables(registry);
-    nativeview_linking_web::register_linking_web_tables(registry);
+    nativeview::web::register_default_web_systems(registry);
     nativeview_video_web::register_video_web_tables(registry);
-    registry.register(nativeview_image_web::ImageWebSystem);
-    registry.register(nativeview_svg_web::SvgWebSystem);
-    registry.register(nativeview::modules::button_web::ButtonWebSystem);
-    registry.register(nativeview::modules::button_web::PressableWebSystem);
-    registry.register(nativeview::modules::text_input_web::TextInputWebSystem::new());
-    registry.register(nativeview::modules::slider_web::SliderWebSystem::new());
 }
 
 #[cfg(feature = "web")]
@@ -124,6 +116,10 @@ struct Navigation {
     page: LocalSignal<Route>,
     #[cfg(all(feature = "browser", target_arch = "wasm32"))]
     page_bridge: StoredValue<SharedSignal<Route>>,
+    #[cfg(feature = "web")]
+    menu_open: LocalSignal<bool>,
+    #[cfg(all(feature = "browser", target_arch = "wasm32"))]
+    menu_close_tick: StoredValue<SharedSignal<u64>>,
     back: LocalSignal<Vec<Route>>,
     dark: LocalSignal<bool>,
     #[cfg(feature = "inbox")]
@@ -133,6 +129,8 @@ struct Navigation {
 }
 impl Navigation {
     fn set_route(self, r: Route, push_back: bool) {
+        #[cfg(feature = "web")]
+        self.menu_open.set(false);
         let current = self.page.peek();
         if current == r {
             return;
@@ -158,6 +156,7 @@ impl Navigation {
         self.inbox.panel.set(inbox::Panel::Closed);
         self.set_route(r, true)
     }
+    #[cfg(not(feature = "web"))]
     fn previous(self) {
         if let Some(r) = self.back.with_mut(|s| s.pop()) {
             self.set_route(r, false)
@@ -277,6 +276,21 @@ fn connect_browser(app: Rc<Portfolio>, state: Navigation) {
     }) as Box<dyn FnMut(web_sys::Event)>);
     let _ = win.add_event_listener_with_callback("popstate", cb.as_ref().unchecked_ref());
     cb.forget();
+    let close_shared = state.menu_close_tick.with(Clone::clone);
+    let close_handle = use_shared_signal(&close_shared);
+    nativeview::reactive::create_effect(move || {
+        if close_handle.get() > 0 {
+            state.menu_open.set(false);
+        }
+    });
+    let esc_cb = Closure::wrap(Box::new(move |e: web_sys::KeyboardEvent| {
+        if e.key() == "Escape" {
+            let next = close_shared.get().wrapping_add(1);
+            close_shared.set(next);
+        }
+    }) as Box<dyn FnMut(web_sys::KeyboardEvent)>);
+    let _ = win.add_event_listener_with_callback("keydown", esc_cb.as_ref().unchecked_ref());
+    esc_cb.forget();
 }
 fn root_view(initial_route: Route, initial_dark: bool) -> impl View {
     let app = Rc::new(Portfolio::embedded().expect("public data validated at build time"));
@@ -284,6 +298,10 @@ fn root_view(initial_route: Route, initial_dark: bool) -> impl View {
         page: LocalSignal::new(initial_route),
         #[cfg(all(feature = "browser", target_arch = "wasm32"))]
         page_bridge: StoredValue::new(SharedSignal::new(initial_route)),
+        #[cfg(feature = "web")]
+        menu_open: LocalSignal::new(false),
+        #[cfg(all(feature = "browser", target_arch = "wasm32"))]
+        menu_close_tick: StoredValue::new(SharedSignal::new(0)),
         back: LocalSignal::new(Vec::new()),
         dark: LocalSignal::new(initial_dark),
         #[cfg(feature = "inbox")]
@@ -366,7 +384,10 @@ impl Host for Ui {
             Section::Dashboard => any(self.dashboard()),
             Section::Story { project, next } => any(self.story(project, next)),
             Section::Post { article, next } => any(self.post(article, next)),
-            Section::Missing => any(self.link("Back to Samuel Scheit", "/")),
+            Section::Missing => any(node(col(20.)).children((
+                self.page_title("Page not found."),
+                self.link("Back to Samuel Scheit", "/"),
+            ))),
         }
     }
     fn frame(&self, page: &Page<'_>, parts: Vec<AnyView>) -> AnyView {
@@ -422,39 +443,60 @@ impl Ui {
     fn navigation(&self, page: &Page<'_>) -> Node {
         let state = self.state;
         let c = self.ink;
-        let back = !state.back.with_untracked(Vec::is_empty);
-        let mark = if back {
-            icon("back", 22., c.blue)
-        } else {
+        let monogram = || {
             let svg = nativeview_svg_macros::svg_picture!("media/brand/personal.svg");
             vector(
                 svg,
                 col(0.)
                     .width_px(39.)
                     .height_px(39.)
-                    .at_with(MediaQuery::compact(), |m| m.width_px(28.).height_px(28.)),
+                    .at_with(MediaQuery::compact(), |m| m.width_px(32.).height_px(32.))
+                    .transition_transform()
+                    .duration_ms(450)
+                    .ease_cubic_bezier(0.2, 0., 0., 1.)
+                    .on_group_hover_with(|h| h.rotate(45.)),
                 Some(c.blue),
             )
         };
-        let start = tap(
-            if back { "Go back" } else { "Home" },
-            row(0.)
-                .width_px(45.)
-                .height_px(45.)
-                .justify_content(FlexJustify::Center)
-                .transition_transform()
-                .duration_ms(400)
-                .on_hover_with(|h| h.rotate(-8.)),
-            mark,
-            move || {
-                if back {
-                    state.previous()
-                } else {
-                    state.go(Route::Home)
-                }
-            },
-        )
-        .test_id(if back { "back" } else { "nav-home" });
+        #[cfg(feature = "web")]
+        let start = self
+            .go(
+                "Samuel Scheit, home",
+                "/",
+                row(0.)
+                    .width_px(45.)
+                    .height_px(45.)
+                    .justify_content(FlexJustify::Center)
+                    .group(),
+                monogram(),
+            )
+            .test_id("nav-home");
+        #[cfg(not(feature = "web"))]
+        let start = {
+            let back = !state.back.with_untracked(Vec::is_empty);
+            let mark = if back {
+                icon("back", 22., c.blue)
+            } else {
+                monogram()
+            };
+            tap(
+                if back { "Go back" } else { "Home" },
+                row(0.)
+                    .width_px(45.)
+                    .height_px(45.)
+                    .justify_content(FlexJustify::Center)
+                    .group(),
+                mark,
+                move || {
+                    if back {
+                        state.previous()
+                    } else {
+                        state.go(Route::Home)
+                    }
+                },
+            )
+            .test_id(if back { "back" } else { "nav-home" })
+        };
         let nav = NAV
             .into_iter()
             .enumerate()
@@ -463,17 +505,20 @@ impl Ui {
                 let mut s = col(6.)
                     .padding_xy(2., 10.)
                     .at_with(MediaQuery::compact(), |m| m.padding_x(4.))
-                    .transition_colors()
-                    .duration_ms(150);
+                    .group();
                 if i == 0 {
                     s = s.show_on(MediaQuery::not_compact());
                 }
-                let label = responsive_text(
-                    name,
-                    15.,
-                    14.,
-                    if active { 620 } else { 500 },
-                    if active { c.ink } else { c.mid },
+                let label = Text(name.to_owned()).style(
+                    responsive_style(
+                        15.,
+                        14.,
+                        if active { 620 } else { 500 },
+                        if active { c.ink } else { c.mid },
+                    )
+                    .transition_colors()
+                    .duration_ms(150)
+                    .on_group_hover_with(move |h| h.text_color(c.blue)),
                 );
                 let border = node(
                     col(0.)
@@ -517,21 +562,21 @@ impl Ui {
                 .height_px(40.)
                 .justify_content(FlexJustify::Center)
                 .border_radius(20.)
-                .transition_colors()
+                .text_color(c.mid)
+                .transition_all()
                 .duration_ms(150)
-                .on_hover_with(move |h| h.bg(c.surface))
-                .on_active_with(|a| a.scale_xy(0.92, 0.92)),
+                .ease_cubic_bezier(0.2, 0., 0., 1.)
+                .on_hover_with(move |h| h.bg(c.surface).text_color(c.ink))
+                .on_active_with(|a| a.scale_xy(0.96, 0.96)),
             (
-                icon_with(
+                icon_inherit_with(
                     "moon",
                     19.,
-                    c.mid,
                     col(0.).display(if dark { Display::None } else { Display::Block }),
                 ),
-                icon_with(
+                icon_inherit_with(
                     "sun",
                     19.,
-                    c.mid,
                     col(0.).display(if dark { Display::Block } else { Display::None }),
                 ),
             ),
@@ -540,9 +585,85 @@ impl Ui {
         .test_id("theme");
         let email = node(row(0.).show_on(MediaQuery::not_compact()))
             .child(self.pill_link("Get in touch", &format!("mailto:{}", crate::MAIL)));
-        let left_group = node(row(44.).at_with(MediaQuery::compact(), |m| m.gap(10.))).children((
-            start,
-            node(row(34.).at_with(MediaQuery::compact(), |m| m.gap(8.))).children((nav, inbox)),
+        #[cfg(feature = "web")]
+        let compact_email = {
+            let hover_bg = mix(c.ink, c.paper, 0.86);
+            let compact_pill = self.go(
+                "Get in touch",
+                &format!("mailto:{}", crate::MAIL),
+                row(7.)
+                    .padding_xy(14., 10.)
+                    .min_height_px(38.)
+                    .border_radius(50.)
+                    .bg(c.ink)
+                    .text_color(c.paper)
+                    .group()
+                    .transition_all()
+                    .duration_ms(180)
+                    .ease_cubic_bezier(0.2, 0., 0., 1.)
+                    .on_hover_with(move |h| h.bg(hover_bg))
+                    .on_active_with(|a| a.scale_xy(0.96, 0.96)),
+                (
+                    text("Get in touch", 13., 560, c.paper),
+                    node(
+                        row(0.)
+                            .text_color(c.paper)
+                            .transition_transform()
+                            .duration_ms(180)
+                            .ease_cubic_bezier(0.2, 0., 0., 1.)
+                            .on_group_hover_with(|h| h.translate(1.5, -1.5)),
+                    )
+                    .child(icon_inherit("external", 14.)),
+                ),
+            );
+            Some(node(row(0.).show_on(MediaQuery::compact())).child(compact_pill))
+        };
+        #[cfg(not(feature = "web"))]
+        let compact_email: Option<Node> = None;
+        #[cfg(feature = "web")]
+        let mobile_toggle = {
+            let open_icon = Show::new(
+                move || state.menu_open.get(),
+                move || icon_inherit("close", 21.),
+            );
+            let closed_icon = Show::new(
+                move || !state.menu_open.get(),
+                move || icon_inherit("menu", 21.),
+            );
+            Some(
+                tap(
+                    "Menu",
+                    row(0.)
+                        .width_px(40.)
+                        .height_px(40.)
+                        .justify_content(FlexJustify::Center)
+                        .border_radius(20.)
+                        .text_color(c.mid)
+                        .show_on(MediaQuery::compact())
+                        .transition_all()
+                        .duration_ms(150)
+                        .ease_cubic_bezier(0.2, 0., 0., 1.)
+                        .on_hover_with(move |h| h.bg(c.surface).text_color(c.ink))
+                        .on_active_with(|a| a.scale_xy(0.96, 0.96)),
+                    (open_icon, closed_icon),
+                    move || state.menu_open.set(!state.menu_open.peek()),
+                )
+                .test_id("mobile-menu"),
+            )
+        };
+        #[cfg(not(feature = "web"))]
+        let mobile_toggle: Option<Node> = None;
+        #[cfg(feature = "web")]
+        let nav_row_style = row(34.).show_on(MediaQuery::not_compact());
+        #[cfg(not(feature = "web"))]
+        let nav_row_style = row(34.).at_with(MediaQuery::compact(), |m| m.gap(8.));
+        let left_group = node(row(44.).at_with(MediaQuery::compact(), |m| m.gap(10.)))
+            .children((start, node(nav_row_style).children((nav, inbox))));
+        let actions = node(row(16.).at_with(MediaQuery::compact(), |m| m.gap(7.))).children((
+            theme,
+            email,
+            compact_email,
+            mobile_toggle,
         ));
         let bar = node(
             spread()
@@ -551,20 +672,257 @@ impl Ui {
                 .height_px(94.)
                 .padding_x(48.)
                 .at_with(MediaQuery::medium(), |m| m.padding_x(32.))
-                .at_with(MediaQuery::compact(), |m| m.height_px(60.).padding_x(16.)),
+                .at_with(MediaQuery::compact(), |m| m.height_px(72.).padding_x(18.)),
         )
-        .children((left_group, node(row(16.)).children((theme, email))));
-        node(col(0.).width_pct(100.).align_items(FlexAlign::Center)).child(bar)
+        .children((left_group, actions));
+        #[cfg(feature = "web")]
+        let drawer = {
+            let ui = self.clone();
+            let active_nav = page.nav.to_owned();
+            Some(Show::new(
+                move || state.menu_open.get(),
+                move || {
+                    let items = NAV
+                        .into_iter()
+                        .enumerate()
+                        .map(|(i, (name, path))| {
+                            let active = name == active_nav;
+                            let link = ui.go(
+                                name,
+                                path,
+                                row(0.)
+                                    .width_pct(100.)
+                                    .min_height_px(48.)
+                                    .padding_xy(5., 13.)
+                                    .group(),
+                                Text(name.to_owned()).style(
+                                    style(
+                                        15.,
+                                        if active { 620 } else { 500 },
+                                        if active { c.blue } else { c.mid },
+                                    )
+                                    .transition_colors()
+                                    .duration_ms(150)
+                                    .on_group_hover_with(move |h| h.text_color(c.blue)),
+                                ),
+                            );
+                            if i == 0 {
+                                node(col(0.).width_pct(100.)).child(link)
+                            } else {
+                                node(col(0.).width_pct(100.)).children((line(c.line), link))
+                            }
+                        })
+                        .collect::<Vec<_>>();
+                    node(
+                        col(0.)
+                            .width_pct(100.)
+                            .padding_x(18.)
+                            .padding_bottom(10.)
+                            .show_on(MediaQuery::compact()),
+                    )
+                    .child(
+                        node(
+                            col(0.)
+                                .width_pct(100.)
+                                .padding_xy(16., 8.)
+                                .bg(c.paper)
+                                .border(1., c.line)
+                                .border_radius(15.)
+                                .box_shadows([nativeview::tables::tables::BoxShadow {
+                                    offset_x: 0.,
+                                    offset_y: 10.,
+                                    blur_radius: 22.,
+                                    spread_radius: 0.,
+                                    color: rgba(0x111111, 34).into(),
+                                    inset: false,
+                                }]),
+                        )
+                        .children(items),
+                    )
+                },
+            ))
+        };
+        #[cfg(not(feature = "web"))]
+        let drawer: Option<Node> = None;
+        node(col(0.).width_pct(100.).align_items(FlexAlign::Center)).children((bar, drawer))
     }
     fn footer(&self) -> Node {
-        node(col(18.).padding_y(36.)).children((
-            line(self.ink.line),
-            node(col(14.).padding_top(24.)).children((
-                self.section_title(SIGN_OFF),
-                self.body(CONTACT),
-                node(row(0.).padding_top(6.))
-                    .child(self.pill_link(crate::MAIL, &format!("mailto:{}", crate::MAIL))),
+        let c = self.ink;
+        let sign_off_heading = Text(SIGN_OFF.to_owned())
+            .style(
+                responsive_style(48., 31., 580, c.ink)
+                    .letter_spacing(-48. * 0.064)
+                    .at_with(MediaQuery::compact(), |m| m.letter_spacing(-31. * 0.064)),
+            )
+            .aria(AriaProps::new().role(AriaRole::Heading).level(2u8));
+        let email_link = self.go(
+            crate::MAIL,
+            &format!("mailto:{}", crate::MAIL),
+            row(6.).padding_y(4.).group(),
+            (
+                text(crate::MAIL, 17., 500, c.blue),
+                node(
+                    row(0.)
+                        .text_color(c.blue)
+                        .transition_transform()
+                        .duration_ms(180)
+                        .ease_cubic_bezier(0.2, 0., 0., 1.)
+                        .on_group_hover_with(|h| h.translate(1.5, -1.5)),
+                )
+                .child(icon_inherit("external", 17.)),
+            ),
+        );
+        #[cfg(all(feature = "browser", target_arch = "wasm32"))]
+        let copy_btn = {
+            let copied_shared = SharedSignal::new(false);
+            let copied_sig = use_shared_signal(&copied_shared);
+            let copied_for_check = copied_sig.clone();
+            let copied_for_copy = copied_sig;
+            let check_icon = Show::new(
+                move || copied_for_check.get(),
+                move || icon_inherit("check", 16.),
+            );
+            let copy_icon = Show::new(
+                move || !copied_for_copy.get(),
+                move || icon_inherit("copy", 16.),
+            );
+            let shared_click = copied_shared.clone();
+            tap(
+                "Copy email address",
+                row(0.)
+                    .width_px(34.)
+                    .height_px(34.)
+                    .border_radius(17.)
+                    .justify_content(FlexJustify::Center)
+                    .text_color(c.muted)
+                    .transition_all()
+                    .duration_ms(150)
+                    .ease_cubic_bezier(0.2, 0., 0., 1.)
+                    .on_hover_with(move |h| h.bg(c.surface).text_color(c.ink))
+                    .on_active_with(|a| a.scale_xy(0.96, 0.96)),
+                (check_icon, copy_icon),
+                move || {
+                    use wasm_bindgen::{JsCast, closure::Closure};
+                    if let Some(win) = web_sys::window() {
+                        let _ = win.navigator().clipboard().write_text(crate::MAIL);
+                        shared_click.set(true);
+                        let reset = shared_click.clone();
+                        let cb = Closure::once(move || {
+                            reset.set(false);
+                        });
+                        let _ = win.set_timeout_with_callback_and_timeout_and_arguments_0(
+                            cb.as_ref().unchecked_ref(),
+                            1700,
+                        );
+                        cb.forget();
+                    }
+                },
+            )
+            .test_id("copy-email")
+        };
+        #[cfg(not(all(feature = "browser", target_arch = "wasm32")))]
+        let copy_btn = {
+            let copied = LocalSignal::new(false);
+            let check_icon = Show::new(move || copied.get(), move || icon_inherit("check", 16.));
+            let copy_icon = Show::new(move || !copied.get(), move || icon_inherit("copy", 16.));
+            tap(
+                "Copy email address",
+                row(0.)
+                    .width_px(34.)
+                    .height_px(34.)
+                    .border_radius(17.)
+                    .justify_content(FlexJustify::Center)
+                    .text_color(c.muted)
+                    .transition_all()
+                    .duration_ms(150)
+                    .ease_cubic_bezier(0.2, 0., 0., 1.)
+                    .on_hover_with(move |h| h.bg(c.surface).text_color(c.ink))
+                    .on_active_with(|a| a.scale_xy(0.96, 0.96)),
+                (check_icon, copy_icon),
+                move || {
+                    #[cfg(feature = "native")]
+                    {
+                        use nativeview_clipboard::{ClipboardBackend, DirectClipboardClient};
+                        if let Some(client) =
+                            nativeview::app::use_direct_host().client::<DirectClipboardClient>()
+                        {
+                            let _ = client.write_text(crate::MAIL);
+                        }
+                    }
+                    copied.set(true);
+                },
+            )
+            .test_id("copy-email")
+        };
+        let colophon_icon_style = || {
+            row(0.)
+                .padding(7.)
+                .text_color(c.mid)
+                .transition_colors()
+                .duration_ms(150)
+                .on_hover_with(move |h| h.text_color(c.blue))
+                .on_active_with(|a| a.scale_xy(0.96, 0.96))
+        };
+        let social_icons = crate::SOCIAL
+            .map(|(id, name, url)| self.go(name, url, colophon_icon_style(), icon_inherit(id, 18.)))
+            .into_iter()
+            .collect::<Vec<_>>();
+        let rss_link = self.go(
+            "RSS feed",
+            "/feed.xml",
+            colophon_icon_style(),
+            icon_inherit("rss", 18.),
+        );
+        let top_link = tap(
+            "Back to top",
+            colophon_icon_style()
+                .margin_left(8.)
+                .at_with(MediaQuery::compact(), |m| m.margin_left(0.)),
+            icon_inherit("up", 19.),
+            move || {
+                #[cfg(all(feature = "browser", target_arch = "wasm32"))]
+                if let Some(win) = web_sys::window() {
+                    win.scroll_to_with_x_and_y(0., 0.);
+                    if let Some(doc) = win.document()
+                        && let Ok(Some(el)) = doc.query_selector(
+                            "[data-nv-test-id=\"page-scroll\"], [data-testid=\"page-scroll\"]",
+                        )
+                    {
+                        el.set_scroll_top(0);
+                    }
+                }
+            },
+        )
+        .with(nativeview::ui::link_href_modifier("#top".to_owned()));
+        let colophon = node(
+            spread()
+                .flex_wrap(FlexWrap::Wrap)
+                .gap(12.)
+                .padding_top(22.)
+                .padding_bottom(36.),
+        )
+        .children((
+            responsive_text(format!("© 2026 {}", crate::AUTHOR), 14., 13., 460, c.muted),
+            node(row(14.).at_with(MediaQuery::compact(), |m| m.gap(5.))).children((
+                social_icons,
+                rss_link,
+                top_link,
             )),
+        ));
+        node(col(0.).width_pct(100.).padding_top(24.)).children((
+            line(c.line),
+            node(
+                col(14.)
+                    .padding_y(44.)
+                    .at_with(MediaQuery::compact(), |m| m.padding_y(36.)),
+            )
+            .children((
+                sign_off_heading,
+                self.body(CONTACT),
+                node(row(8.).padding_top(4.)).children((email_link, copy_btn)),
+            )),
+            line(c.line),
+            colophon,
         ))
     }
 }
