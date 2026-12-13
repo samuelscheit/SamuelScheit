@@ -1,13 +1,14 @@
 use super::*;
 use crate::{AUTHOR, SOCIAL};
 use nativeview::{
-    abi::Dimension,
+    abi::{Dimension, FlexDirection},
     modules::media_fit::ImageFit,
+    store::GridLine,
     tables::{
         layout_ext::{GridSingleTrack, GridTrack, GridTrackUnit},
         media::MediaQuery,
         paint::GradientStop,
-        tables::BoxShadow,
+        tables::{AlignSelf, BoxShadow},
     },
 };
 
@@ -35,16 +36,36 @@ fn cover_box_shadow(color: Color, inset: bool, oy: f32, blur: f32, spread: f32) 
 }
 
 impl Ui {
-    fn photo(&self, side: f32) -> Node {
-        let shadow = node(
+    fn photo(&self, expanded: f32, medium: Option<f32>, compact: Option<f32>) -> Node {
+        self.photo_with_style(expanded, medium, compact, col(0.))
+    }
+    fn photo_with_style(
+        &self,
+        expanded: f32,
+        medium: Option<f32>,
+        compact: Option<f32>,
+        outer: TypedStyle,
+    ) -> Node {
+        let apply_sizes = |mut s: TypedStyle,
+                           f: fn(nativeview::style::PendingStylePatch, f32) -> nativeview::style::PendingStylePatch|
+         -> TypedStyle {
+            if let Some(m) = medium {
+                s = s.at_with(MediaQuery::medium(), |p| f(p, m));
+            }
+            if let Some(c) = compact {
+                s = s.at_with(MediaQuery::compact(), |p| f(p, c));
+            }
+            s
+        };
+        let shadow_style = apply_sizes(
             col(0.)
                 .position_absolute()
                 .inset_left_px(-8.)
                 .inset_top_px(5.)
-                .width_px(side)
-                .height_px(side)
+                .width_px(expanded)
+                .height_px(expanded)
                 .rotate(-6.)
-                .border_radius(side / 8.5)
+                .border_radius(expanded / 8.5)
                 .bg(rgb(0xff9133))
                 .linear_gradient(
                     140.,
@@ -53,44 +74,78 @@ impl Ui {
                         GradientStop::new(1., rgb(0xff5c2a)),
                     ],
                 ),
-        )
-        .test_id("portrait-accent");
-        let border = node(
+            |p, side| p.width_px(side).height_px(side).border_radius(side / 8.5),
+        );
+        let shadow = node(shadow_style).test_id("portrait-accent");
+        let img_style = apply_sizes(
+            col(0.)
+                .width_px(expanded - 10.)
+                .height_px(expanded - 10.)
+                .border_radius(expanded / 10.)
+                .overflow(Overflow::Hidden),
+            |p, side| {
+                p.width_px(side - 10.)
+                    .height_px(side - 10.)
+                    .border_radius(side / 10.)
+            },
+        );
+        let border_style = apply_sizes(
             col(0.)
                 .padding(5.)
-                .border_radius(side / 8.5)
+                .border_radius(expanded / 8.5)
                 .bg(rgb(0xffffff))
                 .box_shadows([cover_box_shadow(rgba(0x11112a, 34), false, 10., 26., -6.)])
                 .rotate(5.),
-        )
-        .child(square(
+            |p, side| p.border_radius(side / 8.5),
+        );
+        let border = node(border_style).child(image(
             "/media/photo/samuel-scheit.webp",
-            side - 10.,
-            side / 10.,
+            "",
+            img_style,
+            ImageFit::Contain,
         ));
-        let rays = vector(
-            nativeview_svg::SvgPicture::from_markup(crate::visual::RAYS).expect("portrait rays"),
+        let rays_right = |side: f32| {
+            if side < 110. {
+                -side * 0.08
+            } else {
+                -side * 0.14
+            }
+        };
+        let rays_style = apply_sizes(
             col(0.)
                 .position_absolute()
-                .width_px(side * 0.27)
-                .height_px(side * 0.26)
-                .inset_right_px(if side < 110. {
+                .width_px(expanded * 0.27)
+                .height_px(expanded * 0.26)
+                .inset_right_px(rays_right(expanded))
+                .inset_top_px(-expanded * 0.16),
+            |p, side| {
+                let right = if side < 110. {
                     -side * 0.08
                 } else {
                     -side * 0.14
-                })
-                .inset_top_px(-side * 0.16),
+                };
+                p.width_px(side * 0.27)
+                    .height_px(side * 0.26)
+                    .inset_right_px(right)
+                    .inset_top_px(-side * 0.16)
+            },
+        );
+        let rays = vector(
+            nativeview_svg::SvgPicture::from_markup(crate::visual::RAYS).expect("portrait rays"),
+            rays_style,
             Some(self.ink.blue),
         );
-        node(
-            col(0.)
+        let outer_style = apply_sizes(
+            outer
                 .position_relative()
-                .width_px(side)
-                .height_px(side)
+                .width_px(expanded)
+                .height_px(expanded)
                 .margin(8.),
-        )
-        .test_id("portrait")
-        .children((shadow, border, rays))
+            |p, side| p.width_px(side).height_px(side),
+        );
+        node(outer_style)
+            .test_id("portrait")
+            .children((shadow, border, rays))
     }
     fn socials(&self) -> Node {
         let c = self.ink;
@@ -113,48 +168,52 @@ impl Ui {
     }
     pub fn hero(&self) -> Node {
         let c = self.ink;
-        let compact = self.compact();
-        let display_size = match self.width {
-            SizeClass::Compact => 48.,
-            SizeClass::Medium => 62.,
-            SizeClass::Expanded => 84.,
-        };
-        let heading_style = style(display_size, 590, c.ink)
+        let heading_style = style(84., 590, c.ink)
             .line_height_ratio(1.0)
-            .letter_spacing(-display_size * 0.058);
-        let heading = if compact {
-            let (first, last) = AUTHOR.split_once(' ').unwrap_or((AUTHOR, ""));
-            node(col(0.))
-                .children((
-                    Text(first.to_owned()).style(heading_style.clone()),
-                    node(row(0.).align_items(FlexAlign::FlexEnd)).children((
-                        Text(last.to_owned()).style(heading_style.clone()),
-                        Text(".").style(heading_style.text_color(c.blue)),
-                    )),
-                ))
-                .aria(
-                    AriaProps::new()
-                        .role(AriaRole::Heading)
-                        .level(1_u8)
-                        .label(AUTHOR),
-                )
-        } else {
-            node(row(0.).align_items(FlexAlign::FlexEnd))
-                .children((
-                    Text(AUTHOR).style(heading_style.clone()),
-                    Text(".").style(heading_style.text_color(c.blue)),
-                ))
-                .aria(
-                    AriaProps::new()
-                        .role(AriaRole::Heading)
-                        .level(1_u8)
-                        .label(AUTHOR),
-                )
-        };
+            .letter_spacing(-84. * 0.058)
+            .at_with(MediaQuery::medium(), |m| {
+                m.font_size(62.).letter_spacing(-62. * 0.058)
+            })
+            .at_with(MediaQuery::compact(), |m| {
+                m.font_size(48.).letter_spacing(-48. * 0.058)
+            });
+        let (first, last) = AUTHOR.split_once(' ').unwrap_or((AUTHOR, ""));
+        let heading = node(
+            row(0.)
+                .align_items(FlexAlign::FlexEnd)
+                .grid_column_start(GridLine::Line(1))
+                .grid_column_end(GridLine::Line(2))
+                .grid_row_start(GridLine::Line(1))
+                .at_with(MediaQuery::compact(), |m| {
+                    m.flex_direction(FlexDirection::Column)
+                        .align_items(FlexAlign::FlexStart)
+                        .align_self(AlignSelf::Center)
+                }),
+        )
+        .children((
+            Text(format!("{first} ")).style(heading_style.clone()),
+            node(row(0.).align_items(FlexAlign::FlexEnd)).children((
+                Text(last.to_owned()).style(heading_style.clone()),
+                Text(".").style(heading_style.text_color(c.blue)),
+            )),
+        ))
+        .aria(
+            AriaProps::new()
+                .role(AriaRole::Heading)
+                .level(1_u8)
+                .label(AUTHOR),
+        );
         let lead = Text(crate::SUBTITLE).style(
-            style(if compact { 18. } else { 21.5 }, 440, c.mid)
+            style(21.5, 440, c.mid)
                 .line_height_ratio(1.48)
-                .letter_spacing(-0.45),
+                .letter_spacing(-0.45)
+                .grid_column_start(GridLine::Line(1))
+                .grid_column_end(GridLine::Line(2))
+                .at_with(MediaQuery::compact(), |m| {
+                    m.font_size(18.)
+                        .grid_column_start(GridLine::Line(1))
+                        .grid_column_end(GridLine::Line(3))
+                }),
         );
         let work = self
             .app
@@ -171,53 +230,67 @@ impl Ui {
                 )
             })
             .collect::<Vec<_>>();
-        let building = node(wrap(12.).align_items(FlexAlign::Center)).children((
-            text(
-                "Currently building",
-                if compact { 15. } else { 17. },
-                440,
-                c.muted,
-            ),
+        let building = node(
+            wrap(12.)
+                .align_items(FlexAlign::Center)
+                .grid_column_start(GridLine::Line(1))
+                .grid_column_end(GridLine::Line(2))
+                .at_with(MediaQuery::compact(), |m| {
+                    m.grid_column_start(GridLine::Line(1))
+                        .grid_column_end(GridLine::Line(3))
+                }),
+        )
+        .children((
+            responsive_text("Currently building", 17., 15., 440, c.muted),
             node(wrap(14.)).children(work),
         ));
-        let hero =
-            if compact {
-                let tag = node(spread().align_items(FlexAlign::Center))
-                    .children((heading, self.photo(94.)));
-                node(col(18.).padding_y(16.)).children((tag, lead, building, self.socials()))
-            } else {
-                let left = node(col(20.).flex_grow(1.).flex_shrink(1.).flex_basis_pct(0.))
-                    .children((heading, lead, building, self.socials()));
-                node(row(46.).padding_top(28.).padding_bottom(22.)).children((
-                    left,
-                    self.photo(if self.width == SizeClass::Expanded {
-                        206.
-                    } else {
-                        142.
-                    }),
-                ))
-            };
-        hero.test_id("home-intro")
+        let socials = node(
+            col(0.)
+                .grid_column_start(GridLine::Line(1))
+                .grid_column_end(GridLine::Line(2))
+                .at_with(MediaQuery::compact(), |m| {
+                    m.grid_column_start(GridLine::Line(1))
+                        .grid_column_end(GridLine::Line(3))
+                }),
+        )
+        .child(self.socials());
+        let portrait = self.photo_with_style(
+            206.,
+            Some(142.),
+            Some(94.),
+            col(0.)
+                .grid_column_start(GridLine::Line(2))
+                .grid_row_start(GridLine::Line(1))
+                .grid_row_end(GridLine::Line(5))
+                .align_self(AlignSelf::Center)
+                .at_with(MediaQuery::compact(), |m| {
+                    m.grid_row_end(GridLine::Line(2))
+                }),
+        );
+        node(
+            TypedStyle::new()
+                .display_grid()
+                .grid_cols(vec![
+                    GridTrack::MinMax(GridTrackUnit::Px(0.), GridTrackUnit::Fr(1.)),
+                    GridTrack::Auto,
+                ])
+                .column_gap(46.)
+                .row_gap(20.)
+                .width_pct(100.)
+                .padding_top(28.)
+                .padding_bottom(22.)
+                .at_with(MediaQuery::compact(), |m| {
+                    m.column_gap(12.).row_gap(18.).padding_y(16.)
+                }),
+        )
+        .children((heading, portrait, lead, building, socials))
+        .test_id("home-intro")
     }
     pub fn tile(&self, p: &Project, large: bool) -> Node {
         let id = p.story().slug.as_str();
-        let compact = self.compact();
-        let full_row = compact || (!large && self.width == SizeClass::Medium);
-        let mini = !full_row && !large;
-        let pad = if compact {
-            21.
-        } else if large {
-            30.
-        } else {
-            26.
-        };
-        let h = if compact {
-            if large { 252. } else { 212. }
-        } else if large {
-            336.
-        } else {
-            320.
-        };
+        let pad = if large { 30. } else { 26. };
+        let h = if large { 336. } else { 320. };
+        let compact_h = if large { 252. } else { 212. };
 
         // Per-project palette, multi-stop gradient, pattern, and artwork placement from 0cc751f/covers.css
         let (ink, arrow_hover_ink, bg_style, pat_style, art_style) = match id {
@@ -241,10 +314,13 @@ impl Ui {
                     .mask_fade(145., 0.40, 1.0);
                 let art = col(0.)
                     .position_absolute()
-                    .width_pct(if compact { 66. } else { 69. })
+                    .width_pct(69.)
                     .height_pct(90.)
                     .inset_right(Dimension::Percent(-7.))
-                    .inset_top(Dimension::Percent(if compact { 18. } else { 15. }))
+                    .inset_top(Dimension::Percent(15.))
+                    .at_with(MediaQuery::compact(), |m| {
+                        m.width_pct(66.).inset_top(Dimension::Percent(18.))
+                    })
                     .drop_shadow(-12., 22., 18., rgba(0xaf4012, 41));
                 (ink, rgb(0xffffff), bg, pat, art)
             }
@@ -269,10 +345,11 @@ impl Ui {
                     .mask_fade(145., 0.20, 1.0);
                 let art = col(0.)
                     .position_absolute()
-                    .width_pct(if compact { 72. } else { 70. })
+                    .width_pct(70.)
                     .height_pct(112.)
                     .inset_right(Dimension::Percent(-7.))
                     .inset_top(Dimension::Percent(-11.))
+                    .at_with(MediaQuery::compact(), |m| m.width_pct(72.))
                     .rotate(1.)
                     .drop_shadow(-8., 16., 15., rgba(0x1e043f, 153));
                 (ink, rgb(0x36116e), bg, pat, art)
@@ -298,10 +375,11 @@ impl Ui {
                     .mask_fade(105., 0.11, 0.85);
                 let art = col(0.)
                     .position_absolute()
-                    .width_pct(if compact { 60. } else { 72. })
+                    .width_pct(72.)
                     .height_pct(74.)
                     .inset_right(Dimension::Percent(-8.))
                     .inset_bottom(Dimension::Percent(-9.))
+                    .at_with(MediaQuery::compact(), |m| m.width_pct(60.))
                     .drop_shadow(4., 23., 17., rgba(0x233998, 74));
                 (ink, rgb(0xffffff), bg, pat, art)
             }
@@ -325,10 +403,11 @@ impl Ui {
                     .mask_fade(165., 0.28, 0.83);
                 let art = col(0.)
                     .position_absolute()
-                    .width_pct(if compact { 60. } else { 78. })
+                    .width_pct(78.)
                     .height_pct(74.)
                     .inset_right(Dimension::Percent(-9.))
                     .inset_bottom(Dimension::Percent(-8.))
+                    .at_with(MediaQuery::compact(), |m| m.width_pct(60.))
                     .drop_shadow(2., 16., 13., rgba(0x905307, 74));
                 (ink, rgb(0xffffff), bg, pat, art)
             }
@@ -353,10 +432,11 @@ impl Ui {
                     .mask_fade(155., 0.20, 1.0);
                 let art = col(0.)
                     .position_absolute()
-                    .width_pct(if compact { 62. } else { 85. })
+                    .width_pct(85.)
                     .height_pct(76.)
                     .inset_right(Dimension::Percent(-12.))
                     .inset_bottom(Dimension::Percent(-13.))
+                    .at_with(MediaQuery::compact(), |m| m.width_pct(62.))
                     .rotate(-1.)
                     .drop_shadow(1., 18., 14., rgba(0x493abb, 68));
                 (ink, rgb(0xffffff), bg, pat, art)
@@ -370,7 +450,10 @@ impl Ui {
         let bg = bg
             .height_px(h)
             .width_pct(100.)
-            .border_radius(if compact { 18. } else { 22. })
+            .border_radius(22.)
+            .at_with(MediaQuery::compact(), |m| {
+                m.height_px(compact_h).border_radius(18.)
+            })
             .box_shadows([cover_box_shadow(inset_ring, true, 0., 0., 1.)])
             .overflow_clip()
             .position_relative()
@@ -405,15 +488,21 @@ impl Ui {
         );
 
         let arrow_bg = ColorRgba::rgba(ink.r, ink.g, ink.b, 20);
-        let arrow_size = if compact { 31. } else { 37. };
         let open_arrow = node(
             row(0.)
                 .position_absolute()
                 .inset_top_px(pad - 3.)
                 .inset_right_px(pad - 3.)
-                .width_px(arrow_size)
-                .height_px(arrow_size)
-                .border_radius(arrow_size / 2.)
+                .width_px(37.)
+                .height_px(37.)
+                .border_radius(18.5)
+                .at_with(MediaQuery::compact(), |m| {
+                    m.inset_top_px(18.)
+                        .inset_right_px(18.)
+                        .width_px(31.)
+                        .height_px(31.)
+                        .border_radius(15.5)
+                })
                 .justify_content(FlexJustify::Center)
                 .bg(arrow_bg)
                 .backdrop_blur(8.)
@@ -429,43 +518,39 @@ impl Ui {
                     .duration_ms(220)
                     .on_group_hover_with(|h| h.translate(1., -1.)),
             )
-            .child(icon("external", if compact { 16. } else { 18. }, ink)),
+            .child(icon_with(
+                "external",
+                18.,
+                ink,
+                col(0.).at_with(MediaQuery::compact(), |m| m.width_px(16.).height_px(16.)),
+            )),
         );
 
-        let title_size = if compact {
-            25.
-        } else if large {
-            36.
-        } else {
-            28.
-        };
+        let title_size = if large { 36. } else { 28. };
         let summary_color = ColorRgba::rgba(ink.r, ink.g, ink.b, 202);
-        let summary_size = if compact {
-            14.5
-        } else if large {
-            18.
-        } else {
-            15.5
-        };
+        let summary_size = if large { 18. } else { 15.5 };
         let heading = Text(p.name.clone())
             .style(
                 style(title_size, 595, ink)
                     .line_height_ratio(1.15)
-                    .letter_spacing(-title_size * 0.047),
+                    .letter_spacing(-title_size * 0.047)
+                    .at_with(MediaQuery::compact(), |m| {
+                        m.font_size(25.).letter_spacing(-25. * 0.047)
+                    }),
             )
             .aria(AriaProps::new().role(AriaRole::Heading).level(3u8));
-        let desc = Text(p.story().summary.clone()).style(
-            style(summary_size, 445, summary_color)
-                .width_pct(if compact && id == "myrodex" {
-                    48.
-                } else if mini {
-                    86.
-                } else {
-                    58.
-                })
-                .line_height_ratio(1.4)
-                .letter_spacing(-0.25),
-        );
+        let mut desc_style = style(summary_size, 445, summary_color)
+            .width_pct(if large { 58. } else { 86. })
+            .line_height_ratio(1.4)
+            .letter_spacing(-0.25);
+        if !large {
+            desc_style = desc_style.at_with(MediaQuery::medium(), |m| m.width_pct(58.));
+        }
+        let compact_desc_width = if id == "myrodex" { 48. } else { 58. };
+        desc_style = desc_style.at_with(MediaQuery::compact(), |m| {
+            m.font_size(14.5).width_pct(compact_desc_width)
+        });
+        let desc = Text(p.story().summary.clone()).style(desc_style);
         let read_arrow = node(
             row(0.)
                 .transition_transform()
@@ -478,6 +563,7 @@ impl Ui {
         let overlay = node(
             col(8.)
                 .padding(pad)
+                .at_with(MediaQuery::compact(), |m| m.padding(21.))
                 .height_pct(100.)
                 .width_pct(100.)
                 .z_index(2)
@@ -503,7 +589,7 @@ impl Ui {
         let grid_style = TypedStyle::new()
             .display_grid()
             .grid_cols(grid_12())
-            .gap(if self.compact() { 12. } else { 18. })
+            .gap(18.)
             .align_items(FlexAlign::Stretch)
             .width_pct(100.)
             .at_with(MediaQuery::max_width(640), |m| m.gap(12.));
@@ -518,16 +604,13 @@ impl Ui {
     pub fn summary(&self) -> Node {
         let c = self.ink;
         let fields = self.app.activity.figures().map(|(k, v)| {
-            node(col(6.)).children((
-                self.small(k),
-                text(v, if self.compact() { 24. } else { 30. }, 610, c.ink),
-            ))
+            node(col(6.)).children((self.small(k), responsive_text(v, 30., 24., 610, c.ink)))
         });
         let grid = node(
             TypedStyle::new()
                 .display_grid()
-                .grid_cols(grid_cols_n(if self.compact() { 2 } else { 4 }))
-                .gap(if self.compact() { 16. } else { 24. })
+                .grid_cols(grid_cols_n(4))
+                .gap(24.)
                 .width_pct(100.)
                 .at_with(MediaQuery::max_width(640), |m| {
                     m.grid_cols(grid_cols_n(2)).gap(16.)
@@ -555,7 +638,7 @@ impl Ui {
             .iter()
             .map(|i| {
                 let title_node = Text(i.title.to_owned()).style(
-                    style(if self.compact() { 17. } else { 19.5 }, 560, c.ink)
+                    responsive_style(19.5, 17., 560, c.ink)
                         .transition_colors()
                         .duration_ms(150)
                         .on_group_hover_with(move |h| h.text_color(c.blue)),
@@ -591,7 +674,7 @@ impl Ui {
     pub fn about(&self, chapters: &[Chapter]) -> Node {
         let head = node(spread()).children((
             self.page_title("About me."),
-            self.photo(if self.compact() { 84. } else { 128. }),
+            self.photo(128., None, Some(84.)),
         ));
         let chapters = chapters
             .iter()

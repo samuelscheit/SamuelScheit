@@ -20,7 +20,6 @@ impl Ui {
         let ui_mode = self.clone();
         let ui_items = self.clone();
         let state = self.state.search;
-        let compact = self.compact();
         let filters = Match::new(
             move || state.with(|s| s.filter.clone()),
             move |active: &String| {
@@ -36,29 +35,16 @@ impl Ui {
             },
         );
         let c = self.ink;
-        let search_box_style = if compact {
-            row(8.)
-                .flex_grow(1.)
-                .flex_shrink(1.)
-                .min_width_px(0.)
-                .width_pct(100.)
-                .height_px(40.)
-                .padding_xy(12., 0.)
-                .bg(c.paper)
-                .border(1., c.line)
-                .border_radius(12.)
-        } else {
-            row(8.)
-                .width_px(240.)
-                .height_px(40.)
-                .padding_xy(12., 0.)
-                .bg(c.paper)
-                .border(1., c.line)
-                .border_radius(12.)
-                .at_with(MediaQuery::max_width(640), |m| {
-                    m.width_pct(100.).flex_grow(1.).flex_shrink(1.)
-                })
-        };
+        let search_box_style = row(8.)
+            .width_px(240.)
+            .height_px(40.)
+            .padding_xy(12., 0.)
+            .bg(c.paper)
+            .border(1., c.line)
+            .border_radius(12.)
+            .at_with(MediaQuery::max_width(640), |m| {
+                m.width_pct(100.).flex_grow(1.).flex_shrink(1.)
+            });
         let search_input = view! {
             NativeTextInput(
                 test_id:"project-search",
@@ -102,11 +88,7 @@ impl Ui {
                 )
             },
         );
-        let right_style = if compact {
-            row(8.).width_pct(100.)
-        } else {
-            row(8.).at_with(MediaQuery::max_width(640), |m| m.width_pct(100.))
-        };
+        let right_style = row(8.).at_with(MediaQuery::max_width(640), |m| m.width_pct(100.));
         let toolbar = node(spread().flex_wrap(FlexWrap::Wrap).width_pct(100.).gap(12.))
             .children((filters, node(right_style).children((search, mode))));
         let items = Match::new(
@@ -168,7 +150,8 @@ impl Ui {
                             12,
                             GridSingleTrack::MinMax(GridTrackUnit::Px(0.), GridTrackUnit::Fr(1.)),
                         )])
-                        .gap(if self.compact() { 12. } else { 18. })
+                        .gap(18.)
+                        .at_with(MediaQuery::compact(), |m| m.gap(12.))
                         .align_items(FlexAlign::Stretch)
                         .width_pct(100.)
                 } else {

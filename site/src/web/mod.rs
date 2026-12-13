@@ -36,7 +36,7 @@ pub fn smart_app_banner_content(app_store_id: &str) -> String {
 use maud::{PreEscaped, html};
 pub use nativeview::web::minify_css;
 use nativeview::web::{
-    SsrDocumentOptions, WebBackend,
+    CssClassNaming, SsrDocumentOptions, WebBackend,
     ssr_variants::{ssr_style_overrides_with_naming, write_scoped_overrides},
 };
 
@@ -45,27 +45,41 @@ use nativeview::web::{
 pub const CHROME_CSS: &str = r#"
 @font-face {
   font-family: "Geist";
-  src: url("./fonts/geist.woff2") format("woff2");
+  src: url("/fonts/geist.woff2") format("woff2");
   font-weight: 100 900;
   font-display: swap;
 }
 @font-face {
   font-family: "Geist Mono";
-  src: url("./fonts/mono.woff2") format("woff2");
+  src: url("/fonts/mono.woff2") format("woff2");
   font-weight: 100 900;
   font-display: swap;
 }
 *, *::before, *::after {
   box-sizing: border-box;
 }
+html {
+  color-scheme: light;
+  background-color: #fdfdfc;
+}
+html[data-nv-appearance="dark"],
+html[data-theme="dark"] {
+  color-scheme: dark;
+  background-color: #141416;
+}
 html, body {
   margin: 0;
   padding: 0;
   width: 100%;
   height: 100%;
+  background-color: #fdfdfc;
   font-family: "Geist", -apple-system, BlinkMacSystemFont, sans-serif;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+}
+html[data-nv-appearance="dark"] body,
+html[data-theme="dark"] body {
+  background-color: #141416;
 }
 #app, #app > [data-nv-id="1"] {
   width: 100%;
@@ -94,7 +108,7 @@ pub struct Assets {
 impl Assets {
     pub fn render(&self, app: &Portfolio, route: Route) -> String {
         let page = app.catalog.page(route);
-        let mut backend = WebBackend::new();
+        let mut backend = WebBackend::new().with_css_class_naming(CssClassNaming::Compact);
         register_web_systems(backend.table_registry_mut());
 
         let light_store = ssr_store(route, false);
@@ -141,6 +155,10 @@ impl Assets {
             }
             @if !self.portable {
                 link rel="preload" href="/fonts/geist.woff2" as="font" type="font/woff2" crossorigin;
+                link rel="preload" href="/fonts/mono.woff2" as="font" type="font/woff2" crossorigin;
+            }
+            @if !self.css.is_empty() {
+                style { (PreEscaped(&self.css)) }
             }
             @if !dark_css.is_empty() {
                 style data-nv-appearance="" { (PreEscaped(minify_css(&dark_css))) }
@@ -160,8 +178,7 @@ impl Assets {
             body_scripts: Some(scripts.into_string()),
             enable_event_replay: !self.portable,
             ..Default::default()
-        }
-        .with_stylesheet_link(self.css.clone());
+        };
         let doc = WebBackend::format_ssr_document(&output, &options);
         if self.portable {
             localize(&doc, page.path)
@@ -207,7 +224,7 @@ mod tests {
     fn complete_nve_web_export() {
         let app = Portfolio::embedded().unwrap();
         let assets = Assets {
-            css: "/site.css".into(),
+            css: minify_css(CHROME_CSS),
             client: "/portfolio.js".into(),
             icon: "/media/brand/personal.svg".into(),
             portable: false,
@@ -216,7 +233,13 @@ mod tests {
             let html = assets.render(&app, r);
             assert!(html.contains("data-nv-ssr-hash"), "{r:?}");
             assert!(html.contains("@view-transition{navigation:auto}"), "{r:?}");
-            assert!(html.contains("href=\"/site.css\""), "{r:?}");
+            assert!(!html.contains("href=\"/site.css\""), "{r:?}");
+            assert!(html.contains("font-family:\"Geist\""), "{r:?}");
+            assert!(html.contains("href=\"/fonts/mono.woff2\""), "{r:?}");
+            assert!(html.contains("color-scheme:dark"), "{r:?}");
+            assert!(html.contains("#141416"), "{r:?}");
+            assert!(html.contains("display:none"), "{r:?}");
+            assert!(html.contains("display:block"), "{r:?}");
             assert!(html.contains("data-nv-replay"), "{r:?}");
             assert!(html.contains("Samuel Scheit"), "SSR body empty for {r:?}");
             assert!(!html.contains("<!-- demo:"), "{r:?}");

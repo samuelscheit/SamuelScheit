@@ -13,12 +13,12 @@ use kit::*;
 use nativeview::{
     abi::{ColorRgba, FlexAlign, FlexJustify, SurfaceId},
     app::{ReactiveAppSpec, ReactiveSurfaceApp},
-    interop::traits::{SizeClass, use_trait},
     reactive::LocalSignal,
     style::TypedStyle,
     tables::{
         StylePatchExt,
-        tables::{AriaRole, CursorKind, FlexWrap, Overflow, OverflowWrap},
+        media::MediaQuery,
+        tables::{AriaRole, CursorKind, Display, FlexWrap, Overflow, OverflowWrap},
     },
     ui::ThemeProvider,
     view::{
@@ -67,10 +67,44 @@ fn route_chunk(r: Route) -> Option<&'static str> {
 #[cfg(all(feature = "browser", target_arch = "wasm32"))]
 #[wasm_bindgen::prelude::wasm_bindgen]
 pub fn nv_start() {
-    let _ = nativeview::backends::web_runtime::mount_reactive_app_with(
-        Root::new,
+    use nativeview::backends::web_runtime::{
+        DEFAULT_SURFACE_ID, MountMode, SurfaceRuntimeHooks, WebAppSession,
+        start_surface_app_with_mode,
+    };
+    let hooks = SurfaceRuntimeHooks {
+        on_pre_boot_session: Some(Box::new(|session, _should_hydrate| {
+            session
+                .backend_mut()
+                .set_css_class_naming(nativeview::web::CssClassNaming::Compact);
+        })),
+        on_boot_ready: Some(Box::new(|_session, window, _should_hydrate| {
+            // Remove SSR dark-mode overrides once Frame 0 has hydrated live theme styles.
+            if let Some(doc) = window.document()
+                && let Ok(Some(el)) = doc.query_selector("style[data-nv-appearance]")
+            {
+                el.remove();
+            }
+            Ok(())
+        })),
+        ..Default::default()
+    };
+    let _ = start_surface_app_with_mode(
+        "app",
+        DEFAULT_SURFACE_ID,
         nativeview::web::PAGE_MOUNT_ID,
-        register_web_systems,
+        None,
+        true,
+        MountMode::Standalone,
+        move |sid, backend, vp| {
+            WebAppSession::new_reactive(
+                sid,
+                nativeview::app::ReactiveRuntimeApp::from_view(sid, Root::new),
+                register_web_systems,
+                backend,
+                vp,
+            )
+        },
+        hooks,
     );
 }
 pub struct Spec;
@@ -135,12 +169,6 @@ struct Ui {
     app: Rc<Portfolio>,
     state: Navigation,
     ink: Palette,
-    width: SizeClass,
-}
-impl Ui {
-    fn compact(&self) -> bool {
-        self.width == SizeClass::Compact
-    }
 }
 #[cfg(feature = "native")]
 fn connect_links(app: Rc<Portfolio>, state: Navigation) {
@@ -185,12 +213,6 @@ fn connect_browser(app: Rc<Portfolio>, state: Navigation) {
     let Some(win) = web_sys::window() else {
         return;
     };
-    // Remove SSR dark-mode overrides once NVE's reactive runtime owns live theme styles.
-    if let Some(doc) = win.document()
-        && let Ok(Some(el)) = doc.query_selector("style[data-nv-appearance]")
-    {
-        el.remove();
-    }
     let app_sync = app.clone();
     let win_sync = win.clone();
     nativeview::reactive::create_effect(move || {
@@ -300,19 +322,13 @@ fn root_view(initial_route: Route, initial_dark: bool) -> impl View {
             let panel = state.inbox.panel.get();
             #[cfg(not(feature = "inbox"))]
             let panel = ();
-            (
-                state.page.get(),
-                state.dark.get(),
-                use_trait::<SizeClass>(),
-                panel,
-            )
+            (state.page.get(), state.dark.get(), panel)
         },
-        move |&(route, dark, width, _panel)| {
+        move |&(route, dark, _panel)| {
             let ui = Ui {
                 app: app.clone(),
                 state,
                 ink: Palette::new(dark),
-                width,
             };
             #[cfg(feature = "inbox")]
             if _panel != inbox::Panel::Closed {
@@ -354,7 +370,6 @@ impl Host for Ui {
         }
     }
     fn frame(&self, page: &Page<'_>, parts: Vec<AnyView>) -> AnyView {
-        let compact = self.compact();
         let intro = (page.route == Route::Writing)
             .then(|| node(col(10.)).children((self.page_title("Writing."), self.body(WRITING))));
         let max_width = if page.route == Route::About {
@@ -362,15 +377,12 @@ impl Host for Ui {
         } else {
             1120.
         };
-        let pad = match self.width {
-            SizeClass::Compact => 20.,
-            SizeClass::Medium => 32.,
-            SizeClass::Expanded => 48.,
-        };
-        let page_style = col(if compact { 36. } else { 58. })
+        let page_style = col(58.)
             .width_pct(100.)
             .max_width_px(max_width)
-            .padding_xy(pad, if compact { 20. } else { 28. });
+            .padding_xy(48., 28.)
+            .at_with(MediaQuery::medium(), |m| m.padding_x(32.))
+            .at_with(MediaQuery::compact(), |m| m.gap(36.).padding_xy(20., 20.));
         let content = node(page_style).children((intro, parts, self.footer()));
         self.window(self.navigation(page), content, "page-scroll")
     }
@@ -410,17 +422,17 @@ impl Ui {
     fn navigation(&self, page: &Page<'_>) -> Node {
         let state = self.state;
         let c = self.ink;
-        let compact = self.compact();
-        let gap = if compact { 8. } else { 34. };
         let back = !state.back.with_untracked(Vec::is_empty);
-        let mark_size = if compact { 28. } else { 39. };
         let mark = if back {
             icon("back", 22., c.blue)
         } else {
             let svg = nativeview_svg_macros::svg_picture!("media/brand/personal.svg");
             vector(
                 svg,
-                col(0.).width_px(mark_size).height_px(mark_size),
+                col(0.)
+                    .width_px(39.)
+                    .height_px(39.)
+                    .at_with(MediaQuery::compact(), |m| m.width_px(28.).height_px(28.)),
                 Some(c.blue),
             )
         };
@@ -442,19 +454,24 @@ impl Ui {
                 }
             },
         )
-        .test_id(if compact && !back { "nav-home" } else { "back" });
+        .test_id(if back { "back" } else { "nav-home" });
         let nav = NAV
             .into_iter()
-            .skip(usize::from(compact))
-            .map(|(name, path)| {
+            .enumerate()
+            .map(|(i, (name, path))| {
                 let active = name == page.nav;
-                let s = col(6.)
-                    .padding_xy(if compact { 4. } else { 2. }, 10.)
+                let mut s = col(6.)
+                    .padding_xy(2., 10.)
+                    .at_with(MediaQuery::compact(), |m| m.padding_x(4.))
                     .transition_colors()
                     .duration_ms(150);
-                let label = text(
+                if i == 0 {
+                    s = s.show_on(MediaQuery::not_compact());
+                }
+                let label = responsive_text(
                     name,
-                    if compact { 14. } else { 15. },
+                    15.,
+                    14.,
                     if active { 620 } else { 500 },
                     if active { c.ink } else { c.mid },
                 );
@@ -468,17 +485,22 @@ impl Ui {
                         })
                         .border_radius(2.),
                 );
-                self.go(name, path, s, (label, border))
-                    .test_id(format!("nav-{}", name.to_lowercase()))
+                self.go(name, path, s, (label, border)).test_id(if i == 0 {
+                    "nav-home-link".to_owned()
+                } else {
+                    format!("nav-{}", name.to_lowercase())
+                })
             })
             .collect::<Vec<_>>();
         #[cfg(all(feature = "inbox", not(feature = "web")))]
         let inbox = Some(
             tap(
                 "Inbox",
-                col(6.).padding_xy(if compact { 4. } else { 2. }, 10.),
+                col(6.)
+                    .padding_xy(2., 10.)
+                    .at_with(MediaQuery::compact(), |m| m.padding_x(4.)),
                 (
-                    text("Inbox", if compact { 14. } else { 15. }, 600, c.blue),
+                    responsive_text("Inbox", 15., 14., 600, c.blue),
                     node(col(0.).height_px(2.)),
                 ),
                 move || state.inbox.open(),
@@ -487,6 +509,7 @@ impl Ui {
         );
         #[cfg(not(all(feature = "inbox", not(feature = "web"))))]
         let inbox: Option<Node> = None;
+        let dark = state.dark.peek();
         let theme = tap(
             "Toggle theme",
             row(0.)
@@ -498,25 +521,37 @@ impl Ui {
                 .duration_ms(150)
                 .on_hover_with(move |h| h.bg(c.surface))
                 .on_active_with(|a| a.scale_xy(0.92, 0.92)),
-            icon(if state.dark.peek() { "sun" } else { "moon" }, 19., c.mid),
+            (
+                icon_with(
+                    "moon",
+                    19.,
+                    c.mid,
+                    col(0.).display(if dark { Display::None } else { Display::Block }),
+                ),
+                icon_with(
+                    "sun",
+                    19.,
+                    c.mid,
+                    col(0.).display(if dark { Display::Block } else { Display::None }),
+                ),
+            ),
             move || state.dark.set(!state.dark.peek()),
         )
         .test_id("theme");
-        let email =
-            (!compact).then(|| self.pill_link("Get in touch", &format!("mailto:{}", crate::MAIL)));
-        let pad_x = match self.width {
-            SizeClass::Compact => 16.,
-            SizeClass::Medium => 32.,
-            SizeClass::Expanded => 48.,
-        };
-        let left_group = node(row(if compact { 10. } else { 44. }))
-            .children((start, node(row(gap)).children((nav, inbox))));
+        let email = node(row(0.).show_on(MediaQuery::not_compact()))
+            .child(self.pill_link("Get in touch", &format!("mailto:{}", crate::MAIL)));
+        let left_group = node(row(44.).at_with(MediaQuery::compact(), |m| m.gap(10.))).children((
+            start,
+            node(row(34.).at_with(MediaQuery::compact(), |m| m.gap(8.))).children((nav, inbox)),
+        ));
         let bar = node(
             spread()
                 .max_width_px(1120.)
                 .width_pct(100.)
-                .height_px(if compact { 60. } else { 94. })
-                .padding_x(pad_x),
+                .height_px(94.)
+                .padding_x(48.)
+                .at_with(MediaQuery::medium(), |m| m.padding_x(32.))
+                .at_with(MediaQuery::compact(), |m| m.height_px(60.).padding_x(16.)),
         )
         .children((left_group, node(row(16.)).children((theme, email))));
         node(col(0.).width_pct(100.).align_items(FlexAlign::Center)).child(bar)

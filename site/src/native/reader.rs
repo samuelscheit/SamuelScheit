@@ -98,22 +98,26 @@ impl Ui {
     }
 
     fn story_h1(&self, title_text: &str) -> TextView {
-        let size = if self.compact() { 38. } else { 54. };
         Text(title_text.to_owned())
             .style(
-                style(size, 585, self.ink.ink)
+                style(54., 585, self.ink.ink)
                     .line_height_ratio(1.06)
-                    .letter_spacing(-size * 0.058),
+                    .letter_spacing(-54. * 0.058)
+                    .at_with(MediaQuery::compact(), |m| {
+                        m.font_size(38.).letter_spacing(-38. * 0.058)
+                    }),
             )
             .aria(AriaProps::new().role(AriaRole::Heading).level(1u8))
     }
 
     fn deck(&self, copy: &str) -> TextView {
-        let size = if self.compact() { 17. } else { 19. };
         Text(copy.to_owned()).style(
-            style(size, 425, self.ink.mid)
+            style(19., 425, self.ink.mid)
                 .line_height_ratio(1.53)
-                .letter_spacing(-size * 0.02),
+                .letter_spacing(-19. * 0.02)
+                .at_with(MediaQuery::compact(), |m| {
+                    m.font_size(17.).letter_spacing(-17. * 0.02)
+                }),
         )
     }
 
@@ -700,7 +704,6 @@ impl Ui {
     }
 
     fn reader_body(&self, article: Article<'_>, lang: &str, next_card: Node) -> Node {
-        let compact = self.compact();
         let has_toc = article.headings.len() >= 2;
         let toc = has_toc.then(|| self.toc(&article.headings, lang == "de"));
         let prose_col = node(col(0.).width_pct(100.).max_width_px(707.))
@@ -716,7 +719,7 @@ impl Ui {
                     .column_gap(72.)
                     .align_items(FlexAlign::FlexStart)
                     .width_pct(100.)
-                    .padding_top(if compact { 32. } else { 56. })
+                    .padding_top(56.)
                     .at_with(MediaQuery::max_width(980), |m| {
                         m.grid_cols(vec![GridTrack::MinMax(
                             GridTrackUnit::Px(0.),
@@ -724,14 +727,16 @@ impl Ui {
                         )])
                         .column_gap(0.)
                         .padding_top(36.)
-                    }),
+                    })
+                    .at_with(MediaQuery::compact(), |m| m.padding_top(32.)),
             )
             .children((aside, prose_col))
         } else {
             node(
                 col(0.)
                     .width_pct(100.)
-                    .padding_top(if compact { 28. } else { 44. }),
+                    .padding_top(44.)
+                    .at_with(MediaQuery::compact(), |m| m.padding_top(28.)),
             )
             .child(prose_col)
         }
@@ -739,11 +744,13 @@ impl Ui {
 
     fn next(&self, label: &str, title_text: &str, path: &str) -> Node {
         let c = self.ink;
-        let title_size = if self.compact() { 22. } else { 26. };
         let title_view = Text(title_text.to_owned()).style(
-            style(title_size, 575, c.ink)
+            style(26., 575, c.ink)
                 .line_height_ratio(1.23)
-                .letter_spacing(-title_size * 0.036)
+                .letter_spacing(-26. * 0.036)
+                .at_with(MediaQuery::compact(), |m| {
+                    m.font_size(22.).letter_spacing(-22. * 0.036)
+                })
                 .transition_colors()
                 .duration_ms(150)
                 .on_group_hover_with(move |h| h.text_color(c.blue)),
@@ -892,7 +899,6 @@ impl Ui {
 
     fn blocks(&self, article: Article<'_>) -> Node {
         let c = self.ink;
-        let compact = self.compact();
         let mut sections: Vec<AnyView> = Vec::new();
         let mut iter = article.blocks.into_iter().peekable();
         let mut first_heading = true;
@@ -951,11 +957,6 @@ impl Ui {
                 }
                 Block::Heading(h) => {
                     let is_h2 = h.level == 2;
-                    let size = if is_h2 {
-                        if compact { 25. } else { 30. }
-                    } else {
-                        22.
-                    };
                     let top_pad = if is_h2 {
                         if first_heading && sections.is_empty() {
                             0.
@@ -973,12 +974,16 @@ impl Ui {
                                 .line_height_ratio(1.4),
                         )
                     });
+                    let mut heading_style = style(if is_h2 { 30. } else { 22. }, 580, c.ink)
+                        .line_height_ratio(1.21)
+                        .letter_spacing(if is_h2 { -30. * 0.04 } else { -22. * 0.026 });
+                    if is_h2 {
+                        heading_style = heading_style.at_with(MediaQuery::compact(), |m| {
+                            m.font_size(25.).letter_spacing(-25. * 0.04)
+                        });
+                    }
                     let heading_view = Text(h.label.clone())
-                        .style(
-                            style(size, 580, c.ink)
-                                .line_height_ratio(1.21)
-                                .letter_spacing(-size * if is_h2 { 0.04 } else { 0.026 }),
-                        )
+                        .style(heading_style)
                         .aria(AriaProps::new().role(AriaRole::Heading).level(h.level));
                     sections.push(any(node(col(8.).padding_top(top_pad).width_pct(100.))
                         .test_id(format!("section-{}", h.id))
@@ -995,14 +1000,14 @@ impl Ui {
 
     fn illustration(&self, path: &str, alt: &str) -> Node {
         let c = self.ink;
-        let side = if self.compact() { 200. } else { 320. };
         let bg = if path.contains("/art/") {
             c.surface
         } else {
             c.paper
         };
         let thumb_style = col(0.)
-            .height_px(side)
+            .height_px(320.)
+            .at_with(MediaQuery::compact(), |m| m.height_px(200.))
             .width_pct(100.)
             .border_radius(13.)
             .border(1., c.line)
@@ -1134,7 +1139,6 @@ impl Ui {
         let c = self.ink;
         if markup.contains("class=\"formula\"") {
             let expr = decode_entities(&strip_tags(markup));
-            let size = if self.compact() { 16. } else { 20. };
             return any(node(
                 col(0.)
                     .width_pct(100.)
@@ -1146,7 +1150,7 @@ impl Ui {
             )
             .child(
                 Text(expr).style(
-                    style(size, 500, c.ink)
+                    responsive_style(20., 16., 500, c.ink)
                         .font_family(MONO)
                         .text_align(TextAlign::Center)
                         .line_height_ratio(1.4),

@@ -4,7 +4,7 @@ use super::*;
 use nativeview::view::{LeafNode, table_fn};
 use nativeview_video::{VideoPlayer, VideoResizeMode};
 
-#[cfg(feature = "native")]
+#[cfg(all(feature = "native", not(feature = "web")))]
 mod native_player {
     use anyhow::{Context, Result};
     use nativeview::app::DirectHostHandle;
@@ -99,14 +99,14 @@ mod native_player {
 
 impl Ui {
     pub fn video(&self, source: &'static crate::article::Clip) -> Node {
-        #[cfg(not(feature = "native"))]
+        #[cfg(not(all(feature = "native", not(feature = "web"))))]
         {
-            let height = if self.compact() { 355. } else { 430. };
             let url = source.path;
             let video = LeafNode::new()
                 .style(
                     col(0.)
-                        .height_px(height)
+                        .height_px(430.)
+                        .at_with(MediaQuery::compact(), |m| m.height_px(355.))
                         .width_pct(100.)
                         .bg(rgb(0x16161A))
                         .border_radius(10.)
@@ -120,7 +120,7 @@ impl Ui {
                 }));
             node(self.panel()).children((text(source.label, 16., 565, self.ink.ink), video))
         }
-        #[cfg(feature = "native")]
+        #[cfg(all(feature = "native", not(feature = "web")))]
         {
             use native_player::Player;
             use nativeview::view::Match;
@@ -156,11 +156,11 @@ impl Ui {
                             ui.link("Open video", &path),
                         ));
                     }
-                    let height = if ui.compact() { 355. } else { 430. };
                     let video = LeafNode::new()
                         .style(
                             col(0.)
-                                .height_px(height)
+                                .height_px(430.)
+                                .at_with(MediaQuery::compact(), |m| m.height_px(355.))
                                 .width_pct(100.)
                                 .bg(rgb(0x16161A))
                                 .border_radius(10.)

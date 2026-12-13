@@ -8,7 +8,6 @@ impl Ui {
     pub(in crate::native) fn inbox(&self, panel: Panel) -> AnyView {
         let d = self.state.inbox;
         let c = self.ink;
-        let side = if self.compact() { 18. } else { 38. };
         let close = tap(
             "Back to site",
             row(7.).padding_y(9.),
@@ -23,7 +22,8 @@ impl Ui {
             spread()
                 .width_pct(100.)
                 .max_width_px(850.)
-                .padding_xy(side, 10.),
+                .padding_xy(38., 10.)
+                .at_with(MediaQuery::compact(), |m| m.padding_x(18.)),
         )
         .children((close, self.small("Private  ·  This device")));
         let view = match panel {
@@ -54,7 +54,8 @@ impl Ui {
         };
         let content = node(
             col(14.)
-                .padding_xy(side, 20.)
+                .padding_xy(38., 20.)
+                .at_with(MediaQuery::compact(), |m| m.padding_x(18.))
                 .max_width_px(850.)
                 .width_pct(100.),
         )

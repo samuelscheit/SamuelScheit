@@ -59,10 +59,12 @@ impl Ui {
             ),
         );
 
-        let display_size = if self.compact() { 44. } else { 64. };
-        let title_style = style(display_size, 590, c.ink)
+        let title_style = style(64., 590, c.ink)
             .line_height_ratio(1.04)
-            .letter_spacing(-display_size * 0.055);
+            .letter_spacing(-64. * 0.055)
+            .at_with(MediaQuery::compact(), |m| {
+                m.font_size(44.).letter_spacing(-44. * 0.055)
+            });
         let heading = node(row(0.).align_items(FlexAlign::Baseline))
             .aria(AriaProps::new().role(AriaRole::Heading).level(1u8))
             .children((
@@ -136,16 +138,17 @@ impl Ui {
                     ui.trend(w, state, s),
                 ));
 
-                let big_size = if ui.compact() { 34. } else { 42. };
+                let big_style = style(42., 550, ui.ink.ink)
+                    .line_height_ratio(1.15)
+                    .letter_spacing(-42. * 0.05)
+                    .margin_top(18.)
+                    .at_with(MediaQuery::compact(), |m| {
+                        m.font_size(34.).letter_spacing(-34. * 0.05)
+                    });
                 let time_card = ui.stat_card(
                     ui.card_top(Some("clock"), "Tracked time", ui.small("WakaTime")),
                     node(col(0.).width_pct(100.)).children((
-                        Text(hours(w.seconds, true)).style(
-                            style(big_size, 550, ui.ink.ink)
-                                .line_height_ratio(1.15)
-                                .letter_spacing(-big_size * 0.05)
-                                .margin_top(18.),
-                        ),
+                        Text(hours(w.seconds, true)).style(big_style),
                         node(col(0.).margin_top(6.)).child(ui.small(format!(
                             "{} · {} active days",
                             range(w.from.max(a.first_time), a.last_time),
@@ -184,14 +187,10 @@ impl Ui {
                     let personal = ui.personal_column();
                     let bottom_grid = TypedStyle::new()
                         .display_grid()
-                        .grid_cols(if ui.compact() {
-                            grid_cols_n(1)
-                        } else {
-                            vec![
-                                GridTrack::minmax_zero_fr(2.4),
-                                GridTrack::minmax_zero_fr(1.),
-                            ]
-                        })
+                        .grid_cols(vec![
+                            GridTrack::minmax_zero_fr(2.4),
+                            GridTrack::minmax_zero_fr(1.),
+                        ])
                         .gap(20.)
                         .width_pct(100.)
                         .align_items(FlexAlign::Stretch)
@@ -214,7 +213,7 @@ impl Ui {
     fn two_col_grid(&self) -> TypedStyle {
         TypedStyle::new()
             .display_grid()
-            .grid_cols(grid_cols_n(if self.compact() { 1 } else { 2 }))
+            .grid_cols(grid_cols_n(2))
             .gap(20.)
             .width_pct(100.)
             .align_items(FlexAlign::Stretch)
@@ -223,15 +222,16 @@ impl Ui {
 
     fn stat_card(&self, header: Node, body: impl View + 'static) -> Node {
         let c = self.ink;
-        let pad_x = if self.compact() { 18. } else { 28. };
-        let pad_y = if self.compact() { 18. } else { 26. };
         node(
             col(0.)
                 .width_pct(100.)
                 .bg(c.card)
                 .border(1., c.line)
-                .border_radius(if self.compact() { 18. } else { 22. })
-                .padding_xy(pad_x, pad_y),
+                .border_radius(22.)
+                .padding_xy(28., 26.)
+                .at_with(MediaQuery::compact(), |m| {
+                    m.border_radius(18.).padding_xy(18., 18.)
+                }),
         )
         .children((header, body))
     }
@@ -346,7 +346,7 @@ impl Ui {
 
         let four_grid = TypedStyle::new()
             .display_grid()
-            .grid_cols(grid_cols_n(if self.compact() { 2 } else { 4 }))
+            .grid_cols(grid_cols_n(4))
             .row_gap(18.)
             .column_gap(22.)
             .width_pct(100.)
@@ -354,7 +354,12 @@ impl Ui {
                 m.grid_cols(grid_cols_n(2)).column_gap(12.)
             });
 
-        let primary_size = if self.compact() { 20. } else { 29. };
+        let primary_style = style(29., 550, c.ink)
+            .line_height_ratio(1.28)
+            .letter_spacing(-29. * 0.045)
+            .at_with(MediaQuery::compact(), |m| {
+                m.font_size(20.).letter_spacing(-20. * 0.045)
+            });
         let primary_items = [
             ("Tokens processed", digits(token_count)),
             ("Model calls", digits(w.usage[4])),
@@ -365,27 +370,24 @@ impl Ui {
         .map(|(label, value)| {
             node(col(5.)).children((
                 text(label, 14., 480, c.muted),
-                Text(value).style(
-                    style(primary_size, 550, c.ink)
-                        .line_height_ratio(1.28)
-                        .letter_spacing(-primary_size * 0.045),
-                ),
+                Text(value).style(primary_style.clone()),
             ))
         })
         .collect::<Vec<_>>();
 
-        let part_size = if self.compact() { 16. } else { 19. };
+        let part_style = style(19., 545, c.ink)
+            .line_height_ratio(1.35)
+            .letter_spacing(-19. * 0.024)
+            .at_with(MediaQuery::compact(), |m| {
+                m.font_size(16.).letter_spacing(-16. * 0.024)
+            });
         let part_items = PARTS
             .iter()
             .zip(w.usage)
             .map(|(&label, n)| {
                 node(col(4.)).children((
                     text(label, 14., 480, c.muted),
-                    Text(digits(n)).style(
-                        style(part_size, 545, c.ink)
-                            .line_height_ratio(1.35)
-                            .letter_spacing(-part_size * 0.024),
-                    ),
+                    Text(digits(n)).style(part_style.clone()),
                 ))
             })
             .collect::<Vec<_>>();
@@ -674,11 +676,7 @@ impl Ui {
         ];
         let row_grid = TypedStyle::new()
             .display_grid()
-            .grid_cols(if self.compact() {
-                narrow_cols.clone()
-            } else {
-                desktop_cols
-            })
+            .grid_cols(desktop_cols)
             .column_gap(12.)
             .width_pct(100.)
             .align_items(FlexAlign::Center)
@@ -702,7 +700,7 @@ impl Ui {
                 .at_with(MediaQuery::max_width(830), |m| m.display(Display::None));
             let table_head = node(row_grid.clone().padding_y(10.).margin_top(14.)).children((
                 head_cell("Project", false),
-                (!self.compact()).then(|| node(vol_col_style.clone())),
+                node(vol_col_style.clone()),
                 head_cell("Tokens", true),
                 head_cell("Calls", true),
                 head_cell("Tracked", true),
@@ -741,25 +739,23 @@ impl Ui {
                         ),
                     );
                     let pct = (r.weight as f32 * 100. / max as f32).clamp(0., 100.);
-                    let bar = (!self.compact()).then(|| {
-                        node(vol_col_style.clone()).child(
-                            node(
-                                row(0.)
-                                    .width_pct(100.)
-                                    .height_px(8.)
-                                    .border_radius(4.)
-                                    .bg(c.surface)
-                                    .overflow(Overflow::Hidden),
-                            )
-                            .child(node(
-                                col(0.)
-                                    .height_pct(100.)
-                                    .width_pct(pct)
-                                    .border_radius(4.)
-                                    .bg(c.blue),
-                            )),
+                    let bar = node(vol_col_style.clone()).child(
+                        node(
+                            row(0.)
+                                .width_pct(100.)
+                                .height_px(8.)
+                                .border_radius(4.)
+                                .bg(c.surface)
+                                .overflow(Overflow::Hidden),
                         )
-                    });
+                        .child(node(
+                            col(0.)
+                                .height_pct(100.)
+                                .width_pct(pct)
+                                .border_radius(4.)
+                                .bg(c.blue),
+                        )),
+                    );
                     let num_cell = |v: String| {
                         Text(v).style(
                             style(15., 480, c.ink)
@@ -853,18 +849,19 @@ impl Ui {
             move |v| state.with_mut(|s| s.view = v.into()),
         );
 
-        let kpi_size = if self.compact() { 22. } else { 29. };
+        let kpi_style = style(29., 550, c.ink)
+            .line_height_ratio(1.28)
+            .letter_spacing(-29. * 0.045)
+            .at_with(MediaQuery::compact(), |m| {
+                m.font_size(22.).letter_spacing(-22. * 0.045)
+            });
         let kpi_title = format!("{}{}", d.name[..1].to_uppercase(), &d.name[1..]);
         let peak_kpi = d.peak.filter(|&i| d.points[i].count > 0).map(|i| {
             let p = &d.points[i];
             node(col(5.)).children((
                 text("Busiest full month", 14., 480, c.muted),
                 node(row(6.).align_items(FlexAlign::Baseline)).children((
-                    Text(bucket(&p.key)).style(
-                        style(kpi_size, 550, c.ink)
-                            .line_height_ratio(1.28)
-                            .letter_spacing(-kpi_size * 0.045),
-                    ),
+                    Text(bucket(&p.key)).style(kpi_style.clone()),
                     text(format!("+{}", digits(p.count)), 16., 480, c.muted),
                 )),
             ))
@@ -873,11 +870,7 @@ impl Ui {
         let kpis = node(wrap(20.).column_gap(40.).width_pct(100.).margin_top(20.)).children((
             node(col(5.)).children((
                 text(kpi_title, 14., 480, c.muted),
-                Text(digits(d.total)).style(
-                    style(kpi_size, 550, c.ink)
-                        .line_height_ratio(1.28)
-                        .letter_spacing(-kpi_size * 0.045),
-                ),
+                Text(digits(d.total)).style(kpi_style.clone()),
             )),
             node(col(5.)).children((
                 text(
@@ -890,11 +883,7 @@ impl Ui {
                     480,
                     c.muted,
                 ),
-                Text(format!("+{}", digits(last_pt.count))).style(
-                    style(kpi_size, 550, c.ink)
-                        .line_height_ratio(1.28)
-                        .letter_spacing(-kpi_size * 0.045),
-                ),
+                Text(format!("+{}", digits(last_pt.count))).style(kpi_style),
             )),
             peak_kpi,
         ));
@@ -922,7 +911,6 @@ impl Ui {
             path.area, path.line
         );
 
-        let plot_h = if self.compact() { 160. } else { 220. };
         let y_ticks = (0..5)
             .rev()
             .map(|i| {
@@ -936,7 +924,8 @@ impl Ui {
         let y_axis = node(
             col(0.)
                 .width_px(40.)
-                .height_px(plot_h)
+                .height_px(220.)
+                .at_with(MediaQuery::compact(), |m| m.height_px(160.))
                 .justify_content(FlexJustify::SpaceBetween)
                 .align_items(FlexAlign::FlexEnd),
         )
@@ -949,7 +938,8 @@ impl Ui {
                 .flex_shrink(1.)
                 .flex_basis_pct(0.)
                 .width_pct(100.)
-                .height_px(plot_h)
+                .height_px(220.)
+                .at_with(MediaQuery::compact(), |m| m.height_px(160.))
                 .overflow(Overflow::Hidden),
             None,
         );
@@ -1123,7 +1113,8 @@ impl Ui {
             SvgPicture::from_markup(&body).unwrap(),
             col(0.)
                 .width_pct(100.)
-                .height_px(if self.compact() { 64. } else { 104. }),
+                .height_px(104.)
+                .at_with(MediaQuery::compact(), |m| m.height_px(64.)),
             None,
         );
 
@@ -1151,17 +1142,19 @@ impl Ui {
             }
         });
 
-        let stat_size = if self.compact() { 20. } else { 25. };
+        let stat_style = style(25., 565, c.ink)
+            .letter_spacing(-25. * 0.043)
+            .at_with(MediaQuery::compact(), |m| {
+                m.font_size(20.).letter_spacing(-20. * 0.043)
+            });
         let totals = node(wrap(12.).column_gap(36.).width_pct(100.).padding_top(16.)).children((
             node(col(3.)).children((
                 text("Contributions", 13., 480, c.muted),
-                Text(digits(year.count))
-                    .style(style(stat_size, 565, c.ink).letter_spacing(-stat_size * 0.043)),
+                Text(digits(year.count)).style(stat_style.clone()),
             )),
             node(col(3.)).children((
                 text("Active days", 13., 480, c.muted),
-                Text(year.active.to_string())
-                    .style(style(stat_size, 565, c.ink).letter_spacing(-stat_size * 0.043)),
+                Text(year.active.to_string()).style(stat_style.clone()),
             )),
             node(col(3.)).children((
                 text("Longest streak", 13., 480, c.muted),
@@ -1170,7 +1163,7 @@ impl Ui {
                     year.longest,
                     if year.longest == 1 { "day" } else { "days" }
                 ))
-                .style(style(stat_size, 565, c.ink).letter_spacing(-stat_size * 0.043)),
+                .style(stat_style),
             )),
         ));
 
@@ -1189,7 +1182,13 @@ impl Ui {
 
     fn personal_column(&self) -> Node {
         let data = &self.app.activity.personal;
-        let big_size = if self.compact() { 34. } else { 42. };
+        let big_style = style(42., 550, self.ink.ink)
+            .line_height_ratio(1.15)
+            .letter_spacing(-42. * 0.05)
+            .margin_top(18.)
+            .at_with(MediaQuery::compact(), |m| {
+                m.font_size(34.).letter_spacing(-34. * 0.05)
+            });
         let training = data.training.as_ref().map(|t| {
             let keys = (0..t.months.len())
                 .map(|i| format!("{}-{:02}", t.from.year(), i + 1))
@@ -1206,12 +1205,7 @@ impl Ui {
                     self.small(t.from.year().to_string()),
                 ),
                 node(col(0.).width_pct(100.)).children((
-                    Text(format!("{} km", rounded(t.kilometres, 1))).style(
-                        style(big_size, 550, self.ink.ink)
-                            .line_height_ratio(1.15)
-                            .letter_spacing(-big_size * 0.05)
-                            .margin_top(18.),
-                    ),
+                    Text(format!("{} km", rounded(t.kilometres, 1))).style(big_style.clone()),
                     node(col(0.).margin_top(6.))
                         .child(self.small(format!("{} activities", digits(t.activities)))),
                     self.bar_chart(
@@ -1231,12 +1225,7 @@ impl Ui {
             self.stat_card(
                 self.card_top(None, "Listening", node(col(0.))),
                 node(col(0.).width_pct(100.)).children((
-                    Text(format!("{} minutes", digits(s.minutes))).style(
-                        style(big_size, 550, self.ink.ink)
-                            .line_height_ratio(1.15)
-                            .letter_spacing(-big_size * 0.05)
-                            .margin_top(18.),
-                    ),
+                    Text(format!("{} minutes", digits(s.minutes))).style(big_style),
                     node(col(0.).margin_top(6.))
                         .child(self.small(format!("Spotify Wrapped {}", s.year))),
                 )),

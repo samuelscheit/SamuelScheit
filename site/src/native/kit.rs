@@ -8,7 +8,7 @@ use nativeview::{
     view::{LeafNode, table_fn},
 };
 use nativeview_svg::{Svg, SvgPicture};
-#[cfg(all(feature = "native", feature = "embedded-media"))]
+#[cfg(all(feature = "native", not(feature = "web"), feature = "embedded-media"))]
 use std::sync::Arc;
 pub type Color = ColorRgba;
 pub const fn rgb(value: u32) -> Color {
@@ -82,25 +82,36 @@ pub fn node(s: TypedStyle) -> Node {
 pub fn line(c: Color) -> Node {
     node(col(0.).height_px(1.).width_pct(100.).bg(c))
 }
+pub fn letter_spacing_for(size: f32) -> f32 {
+    -size * if size >= 24. { 0.043 } else { 0.013 }
+}
 pub fn style(size: f32, weight: u16, color: Color) -> TypedStyle {
     TypedStyle::new()
         .font_size(size)
         .font_weight(weight)
         .text_color(color)
-        .letter_spacing(-size * if size >= 24. { 0.043 } else { 0.013 })
+        .letter_spacing(letter_spacing_for(size))
         .overflow_wrap(OverflowWrap::Anywhere)
         .flex_shrink(1.)
         .min_width_px(0.)
 }
+pub fn responsive_style(desktop: f32, compact: f32, weight: u16, color: Color) -> TypedStyle {
+    style(desktop, weight, color).at_with(MediaQuery::compact(), |m| {
+        m.font_size(compact)
+            .letter_spacing(letter_spacing_for(compact))
+    })
+}
 pub fn text(value: impl Into<String>, size: f32, weight: u16, color: Color) -> TextView {
     Text(value.into()).style(style(size, weight, color))
 }
-pub fn title(value: &str, size: f32, color: Color) -> TextView {
-    Text(value.to_owned()).style(style(size, 660, color)).aria(
-        AriaProps::new()
-            .role(AriaRole::Heading)
-            .level(if size > 32. { 1u8 } else { 2u8 }),
-    )
+pub fn responsive_text(
+    value: impl Into<String>,
+    desktop: f32,
+    compact: f32,
+    weight: u16,
+    color: Color,
+) -> TextView {
+    Text(value.into()).style(responsive_style(desktop, compact, weight, color))
 }
 pub fn any(v: impl View + 'static) -> AnyView {
     AnyView::new(v)
@@ -127,12 +138,15 @@ pub fn vector(picture: SvgPicture, style: TypedStyle, color: Option<Color>) -> L
     }))
 }
 pub fn icon(id: &str, size: f32, c: Color) -> LeafNode {
+    icon_with(id, size, c, col(0.))
+}
+pub fn icon_with(id: &str, size: f32, c: Color, style: TypedStyle) -> LeafNode {
     let markup = crate::visual::icon(id, 24).into_string();
     let picture =
         SvgPicture::from_markup(&markup).unwrap_or_else(|e| panic!("invalid {id}: {e:?}"));
-    vector(picture, col(0.).width_px(size).height_px(size), Some(c))
+    vector(picture, style.width_px(size).height_px(size), Some(c))
 }
-#[cfg(feature = "native")]
+#[cfg(all(feature = "native", not(feature = "web")))]
 pub enum Asset {
     #[cfg(feature = "embedded-media")]
     Vector(SvgPicture),
@@ -141,22 +155,22 @@ pub enum Asset {
     #[cfg(not(feature = "embedded-media"))]
     Remote(&'static str),
 }
-#[cfg(feature = "native")]
+#[cfg(all(feature = "native", not(feature = "web")))]
 pub fn asset(path: &str) -> Option<Asset> {
     Some(include!(concat!(env!("OUT_DIR"), "/images.rs")))
 }
 pub fn has_asset(path: &str) -> bool {
-    #[cfg(feature = "native")]
+    #[cfg(all(feature = "native", not(feature = "web")))]
     {
         asset(path).is_some()
     }
-    #[cfg(not(feature = "native"))]
+    #[cfg(not(all(feature = "native", not(feature = "web"))))]
     {
         path.starts_with("/media/")
     }
 }
 pub fn image(path: &str, alt: &str, s: TypedStyle, fit: ImageFit) -> LeafNode {
-    #[cfg(not(feature = "native"))]
+    #[cfg(not(all(feature = "native", not(feature = "web"))))]
     {
         let src = ImageSrc::Url(path.into());
         let alt = alt.to_owned();
@@ -164,7 +178,7 @@ pub fn image(path: &str, alt: &str, s: TypedStyle, fit: ImageFit) -> LeafNode {
             tx.edit::<Image>(id).src(Some(&src)).alt(&alt).fit(fit);
         }))
     }
-    #[cfg(feature = "native")]
+    #[cfg(all(feature = "native", not(feature = "web")))]
     match asset(path).unwrap_or_else(|| panic!("missing image {path}")) {
         #[cfg(feature = "embedded-media")]
         Asset::Vector(pic) => vector(pic, s, None),
@@ -202,28 +216,32 @@ impl Ui {
     pub fn panel(&self) -> TypedStyle {
         col(13.)
             .width_pct(100.)
-            .padding(if self.compact() { 16. } else { 22. })
+            .padding(22.)
+            .at_with(MediaQuery::compact(), |m| m.padding(16.))
             .border(1., self.ink.line)
             .border_radius(18.)
             .bg(self.ink.paper)
     }
     pub fn body(&self, t: impl Into<String>) -> TextView {
         Text(t.into()).style(
-            style(if self.compact() { 16. } else { 18. }, 425, self.ink.mid)
-                .line_height_ratio(1.48),
+            responsive_style(18., 16., 425, self.ink.mid).line_height_ratio(1.48),
         )
     }
     pub fn small(&self, t: impl Into<String>) -> TextView {
         text(t, 14., 480, self.ink.muted)
     }
     pub fn section_title(&self, t: &str) -> TextView {
-        title(t, if self.compact() { 23. } else { 28. }, self.ink.ink)
+        Text(t.to_owned())
+            .style(responsive_style(28., 23., 660, self.ink.ink))
+            .aria(AriaProps::new().role(AriaRole::Heading).level(2u8))
     }
     pub fn page_title(&self, t: &str) -> Node {
-        let size = if self.compact() { 44. } else { 64. };
-        let heading_style = style(size, 595, self.ink.ink)
+        let heading_style = style(64., 595, self.ink.ink)
             .line_height_ratio(1.04)
-            .letter_spacing(-size * 0.055);
+            .letter_spacing(-64. * 0.055)
+            .at_with(MediaQuery::compact(), |m| {
+                m.font_size(44.).letter_spacing(-44. * 0.055)
+            });
         let aria = AriaProps::new()
             .role(AriaRole::Heading)
             .level(1u8)

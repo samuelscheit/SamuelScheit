@@ -69,7 +69,8 @@ impl Ui {
     fn experiment_shell(&self) -> TypedStyle {
         col(18.)
             .width_pct(100.)
-            .padding(if self.compact() { 18. } else { 26. })
+            .padding(26.)
+            .at_with(MediaQuery::compact(), |m| m.padding(18.))
             .border(1., self.ink.line)
             .border_radius(20.)
             .bg(self.ink.surface)
@@ -115,7 +116,6 @@ impl Ui {
             return any(self.example(e));
         }
         let c = self.ink;
-        let compact = self.compact();
         match key {
             "spacebar" | "respond" => {
                 let (steps, caption) = sequence(key);
@@ -222,19 +222,24 @@ impl Ui {
                 )))
             }
             "prediction" => {
-                let num_size = if compact { 25. } else { 34. };
+                let num_style = |color: Color| {
+                    style(34., 560, color)
+                        .letter_spacing(-34. * 0.055)
+                        .at_with(MediaQuery::compact(), |m| {
+                            m.font_size(25.).letter_spacing(-25. * 0.055)
+                        })
+                };
                 let row0 = node(spread().width_pct(100.).flex_wrap(FlexWrap::Wrap)).children((
                     Text(FORECAST[0].0)
                         .style(style(16., 450, rgb(0xf0ebff)).line_height_ratio(1.35)),
-                    Text(FORECAST[0].1).style(
-                        style(num_size, 560, rgb(0xfffcfa)).letter_spacing(-num_size * 0.055),
-                    ),
+                    Text(FORECAST[0].1).style(num_style(rgb(0xfffcfa))),
                 ));
                 let track = node(
                     col(0.)
                         .position_relative()
                         .width_pct(100.)
-                        .height_px(if compact { 28. } else { 36. })
+                        .height_px(36.)
+                        .at_with(MediaQuery::compact(), |m| m.height_px(28.))
                         .border_radius(7.)
                         .overflow_clip()
                         .bg(rgb(0x8274fe))
@@ -261,15 +266,14 @@ impl Ui {
                 let row1 = node(spread().width_pct(100.).flex_wrap(FlexWrap::Wrap)).children((
                     Text(FORECAST[1].0)
                         .style(style(16., 450, rgb(0xf0ebff)).line_height_ratio(1.35)),
-                    Text(FORECAST[1].1).style(
-                        style(num_size, 560, rgb(0xffbe76)).letter_spacing(-num_size * 0.055),
-                    ),
+                    Text(FORECAST[1].1).style(num_style(rgb(0xffbe76))),
                 ));
                 any(node(
                     col(18.)
                         .width_pct(100.)
                         .margin_y(12.)
-                        .padding(if compact { 20. } else { 30. })
+                        .padding(30.)
+                        .at_with(MediaQuery::compact(), |m| m.padding(20.))
                         .border_radius(20.)
                         .bg(rgb(0x201b31)),
                 )
@@ -496,22 +500,22 @@ impl Ui {
 
     fn render_experiment_body(&self, e: &'static Experiment, v: f64) -> Node {
         let c = self.ink;
-        let compact = self.compact();
         let r = e.evaluate(v);
         match e.id {
             "match" => {
-                let num_size = if compact { 22. } else { 34. };
+                let num_style = style(34., 590, rgb(0xffffff))
+                    .line_height_ratio(1.1)
+                    .letter_spacing(-34. * 0.044)
+                    .at_with(MediaQuery::compact(), |m| {
+                        m.font_size(22.).letter_spacing(-22. * 0.044)
+                    });
                 let cells = r
                     .rows
                     .iter()
                     .map(|row| {
                         node(col(7.)).children((
                             text(row.label, 13., 480, rgb(0xe1d6fa)),
-                            Text(row.value.clone()).style(
-                                style(num_size, 590, rgb(0xffffff))
-                                    .line_height_ratio(1.1)
-                                    .letter_spacing(-num_size * 0.044),
-                            ),
+                            Text(row.value.clone()).style(num_style.clone()),
                         ))
                     })
                     .collect::<Vec<_>>();
@@ -521,7 +525,8 @@ impl Ui {
                         .grid_cols(grid_repeat(3))
                         .gap(12.)
                         .width_pct(100.)
-                        .padding(if compact { 16. } else { 26. })
+                        .padding(26.)
+                        .at_with(MediaQuery::compact(), |m| m.padding(16.))
                         .border_radius(14.)
                         .bg(rgb(0x241043))
                         .linear_gradient(
@@ -570,16 +575,23 @@ impl Ui {
                             TypedStyle::new()
                                 .display_grid()
                                 .grid_cols(vec![
-                                    GridTrack::Px(if compact { 64. } else { 78. }),
+                                    GridTrack::Px(78.),
                                     GridTrack::Fr(1.),
-                                    GridTrack::Px(if compact { 68. } else { 85. }),
+                                    GridTrack::Px(85.),
                                 ])
+                                .at_with(MediaQuery::compact(), |m| {
+                                    m.grid_cols(vec![
+                                        GridTrack::Px(64.),
+                                        GridTrack::Fr(1.),
+                                        GridTrack::Px(68.),
+                                    ])
+                                })
                                 .gap(12.)
                                 .align_items(FlexAlign::Center)
                                 .width_pct(100.),
                         )
                         .children((
-                            text(row.label, if compact { 13. } else { 15. }, 480, c.ink),
+                            responsive_text(row.label, 15., 13., 480, c.ink),
                             self.sized_bar(
                                 row.fraction.unwrap_or(0.),
                                 16.,
@@ -588,7 +600,7 @@ impl Ui {
                                 fill,
                             ),
                             Text(row.value.clone()).style(
-                                style(if compact { 12. } else { 13. }, 500, c.ink)
+                                responsive_style(13., 12., 500, c.ink)
                                     .font_family(MONO)
                                     .text_align(TextAlign::Right),
                             ),
@@ -670,8 +682,9 @@ impl Ui {
                         node(col(2.).align_items(FlexAlign::Center)).children((
                             text(format!("Frame {frame}"), 12., 490, c.muted),
                             Text(format!("{:.3} s", frame as f64 / 30.)).style(
-                                style(
-                                    if compact { 11. } else { 13. },
+                                responsive_style(
+                                    13.,
+                                    11.,
                                     if highlight { 640 } else { 490 },
                                     if highlight { c.blue } else { c.ink },
                                 )
@@ -695,9 +708,10 @@ impl Ui {
                     } else {
                         ColorRgba::TRANSPARENT
                     });
-                    node(s).child(text(
+                    node(s).child(responsive_text(
                         word,
-                        if compact { 13. } else { 17. },
+                        17.,
+                        13.,
                         620,
                         if active { rgb(0x211b45) } else { rgb(0xffffff) },
                     ))
@@ -714,7 +728,8 @@ impl Ui {
                                 let ready_active = !get_active;
                                 node(
                                     row(4.)
-                                        .min_height_px(if compact { 72. } else { 84. })
+                                        .min_height_px(84.)
+                                        .at_with(MediaQuery::compact(), |m| m.min_height_px(72.))
                                         .border_radius(9.)
                                         .justify_content(FlexJustify::Center)
                                         .align_items(FlexAlign::Center)
@@ -789,7 +804,7 @@ impl Ui {
                     .iter()
                     .map(|row| {
                         node(col(2.)).children((
-                            text(&row.value, if compact { 20. } else { 24. }, 570, c.ink),
+                            responsive_text(&row.value, 24., 20., 570, c.ink),
                             text(row.label, 14., 450, c.muted),
                         ))
                     })
@@ -826,7 +841,7 @@ impl Ui {
                         let grid = node(
                             TypedStyle::new()
                                 .display_grid()
-                                .grid_cols(grid_repeat(if compact { 10 } else { 20 }))
+                                .grid_cols(grid_repeat(20))
                                 .gap(4.)
                                 .width_pct(100.)
                                 .at_with(MediaQuery::max_width(610), |s| {

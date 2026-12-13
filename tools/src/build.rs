@@ -16,7 +16,7 @@ fn stylesheet(site: &Site, portable: bool) -> Result<String> {
     if portable {
         for font in ["geist", "mono"] {
             let file = format!("fonts/{font}.woff2");
-            css = css.replace(&format!("./{file}"), &site.resource(&file)?)
+            css = css.replace(&format!("/{file}"), &site.resource(&file)?)
         }
     }
     Ok(css)
@@ -362,7 +362,7 @@ fn export(site: &Site, app: &Portfolio, bindings: &Bindings, portable: bool) -> 
             "/media/brand/personal.svg".to_owned()
         };
         let assets = Assets {
-            css: asset(dir, "site.css", stylesheet(site, portable)?)?,
+            css: stylesheet(site, portable)?,
             client: bindings.write(dir, portable)?,
             icon,
             portable,
