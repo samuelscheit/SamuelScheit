@@ -15,6 +15,7 @@ windows = "windows"
 
 [apple]
 team_id = "PQY57Y26G7"
+app_store_id = "6846677578"
 associated_domains = ["applinks:samuelscheit.com"]
 
 [apple.app_clip]
@@ -23,3 +24,5 @@ associated_domains = ["appclips:samuelscheit.com"]
 invocation_url = "https://samuelscheit.com/"
 no_default_features = true
 features = ["native-clip"]
+profile = "clip"
+modules = ["svg", "image", "video", "text-input", "button", "splash"]

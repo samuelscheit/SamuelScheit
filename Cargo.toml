@@ -29,6 +29,14 @@ debug = 0
 [profile.release]
 strip = "debuginfo"
 
+[profile.clip]
+inherits = "release"
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
+
 [profile.browser]
 inherits = "release"
 lto = true

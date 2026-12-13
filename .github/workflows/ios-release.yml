@@ -1,0 +1,42 @@
+name: iOS & App Clip Release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - "vendor/nativeview"
+      - ".github/workflows/ios-release.yml"
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: "Upload archive to App Store Connect / TestFlight"
+        type: boolean
+        default: true
+      submit:
+        description: "Also submit uploaded build for App Store Review"
+        type: boolean
+        default: false
+
+concurrency:
+  group: ios-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    uses: nativeview/nativeview/.github/workflows/ios-release.yml@main
+    with:
+      app-dir: site
+      team-id: PQY57Y26G7
+      sdk-root: vendor/nativeview
+      upload: ${{ github.event_name != 'workflow_dispatch' || inputs.upload }}
+      submit: ${{ github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.submit) }}
+    secrets:
+      APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+      APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+      APP_STORE_CONNECT_KEY_P8: ${{ secrets.APP_STORE_CONNECT_KEY_P8 }}
