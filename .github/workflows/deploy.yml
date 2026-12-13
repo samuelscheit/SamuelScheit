@@ -32,6 +32,8 @@ jobs:
           key: ${{ runner.os }}-portfolio-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
           restore-keys: |
             ${{ runner.os }}-portfolio-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-
+      - name: Materialize NativeView generated ABI/policy files
+        run: cargo run --manifest-path vendor/nativeview/Cargo.toml --locked --target-dir target -p nativeview-abi-codegen -- --out vendor/nativeview --quiet
       - name: Verify the shared app and publisher
         run: |
           cargo fmt --check -p portfolio -p scheit
