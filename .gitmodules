@@ -1,3 +1,6 @@
 [submodule "assets"]
 	path = assets
 	url = https://github.com/SamuelScheit/assets.git
+[submodule "vendor/nativeview"]
+	path = vendor/nativeview
+	url = https://github.com/nativeview/nativeview.git

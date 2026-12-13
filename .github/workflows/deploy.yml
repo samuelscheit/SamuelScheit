@@ -17,37 +17,34 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    env:
-      NEXT_TELEMETRY_DISABLED: 1
     steps:
       - uses: actions/checkout@v7
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-
-      - uses: oven-sh/setup-bun@v2
-
-      - run: bun install --frozen-lockfile
-
-      # next-image-export-optimizer skips images whose hash is unchanged in
-      # public/images/next-image-export-optimizer-hashes.json, so restoring the
-      # previous output turns a full re-encode into a no-op for untouched images.
+      - name: Fetch the pinned NativeView engine
+        run: git submodule update --init --depth 1 vendor/nativeview
+      - name: Install Rust and the browser target
+        run: rustup show active-toolchain
       - uses: actions/cache@v6
         with:
           path: |
-            .next/cache
-            public/images
-            public/img
-          key: build-${{ github.run_id }}
-          restore-keys: build-
-
-      - run: bun run build
-
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-portfolio-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-portfolio-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-
+      - name: Verify the shared app and publisher
+        run: |
+          cargo fmt --check -p portfolio -p scheit
+          cargo test --locked -p portfolio --features web,native
+          cargo test --locked -p scheit
+          cargo clippy --locked -p portfolio --features web,native --all-targets --no-deps -- -D warnings
+          cargo clippy --locked -p scheit --all-targets --no-deps -- -D warnings
+          cargo clippy --locked -p portfolio --no-default-features --features browser --target wasm32-unknown-unknown --no-deps -- -D warnings
+      - name: Render the approved public snapshot
+        run: cargo run --locked -p scheit -- build
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: out
-          # public/.well-known/discord (Discord domain verification) must ship.
+          path: site/dist
           include-hidden-files: true
 
   deploy:

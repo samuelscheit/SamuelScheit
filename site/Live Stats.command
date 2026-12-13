@@ -1,15 +1,15 @@
 #!/bin/zsh -l
-# Open the portable copy and keep its aggregate file current in this terminal.
+# The Finder launcher may be a symlink outside the checkout.
 set -eu
-cd "${0:A:h}"
+cd "${0:A:h:h}"
 destination="${STATS_OUTPUT:-$HOME/Downloads/Samuel-Scheit-HTML}"
-if [[ ! -f "$destination/about/stats/index.html" ]]; then
-    destination="$PWD/preview"
+if ! grep -q 'data-nv-ssr-hash' "$destination/about/stats/index.html" 2>/dev/null; then
+    destination="$PWD/site/preview"
 fi
-if [[ ! -f "$destination/about/stats/index.html" ]]; then
-    npm run preview
+if ! grep -q 'data-nv-ssr-hash' "$destination/about/stats/index.html" 2>/dev/null; then
+    cargo run --locked -p scheit --release -- build --portable
 fi
 if [[ "$#" == 0 ]]; then
-    exec node activity/live.mjs --output "$destination" --open
+    set -- --open
 fi
-exec node activity/live.mjs --output "$destination" "$@"
+exec cargo run --locked -p scheit --release -- live --output "$destination" "$@"

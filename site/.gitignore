@@ -1,7 +1,5 @@
-node_modules/
 dist/
-*.log
 preview/
-artwork/*.png
-__pycache__/
 github-profile/
+.build-*/
+artwork/*.png

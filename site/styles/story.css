@@ -406,31 +406,24 @@ body:has(.image-dialog[open]) {
 	background: #ffffff1a;
 	color: white;
 }
-.hljs-keyword,
-.hljs-type,
-.hljs-literal,
-.hljs-tag,
-.hljs-doctag {
+.syntax-keyword,
+.syntax-storage,
+.syntax-type {
 	color: #ffa5c4;
 }
-.hljs-title,
-.hljs-selector-class,
-.hljs-function,
-.hljs-built_in {
+.syntax-entity,
+.syntax-support {
 	color: #b4bbff;
 }
-.hljs-string,
-.hljs-regexp,
-.hljs-attr {
+.syntax-string,
+.syntax-regexp {
 	color: #ffdc89;
 }
-.hljs-comment,
-.hljs-quote {
+.syntax-comment {
 	color: #afb1be;
 }
-.hljs-number,
-.hljs-attribute,
-.hljs-variable {
+.syntax-constant,
+.syntax-variable {
 	color: #95c7ff;
 }
 .film {

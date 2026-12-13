@@ -292,16 +292,6 @@ h3 {
 	height: 0.135em;
 	border-radius: 50%;
 }
-.story-hook {
-	box-shadow: inset 0 -2px #ffc797;
-	transition:
-		box-shadow 0.16s,
-		color 0.16s;
-}
-.story-hook:hover {
-	box-shadow: inset 0 -2px var(--blue);
-	color: var(--blue);
-}
 .intro {
 	display: grid;
 	grid-template-columns: 1fr auto;

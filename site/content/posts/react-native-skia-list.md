@@ -2,7 +2,7 @@ See the following comparison video between my list implementation ([Skia List](h
 
 <div class="video-labels"><a href="https://samuelscheit.github.io/react-native-skia-list/">Skia List</a><a href="https://shopify.github.io/flash-list/">Shopify’s FlashList</a></div>
 
-<video class="film comparison" controls muted playsinline loop preload="metadata" aria-label="Side-by-side list rendering comparison"><source src="/media/skia/comparison.mp4" type="video/mp4"></video>
+<!-- video:comparison -->
 
 The `<Message />` components for both lists are heavy and have the same functionality: context menu, swipe actions, reactions and attachments.
 
@@ -107,7 +107,7 @@ I used [`react-native-gesture-handler`](https://docs.swmansion.com/react-native-
 For the momentum scroll animation I tried using [`withDecay()`](https://docs.swmansion.com/react-native-reanimated/docs/animations/withDecay) from [`react-native-reanimated`](https://docs.swmansion.com/react-native-reanimated/). However, it didn't feel like the iOS scroll behavior.
 Fortunately there is a good article by [Ilya Lobanov](https://medium.com/@esskeetit) on [how UIScrollView's animations work](https://medium.com/@esskeetit/how-uiscrollview-works-e418adc47060), which I used to recreate the momentum and overbounce scroll animations.
 
-<video class="film scroll" controls muted playsinline loop preload="metadata" aria-label="Scrolling example"><source src="/media/skia/scroll.mp4" type="video/mp4"></video>
+<!-- video:scroll -->
 
 ## Creating a FlatList component
 
@@ -249,4 +249,4 @@ export default function FlatList() {
 
 See the example in action:
 
-<video class="film flatlist" controls muted playsinline loop preload="metadata" aria-label="Skia list example"><source src="/media/skia/flatlist.mp4" type="video/mp4"></video>
+<!-- video:flatlist -->

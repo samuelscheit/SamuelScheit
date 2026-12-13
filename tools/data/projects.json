@@ -1,0 +1,52 @@
+{
+  "tenorm": [
+    "law-formalization",
+    "tenorm",
+    "jura",
+    "jura-ki",
+    "lexde"
+  ],
+  "myrodex": [
+    "myrodex",
+    "myrodex-workspace"
+  ],
+  "nativeview": [
+    "native-view-engine",
+    "nativeview",
+    "native-view-engine-workspace"
+  ],
+  "respond": [
+    "respond",
+    "respondchat"
+  ],
+  "spacebar": [
+    "spacebarchat",
+    "spacebarchat-server",
+    "fosscord",
+    "fosscord-server",
+    "fosscord-client"
+  ],
+  "pi-harness": [
+    "pi-harness"
+  ],
+  "phishing-support": [
+    "phishing.support",
+    "phishing_reporter",
+    "phishing-support"
+  ],
+  "puppeteer-stream": [
+    "puppeteer-stream"
+  ],
+  "wplace": [
+    "wplace",
+    "wplace-archive",
+    "wplace-archives",
+    "wplace-archiver"
+  ],
+  "react-native-skia-list": [
+    "react-native-skia-list"
+  ],
+  "bundestagswahl": [
+    "bundestagswahl2025"
+  ]
+}

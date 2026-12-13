@@ -1,0 +1,98 @@
+[
+  {
+    "name": "Limit shell output",
+    "commit": "0db860f93ba0e0d6bdf4b56b22779e4da5fa8ae7",
+    "labels": [
+      "Usual instructions",
+      "Output limit"
+    ],
+    "measures": [
+      {
+        "title": "Cost per user request",
+        "values": [
+          0.743,
+          4.09
+        ],
+        "unit": "$",
+        "max": 4.09
+      },
+      {
+        "title": "Model turns per request",
+        "values": [
+          7.89,
+          40.47
+        ],
+        "unit": "",
+        "max": 40.47
+      },
+      {
+        "title": "Cost per model turn",
+        "values": [
+          0.094,
+          0.101
+        ],
+        "unit": "$",
+        "max": 0.101
+      }
+    ],
+    "result": "Stopped after 79 sessions. The group with the new rule cost $3.35 more per user request."
+  },
+  {
+    "name": "Use a cheaper model for delegated work",
+    "commit": "140d1021da8ba8cca56fa56d0ff97b4dcec4fc91",
+    "labels": [
+      "Opus",
+      "Sonnet"
+    ],
+    "measures": [
+      {
+        "title": "Cost per request",
+        "values": [
+          6.79,
+          1.83
+        ],
+        "unit": "$",
+        "max": 6.79
+      },
+      {
+        "title": "Tool calls that failed",
+        "values": [
+          2.9,
+          5.5
+        ],
+        "unit": "%",
+        "max": 5.5
+      }
+    ],
+    "result": "Stopped on November 22. In 50 sessions the cheaper model had nearly twice the rate of tool errors."
+  },
+  {
+    "name": "Give delegated agents less thinking time",
+    "commit": "14c4860f0c065ccf9d5530b15fe34e0c5db5c322",
+    "labels": [
+      "Medium",
+      "Low"
+    ],
+    "measures": [
+      {
+        "title": "Cost per request",
+        "values": [
+          2.11,
+          1.64
+        ],
+        "unit": "$",
+        "max": 2.11
+      },
+      {
+        "title": "Blind review score out of 10",
+        "values": [
+          6.97,
+          5.74
+        ],
+        "unit": "",
+        "max": 10
+      }
+    ],
+    "result": "Stopped on November 24. Across 94 blind reviews the average score fell by 1.23 points."
+  }
+]

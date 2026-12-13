@@ -1,0 +1,61 @@
+[package]
+name = "portfolio"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["rlib", "cdylib", "staticlib"]
+
+[features]
+default = ["native"]
+web = ["nativeview/web", "dep:nativeview-web-element", "dep:nativeview-web-element-web", "dep:syntect", "rich"]
+native = ["dep:nativeview-engine", "dep:nativeview-video","dep:tempfile","dep:url","dep:nativeview-style", "dep:nativeview-storage", "dep:nativeview-filesystem", "chrono/clock", "nativeview/ui", "nativeview/router", "nativeview/markdown", "dep:nativeview-svg", "dep:nativeview-svg-macros", "dep:nativeview-clipboard", "rich"]
+rich = ["dep:pulldown-cmark"]
+browser = ["nativeview/core", "dep:wasm-bindgen", "dep:js-sys", "dep:web-sys", "dep:wasm-bindgen-futures"]
+
+[dependencies]
+nativeview.workspace = true
+nativeview-engine = { workspace = true, optional = true }
+nativeview-view = { path = "../vendor/nativeview/packages/core/view", features = ["macros"] }
+nativeview-style = { path = "../vendor/nativeview/packages/core/style", features = ["macros"], optional = true }
+nativeview-reactive = { path = "../vendor/nativeview/packages/core/reactive" }
+nativeview-video = { path = "../vendor/nativeview/packages/modules/video", optional = true }
+url = { version = "2", optional = true }
+tempfile = { workspace = true, optional = true }
+nativeview-storage = { path = "../vendor/nativeview/packages/modules/storage", optional = true }
+nativeview-filesystem = { path = "../vendor/nativeview/packages/modules/filesystem", optional = true }
+nativeview-clipboard = { path = "../vendor/nativeview/packages/modules/clipboard", optional = true }
+chrono-tz = { version = "0.10", features = ["filter-by-regex"] }
+nativeview-web-element = { path = "../vendor/nativeview/packages/modules/web-element", optional = true }
+nativeview-web-element-web = { path = "../vendor/nativeview/packages/modules/web-element/web", optional = true }
+nativeview-svg-macros = { path = "../vendor/nativeview/packages/modules/svg/macros", optional = true }
+nativeview-svg = { path = "../vendor/nativeview/packages/modules/svg", features = ["markup"], optional = true }
+anyhow.workspace = true
+chrono.workspace = true
+indexmap.workspace = true
+maud.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+pulldown-cmark = { version = "0.13", optional = true }
+unicode-normalization = "0.1"
+syntect = { version = "5", default-features = false, features = ["default-fancy"], optional = true }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = { version = "=0.2.130", optional = true }
+wasm-bindgen-futures = { version = "0.4", optional = true }
+js-sys = { version = "0.3", optional = true }
+web-sys = { version = "0.3", optional = true, features = [
+  "Clipboard", "console", "CssStyleDeclaration", "CustomEvent", "Document", "DomRect", "DomTokenList",
+  "Element", "Event", "EventTarget", "FocusEvent", "FocusOptions","History","HtmlDialogElement","HtmlHeadElement","HtmlImageElement","Range","ScrollIntoViewOptions","ScrollLogicalPosition","Selection","PageTransitionEvent","HtmlButtonElement", "HtmlElement",
+  "HtmlInputElement", "HtmlScriptElement", "HtmlSelectElement", "KeyboardEvent", "Location", "MediaQueryList",
+  "MouseEvent", "Navigator", "Node", "NodeList", "PointerEvent", "Storage", "Url", "UrlSearchParams", "Window"
+] }
+
+[dev-dependencies]
+tempfile.workspace = true
+nativeview = { workspace = true, features = ["headless"] }
+
+[build-dependencies]
+serde_json.workspace = true

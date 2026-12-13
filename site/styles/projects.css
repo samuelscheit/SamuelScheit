@@ -389,7 +389,7 @@
 	margin-top: 6px;
 }
 .as-list .open-arrow,
-.as-list .archive-name > .i {
+.as-list .archive-arrow {
 	position: absolute;
 	inset: 15px 0 auto auto;
 	color: var(--muted);
