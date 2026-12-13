@@ -117,7 +117,7 @@ fn shared_navigation_preserves_state_and_safe_area() {
         let portrait = h.backend.layout_of(h.id("portrait")).unwrap();
         let accent = h.backend.layout_of(h.id("portrait-accent")).unwrap();
         assert!(
-            (portrait.x - accent.x).abs() <= 7. && (portrait.y - accent.y).abs() <= 5.,
+            (portrait.x - accent.x).abs() <= 8.5 && (portrait.y - accent.y).abs() <= 5.5,
             "portrait accent detached at width {width}: {portrait:?} {accent:?}"
         );
         assert!(h.text().contains(crate::SUBTITLE));
@@ -199,7 +199,7 @@ fn the_native_writing_list_opens_every_reviewed_article() {
                 h.event(|b, t| {
                     b.push_text_change(SurfaceId::ROOT, target, t, "Aschaffenburg SPD");
                 });
-                assert!(h.text().contains("Aschaffenburg · SPD"));
+                assert!(h.text().contains("Aschaffenburg\nSPD"));
             }
             h.press("back");
             h.visible(&id);

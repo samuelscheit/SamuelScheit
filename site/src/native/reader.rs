@@ -1,16 +1,53 @@
 use super::*;
 use crate::{
     activity::{PARTS, digits, hours, short, tokens},
-    article::{self, Article, Block, strip_tags},
+    article::{self, Article, Block, Heading, strip_tags},
     source,
 };
 use nativeview::{
     markdown::{MarkdownCallbacks, MarkdownView},
     modules::media_fit::ImageFit,
+    tables::{
+        layout_ext::{GridSingleTrack, GridTrack, GridTrackUnit},
+        media::MediaQuery,
+        paint::GradientStop,
+        tables::{BoxShadow, Display, PointerEvents, TextAlign, WhiteSpace},
+    },
+    view::Show,
 };
 use nativeview_clipboard::{ClipboardBackend, DirectClipboardClient};
 use regex::Regex;
 use std::sync::LazyLock;
+
+const MONO: &str = "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace";
+
+fn grid_repeat(n: u16) -> Vec<GridTrack> {
+    vec![GridTrack::Repeat(
+        n,
+        GridSingleTrack::MinMax(GridTrackUnit::Px(0.), GridTrackUnit::Fr(1.)),
+    )]
+}
+
+fn inset_ring(color: Color) -> BoxShadow {
+    BoxShadow {
+        offset_x: 0.,
+        offset_y: 0.,
+        blur_radius: 0.,
+        spread_radius: 1.,
+        color: color.into(),
+        inset: true,
+    }
+}
+
+fn decode_entities(s: &str) -> String {
+    s.replace("&amp;", "&")
+        .replace("&nbsp;", " ")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+}
+
 impl Ui {
     pub fn prose(&self, source: &str) -> AnyView {
         let app = self.app.clone();
@@ -39,9 +76,291 @@ impl Ui {
             });
         any(MarkdownView::new(source.to_owned()).callbacks(Some(callbacks)))
     }
+
+    fn crumb(&self, label: &str, path: &str) -> Node {
+        let c = self.ink;
+        let label_view = Text(label.to_owned()).style(
+            style(15., 500, c.muted)
+                .transition_colors()
+                .duration_ms(150)
+                .on_group_hover_with(move |h| h.text_color(c.blue)),
+        );
+        self.go(
+            label,
+            path,
+            row(7.)
+                .min_height_px(40.)
+                .group()
+                .transition_colors()
+                .duration_ms(150),
+            (icon("back", 16., c.muted), label_view),
+        )
+    }
+
+    fn story_h1(&self, title_text: &str) -> TextView {
+        let size = if self.compact() { 38. } else { 54. };
+        Text(title_text.to_owned())
+            .style(
+                style(size, 585, self.ink.ink)
+                    .line_height_ratio(1.06)
+                    .letter_spacing(-size * 0.058),
+            )
+            .aria(AriaProps::new().role(AriaRole::Heading).level(1u8))
+    }
+
+    fn deck(&self, copy: &str) -> TextView {
+        let size = if self.compact() { 17. } else { 19. };
+        Text(copy.to_owned()).style(
+            style(size, 425, self.ink.mid)
+                .line_height_ratio(1.53)
+                .letter_spacing(-size * 0.02),
+        )
+    }
+
+    fn read_link(&self, label: &str, href: &str) -> Node {
+        let c = self.ink;
+        let text_view = Text(label.to_owned()).style(
+            style(15., 565, c.ink)
+                .line_height_ratio(1.4)
+                .transition_colors()
+                .duration_ms(150)
+                .on_group_hover_with(move |h| h.text_color(c.blue)),
+        );
+        let underline = node(
+            col(0.)
+                .width_pct(100.)
+                .height_px(1.)
+                .bg(c.line)
+                .transition_colors()
+                .duration_ms(150)
+                .on_group_hover_with(move |h| h.bg(c.blue)),
+        );
+        let inner = node(col(5.)).children((
+            node(row(5.)).children((text_view, icon("external", 16., c.ink))),
+            underline,
+        ));
+        self.go(label, href, col(0.).padding_y(4.).group(), inner)
+    }
+
+    fn cover_poster(&self, id: &str) -> Node {
+        let (ink, bg_style, pat_style, art_style) = match id {
+            "nativeview" => {
+                let ink = rgb(0x10265a);
+                let bg = TypedStyle::new().bg(rgb(0xeef3ff)).linear_gradient(
+                    112.,
+                    [
+                        GradientStop::new(0.04, rgb(0xeef3ff)),
+                        GradientStop::new(0.42, rgb(0xe0e9ff)),
+                        GradientStop::new(1.0, rgb(0xb5cbff)),
+                    ],
+                );
+                let pat = col(0.)
+                    .position_absolute()
+                    .inset_top_px(0.)
+                    .inset_right_px(0.)
+                    .inset_bottom_px(0.)
+                    .inset_left_px(0.)
+                    .pointer_events(PointerEvents::None)
+                    .pattern_grid(35., 1., rgba(0x4569e6, 29))
+                    .mask_fade(105., 0.11, 0.85);
+                let art = col(0.).width_pct(88.).height_pct(88.).drop_shadow(
+                    4.,
+                    23.,
+                    17.,
+                    rgba(0x233998, 74),
+                );
+                (ink, bg, pat, art)
+            }
+            "tenorm" => {
+                let ink = rgb(0x572414);
+                let bg = TypedStyle::new().bg(rgb(0xffebdc)).linear_gradient(
+                    114.,
+                    [
+                        GradientStop::new(0., rgb(0xffebdc)),
+                        GradientStop::new(1., rgb(0xffceb0)),
+                    ],
+                );
+                let pat = col(0.)
+                    .position_absolute()
+                    .inset_top_px(0.)
+                    .inset_right_px(0.)
+                    .inset_bottom_px(0.)
+                    .inset_left_px(0.)
+                    .pointer_events(PointerEvents::None)
+                    .pattern_stripes(45., 9., 1., rgba(0xec7640, 24))
+                    .mask_fade(145., 0.40, 1.0);
+                let art = col(0.)
+                    .width_pct(94.)
+                    .height_pct(90.)
+                    .margin_top(16.)
+                    .drop_shadow(-12., 22., 18., rgba(0xaf4012, 41));
+                (ink, bg, pat, art)
+            }
+            "myrodex" => {
+                let ink = rgb(0xffffff);
+                let bg = TypedStyle::new().bg(rgb(0x23113f)).linear_gradient(
+                    135.,
+                    [
+                        GradientStop::new(0.10, rgb(0x23113f)),
+                        GradientStop::new(0.58, rgb(0x421283)),
+                        GradientStop::new(1.0, rgb(0x812bfc)),
+                    ],
+                );
+                let pat = col(0.)
+                    .position_absolute()
+                    .inset_top_px(0.)
+                    .inset_right_px(0.)
+                    .inset_bottom_px(0.)
+                    .inset_left_px(0.)
+                    .pointer_events(PointerEvents::None)
+                    .pattern_dots(14., 0.9, rgba(0xffffff, 85))
+                    .mask_fade(145., 0.20, 1.0);
+                let art = col(0.)
+                    .width_pct(92.)
+                    .height_pct(92.)
+                    .rotate(1.)
+                    .drop_shadow(-8., 16., 15., rgba(0x1e043f, 153));
+                (ink, bg, pat, art)
+            }
+            "respond" => {
+                let ink = rgb(0x31220c);
+                let bg = TypedStyle::new().bg(rgb(0xfff1bc)).linear_gradient(
+                    140.,
+                    [
+                        GradientStop::new(0., rgb(0xfff1bc)),
+                        GradientStop::new(1., rgb(0xffcc48)),
+                    ],
+                );
+                let pat = col(0.)
+                    .position_absolute()
+                    .inset_top_px(0.)
+                    .inset_right_px(0.)
+                    .inset_bottom_px(0.)
+                    .inset_left_px(0.)
+                    .pointer_events(PointerEvents::None)
+                    .pattern_rings(0.75, 0.70, 20., 1., rgba(0xeb8a1b, 64))
+                    .mask_fade(165., 0.28, 0.83);
+                let art = col(0.).width_pct(90.).height_pct(88.).drop_shadow(
+                    2.,
+                    16.,
+                    13.,
+                    rgba(0x905307, 74),
+                );
+                (ink, bg, pat, art)
+            }
+            _ => {
+                let ink = rgb(0x2a214e);
+                let bg = TypedStyle::new().bg(rgb(0xebe9ff)).linear_gradient(
+                    135.,
+                    [
+                        GradientStop::new(0., rgb(0xebe9ff)),
+                        GradientStop::new(1., rgb(0xc4bfff)),
+                    ],
+                );
+                let pat = col(0.)
+                    .position_absolute()
+                    .inset_top_px(0.)
+                    .inset_right_px(0.)
+                    .inset_bottom_px(0.)
+                    .inset_left_px(0.)
+                    .pointer_events(PointerEvents::None)
+                    .pattern_dots(18., 1.2, rgba(0x6249fa, 54))
+                    .mask_fade(155., 0.20, 1.0);
+                let art = col(0.)
+                    .width_pct(92.)
+                    .height_pct(90.)
+                    .rotate(-1.)
+                    .drop_shadow(1., 18., 14., rgba(0x493abb, 68));
+                (ink, bg, pat, art)
+            }
+        };
+
+        let mut frame = col(0.);
+        frame.merge(&bg_style);
+        let frame = frame
+            .position_relative()
+            .width_pct(100.)
+            .aspect_ratio(1.12)
+            .border_radius(24.)
+            .overflow_clip()
+            .align_items(FlexAlign::Center)
+            .justify_content(FlexJustify::Center)
+            .box_shadows([inset_ring(ColorRgba::rgba(ink.r, ink.g, ink.b, 18))])
+            .at_with(MediaQuery::max_width(750), |m| {
+                m.aspect_ratio(1.75).border_radius(19.)
+            });
+        let art_img = image(
+            &format!("/media/art/{id}.webp"),
+            "",
+            art_style.pointer_events(PointerEvents::None),
+            ImageFit::Contain,
+        );
+        node(frame).children((node(pat_style), art_img))
+    }
+
+    fn story_poster(&self, project: &Project) -> Option<Node> {
+        if let Some(cover) = project.cover_art()
+            && matches!(
+                cover,
+                "nativeview" | "tenorm" | "myrodex" | "respond" | "spacebar"
+            )
+        {
+            return Some(self.cover_poster(cover));
+        }
+        let path = project.poster()?;
+        let frame = col(0.)
+            .width_pct(100.)
+            .aspect_ratio(2.0)
+            .border_radius(24.)
+            .overflow_clip()
+            .border(1., self.ink.line)
+            .at_with(MediaQuery::max_width(750), |m| m.border_radius(19.));
+        Some(node(frame).child(image(
+            &path,
+            &project.name,
+            col(0.).width_pct(100.).height_pct(100.),
+            ImageFit::Cover,
+        )))
+    }
+
+    fn facts_bar(&self, items: [(&str, String); 4]) -> Node {
+        let c = self.ink;
+        let cells = items
+            .into_iter()
+            .map(|(k, v)| {
+                node(col(4.)).children((
+                    text(k, 13., 500, c.muted),
+                    Text(v).style(style(16., 545, c.ink).line_height_ratio(1.35)),
+                ))
+            })
+            .collect::<Vec<_>>();
+        let grid = node(
+            TypedStyle::new()
+                .display_grid()
+                .grid_cols(grid_repeat(4))
+                .gap(22.)
+                .width_pct(100.)
+                .padding_y(24.)
+                .at_with(MediaQuery::max_width(750), |m| {
+                    m.grid_cols(grid_repeat(2)).gap(14.).padding_y(20.)
+                }),
+        )
+        .children(cells);
+        node(col(0.).width_pct(100.)).children((line(c.line), grid, line(c.line)))
+    }
+
     pub fn story(&self, project: &Project, next: &Project) -> Node {
+        let c = self.ink;
         let s = project.story();
         let article = article::parse(source(&s.slug));
+        let badge = match project.icon.as_deref() {
+            Some(id) => any(square(crate::brand(id), 27., 7.)),
+            None => any(icon("book", 20., c.ink)),
+        };
+        let project_row = node(row(9.).margin_bottom(16.)).children((
+            badge,
+            Text(project.name.clone()).style(style(18., 595, c.ink).letter_spacing(-18. * 0.03)),
+        ));
         let links = s
             .links
             .iter()
@@ -52,215 +371,864 @@ impl Ui {
                     } else {
                         name.clone()
                     };
-                self.link(&label, href)
+                self.read_link(&label, href)
             })
             .collect::<Vec<_>>();
-        let byline = format!(
-            "{}  ·  {}  ·  {}  ·  {} min",
-            s.role, s.category, s.year, article.minutes
-        );
-        let head = node(col(13.)).children((
-            self.link("Projects", "/projects/"),
-            text(&project.name, 16., 590, self.ink.blue),
-            self.page_title(&s.title),
-            self.body(&s.intro),
-            node(wrap(14.)).children(links),
-            self.small(byline),
+        let links_row =
+            (!links.is_empty()).then(|| node(wrap(22.).margin_top(16.)).children(links));
+        let left_col = node(col(0.)).children((
+            project_row,
+            self.story_h1(&s.title),
+            node(col(0.).margin_top(18.)).child(self.deck(&s.intro)),
+            links_row,
         ));
-        let art = project
-            .poster()
-            .map(|path| self.illustration(&path, &project.name));
-        let next = self.next(
+        let poster = self.story_poster(project);
+        let story_top = if let Some(art) = poster {
+            node(
+                TypedStyle::new()
+                    .display_grid()
+                    .grid_cols(vec![GridTrack::Fr(1.35), GridTrack::Fr(1.0)])
+                    .gap(48.)
+                    .align_items(FlexAlign::Center)
+                    .width_pct(100.)
+                    .padding_top(22.)
+                    .padding_bottom(38.)
+                    .at_with(MediaQuery::max_width(750), |m| {
+                        m.grid_cols(grid_repeat(1))
+                            .gap(25.)
+                            .padding_top(16.)
+                            .padding_bottom(22.)
+                    }),
+            )
+            .children((left_col, art))
+        } else {
+            node(
+                col(0.)
+                    .width_pct(100.)
+                    .max_width_px(825.)
+                    .padding_top(22.)
+                    .padding_bottom(38.),
+            )
+            .child(left_col)
+        };
+        let facts = self.facts_bar([
+            ("Role", s.role.clone()),
+            ("Field", s.category.clone()),
+            ("Period", s.year.clone()),
+            ("Reading time", format!("{} min", article.minutes)),
+        ]);
+        let next_card = self.next(
             &format!("Next project · {}", next.name),
             &next.story().title,
             &next.route,
         );
-        node(col(19.)).children((
-            head,
-            art,
+        node(col(0.).width_pct(100.)).test_id("top").children((
+            self.crumb("Projects", "/projects/"),
+            story_top,
+            facts,
             self.recorded(&s.slug),
-            self.blocks(article),
-            next,
+            self.reader_body(article, "en", next_card),
         ))
     }
+
     pub fn post(&self, p: &Post, next: &Post) -> Node {
+        let c = self.ink;
         let article = article::parse(source(&p.slug));
         let de = p.lang.as_deref() == Some("de");
-        let line = format!(
-            "{}  ·  {}  ·  {} {}",
+        let lang = if de { "de" } else { "en" };
+        let avatar = image(
+            "/media/photo/samuel-small.webp",
             crate::AUTHOR,
-            p.date,
-            article.minutes,
-            if de { "Min." } else { "min read" }
+            col(0.)
+                .width_px(34.)
+                .height_px(34.)
+                .border_radius(17.)
+                .overflow_clip(),
+            ImageFit::Cover,
         );
-        let header = node(col(12.)).children((
-            self.link("Writing", "/writing/"),
-            self.page_title(&p.title),
-            self.body(&p.description),
-            self.small(line),
+        let author_text = Text(crate::AUTHOR.to_owned()).style(
+            style(14., 550, c.ink)
+                .transition_colors()
+                .duration_ms(150)
+                .on_group_hover_with(move |h| h.text_color(c.blue)),
+        );
+        let author_link = self.go(crate::AUTHOR, "/about/", row(0.).group(), author_text);
+        let byline = node(wrap(10.).margin_top(22.)).children((
+            avatar,
+            author_link,
+            text(format!("·  {}", p.date), 14., 450, c.muted),
+            text(
+                format!(
+                    "·  {} {}",
+                    article.minutes,
+                    if de { "Min." } else { "min read" }
+                ),
+                14.,
+                450,
+                c.muted,
+            ),
         ));
-        let next = self.next(
+        let header = node(
+            col(0.)
+                .width_pct(100.)
+                .max_width_px(935.)
+                .padding_top(16.)
+                .padding_bottom(32.),
+        )
+        .children((
+            self.story_h1(&p.title),
+            node(col(0.).margin_top(18.)).child(self.deck(&p.description)),
+            byline,
+        ));
+        let next_card = self.next(
             if de { "Weiterlesen" } else { "Next article" },
             &next.title,
             &next.path,
         );
-        node(col(19.)).children((header, self.recorded(&p.slug), self.blocks(article), next))
+        node(col(0.).width_pct(100.)).test_id("top").children((
+            self.crumb("Writing", "/writing/"),
+            header,
+            line(c.line),
+            self.recorded(&p.slug),
+            self.reader_body(article, lang, next_card),
+        ))
     }
+
     fn recorded(&self, slug: &str) -> Option<Node> {
         let v = self.app.activity.all().projects.get(slug)?;
         let total = tokens(v);
         if total == 0 && v[6] == 0 {
             return None;
         }
-        let mut pieces = vec![];
-        if total > 0 {
-            pieces.push(format!("{} AI tokens", short(total)))
-        }
-        if v[6] > 0 {
-            pieces.push(format!("{} tracked", hours(v[6], true)))
-        }
+        let c = self.ink;
         let ui = self.clone();
         let metrics = *v;
         let expanded = LocalSignal::new(false);
-        let label = pieces.join("  ·  ");
-        let details = nativeview::view::Show::new(
+        let snippets = node(wrap(18.).align_items(FlexAlign::Center)).children((
+            (total > 0).then(|| {
+                node(row(5.)).children((
+                    text(short(total), 14., 580, c.ink),
+                    text("AI tokens", 14., 440, c.muted),
+                ))
+            }),
+            (metrics[6] > 0).then(|| {
+                node(row(5.)).children((
+                    text(hours(metrics[6], true), 14., 580, c.ink),
+                    text("tracked", 14., 440, c.muted),
+                ))
+            }),
+        ));
+        let chevron = Show::new(
+            move || expanded.get(),
+            move || node(row(0.).rotate(180.)).child(icon("down", 16., c.muted)),
+        );
+        let chevron_closed = Show::new(
+            move || !expanded.get(),
+            move || node(row(0.)).child(icon("down", 16., c.muted)),
+        );
+        let summary_left = node(row(9.)).children((
+            icon("activity", 16., c.blue),
+            text("Recorded activity", 15., 540, c.ink),
+        ));
+        let summary_right = node(row(12.).align_items(FlexAlign::Center)).children((
+            snippets,
+            chevron,
+            chevron_closed,
+        ));
+        let toggle = tap(
+            "Recorded activity",
+            spread()
+                .width_pct(100.)
+                .padding_y(18.)
+                .flex_wrap(FlexWrap::Wrap),
+            (summary_left, summary_right),
+            move || expanded.set(!expanded.peek()),
+        );
+        let details = Show::new(
             move || expanded.get(),
             move || {
-                let mut rows = Vec::new();
+                let mut cells = Vec::new();
                 if total > 0 {
                     for (k, n) in PARTS.into_iter().zip(metrics) {
-                        rows.push(ui.fact(k, &digits(n)))
+                        cells.push(node(col(4.)).children((
+                            text(k, 13., 480, ui.ink.muted),
+                            text(digits(n), 18., 560, ui.ink.ink),
+                        )));
                     }
-                    rows.push(ui.fact("Model calls", &digits(metrics[4])));
-                    rows.push(ui.fact("Sessions", &digits(metrics[5])));
+                    cells.push(node(col(4.)).children((
+                        text("Model calls", 13., 480, ui.ink.muted),
+                        text(digits(metrics[4]), 18., 560, ui.ink.ink),
+                    )));
+                    cells.push(node(col(4.)).children((
+                        text("Sessions", 13., 480, ui.ink.muted),
+                        text(digits(metrics[5]), 18., 560, ui.ink.ink),
+                    )));
                 }
-                node(col(9.)).children((
-                    rows,
-                    ui.small("Totals cover the available records for this project."),
+                if metrics[6] > 0 {
+                    cells.push(node(col(4.)).children((
+                        text("Tracked time", 13., 480, ui.ink.muted),
+                        text(hours(metrics[6], true), 18., 560, ui.ink.ink),
+                    )));
+                }
+                let grid = node(
+                    TypedStyle::new()
+                        .display_grid()
+                        .grid_cols(grid_repeat(4))
+                        .gap(18.)
+                        .width_pct(100.)
+                        .padding_y(12.)
+                        .at_with(MediaQuery::max_width(800), |m| m.grid_cols(grid_repeat(2))),
+                )
+                .children(cells);
+                node(col(10.).padding_bottom(22.).width_pct(100.)).children((
+                    grid,
+                    text(
+                        "Totals cover the available records for this project.",
+                        14.,
+                        440,
+                        ui.ink.mid,
+                    ),
                     ui.link("Compare projects", STATS),
                 ))
             },
         );
-        let toggle = tap(
-            "Recorded activity",
-            spread(),
-            (
-                text(label, 15., 560, self.ink.ink),
-                Text(move || if expanded.get() { "−" } else { "+" }).style(style(
-                    21.,
-                    540,
-                    self.ink.blue,
-                )),
-            ),
-            move || expanded.set(!expanded.peek()),
-        );
-        Some(node(self.panel()).children((self.small("Recorded activity"), toggle, details)))
+        Some(node(col(0.).width_pct(100.)).children((toggle, details, line(c.line))))
     }
-    fn next(&self, label: &str, title: &str, path: &str) -> Node {
-        self.go(
-            title,
-            path,
-            self.panel(),
-            (self.small(label), text(title, 20., 590, self.ink.blue)),
-        )
-    }
-    fn blocks(&self, article: Article<'_>) -> Node {
-        let sections = article
-            .blocks
-            .into_iter()
-            .map(|b| match b {
-                Block::Video(clip) => any(self.video(clip)),
-                Block::Prose(markdown) => self.prose(markdown),
-                Block::Markup(markup) => self.raw_block(markup),
-                Block::Heading(h) => {
-                    let date = h.stamp.as_ref().map(|d| text(d, 14., 520, self.ink.blue));
-                    any(node(col(5.).padding_top(12.))
-                        .test_id(format!("section-{}", h.id))
-                        .children((
-                            date,
-                            title(&h.label, if h.level == 2 { 24. } else { 20. }, self.ink.ink),
-                        )))
+
+    fn toc(&self, headings: &[Heading], de: bool) -> Node {
+        let c = self.ink;
+        let dated = headings.iter().any(|h| h.stamp.is_some());
+        let heading_label = if de {
+            "In diesem Beitrag"
+        } else if dated {
+            "Experiment log · 2026"
+        } else {
+            "On this page"
+        };
+        let links = headings
+            .iter()
+            .map(|h| {
+                let href = format!("#{}", h.id);
+                let label = Text(h.label.clone()).style(
+                    style(14., 460, c.muted)
+                        .line_height_ratio(1.4)
+                        .transition_colors()
+                        .duration_ms(150)
+                        .on_group_hover_with(move |s| s.text_color(c.blue)),
+                );
+                if dated {
+                    let rail = node(
+                        col(0.)
+                            .position_absolute()
+                            .inset_left_px(4.)
+                            .inset_top_px(0.)
+                            .inset_bottom_px(0.)
+                            .width_px(1.5)
+                            .bg(c.line),
+                    );
+                    let dot = node(
+                        col(0.)
+                            .position_absolute()
+                            .inset_left_px(0.5)
+                            .inset_top_px(13.)
+                            .width_px(9.)
+                            .height_px(9.)
+                            .border_radius(4.5)
+                            .bg(c.line)
+                            .border(2., c.paper)
+                            .transition_colors()
+                            .duration_ms(150)
+                            .on_group_hover_with(move |s| s.bg(c.blue)),
+                    );
+                    let stamp = h.stamp.as_ref().map(|d| {
+                        Text(d.clone()).style(
+                            style(12., 520, c.muted)
+                                .font_family(MONO)
+                                .line_height_ratio(1.4)
+                                .on_group_hover_with(move |s| s.text_color(c.blue)),
+                        )
+                    });
+                    let content =
+                        node(col(3.).padding_left(22.).padding_y(7.)).children((stamp, label));
+                    node(
+                        col(0.)
+                            .position_relative()
+                            .group()
+                            .cursor(CursorKind::Pointer),
+                    )
+                    .aria(AriaProps::new().role(AriaRole::Link).label(h.label.clone()))
+                    .with(nativeview::ui::link_href_modifier(href))
+                    .children((rail, dot, content))
+                } else {
+                    node(col(0.).padding_y(6.).group().cursor(CursorKind::Pointer))
+                        .aria(AriaProps::new().role(AriaRole::Link).label(h.label.clone()))
+                        .with(nativeview::ui::link_href_modifier(href))
+                        .child(label)
                 }
-                Block::Code { language, source } => {
-                    self.prose(&format!("~~~{language}\n{source}\n~~~"))
-                }
-                Block::Demo(name) => self.demo(&name),
             })
             .collect::<Vec<_>>();
-        node(col(13.)).children(sections)
+        let top_text = if de { "Nach oben" } else { "Back to top" };
+        let to_top = node(
+            row(5.)
+                .margin_top(14.)
+                .padding_y(6.)
+                .group()
+                .cursor(CursorKind::Pointer),
+        )
+        .aria(AriaProps::new().role(AriaRole::Link).label(top_text))
+        .with(nativeview::ui::link_href_modifier("#top".to_owned()))
+        .children((
+            icon("up", 15., c.muted),
+            Text(top_text).style(
+                style(14., 480, c.muted)
+                    .transition_colors()
+                    .duration_ms(150)
+                    .on_group_hover_with(move |s| s.text_color(c.blue)),
+            ),
+        ));
+        node(
+            col(0.)
+                .position_sticky()
+                .inset_top_px(48.)
+                .at_with(MediaQuery::max_width(980), |m| m.display(Display::None)),
+        )
+        .children((
+            node(col(0.).margin_bottom(12.)).child(text(heading_label, 14., 640, c.ink)),
+            node(col(0.)).children(links),
+            to_top,
+        ))
     }
-    fn illustration(&self, path: &str, alt: &str) -> Node {
-        let side = if self.compact() { 190. } else { 305. };
-        let bg = if path.contains("/art/") {
-            self.ink.surface
+
+    fn reader_body(&self, article: Article<'_>, lang: &str, next_card: Node) -> Node {
+        let compact = self.compact();
+        let has_toc = article.headings.len() >= 2;
+        let toc = has_toc.then(|| self.toc(&article.headings, lang == "de"));
+        let prose_col = node(col(0.).width_pct(100.).max_width_px(707.))
+            .children((self.blocks(article), next_card));
+        if let Some(aside) = toc {
+            node(
+                TypedStyle::new()
+                    .display_grid()
+                    .grid_cols(vec![
+                        GridTrack::Px(202.),
+                        GridTrack::MinMax(GridTrackUnit::Px(0.), GridTrackUnit::Px(707.)),
+                    ])
+                    .column_gap(72.)
+                    .align_items(FlexAlign::FlexStart)
+                    .width_pct(100.)
+                    .padding_top(if compact { 32. } else { 56. })
+                    .at_with(MediaQuery::max_width(980), |m| {
+                        m.grid_cols(vec![GridTrack::MinMax(
+                            GridTrackUnit::Px(0.),
+                            GridTrackUnit::Px(720.),
+                        )])
+                        .column_gap(0.)
+                        .padding_top(36.)
+                    }),
+            )
+            .children((aside, prose_col))
         } else {
-            self.ink.paper
+            node(
+                col(0.)
+                    .width_pct(100.)
+                    .padding_top(if compact { 28. } else { 44. }),
+            )
+            .child(prose_col)
+        }
+    }
+
+    fn next(&self, label: &str, title_text: &str, path: &str) -> Node {
+        let c = self.ink;
+        let title_size = if self.compact() { 22. } else { 26. };
+        let title_view = Text(title_text.to_owned()).style(
+            style(title_size, 575, c.ink)
+                .line_height_ratio(1.23)
+                .letter_spacing(-title_size * 0.036)
+                .transition_colors()
+                .duration_ms(150)
+                .on_group_hover_with(move |h| h.text_color(c.blue)),
+        );
+        let arrow = node(
+            row(0.)
+                .transition_transform()
+                .duration_ms(180)
+                .on_group_hover_with(|h| h.translate(3., 0.)),
+        )
+        .child(icon("arrow", 26., c.muted));
+        let grid = node(
+            TypedStyle::new()
+                .display_grid()
+                .grid_cols(vec![GridTrack::Fr(1.), GridTrack::Auto])
+                .gap(24.)
+                .align_items(FlexAlign::Center)
+                .width_pct(100.)
+                .padding_top(30.),
+        )
+        .children((
+            node(col(6.)).children((text(label, 14., 500, c.muted), title_view)),
+            arrow,
+        ));
+        self.go(
+            title_text,
+            path,
+            col(0.).width_pct(100.).margin_top(48.).group(),
+            (line(c.line), grid),
+        )
+    }
+
+    fn code_card(&self, language: &str, code_source: &str) -> Node {
+        let copied = LocalSignal::new(false);
+        let copy_payload = code_source.to_owned();
+        let copy_icon = Show::new(
+            move || copied.get(),
+            move || icon("check", 15., rgb(0x95c7ff)),
+        );
+        let default_icon = Show::new(
+            move || !copied.get(),
+            move || icon("copy", 15., rgb(0xcacadd)),
+        );
+        let copy_btn = tap(
+            "Copy code",
+            row(0.)
+                .width_px(34.)
+                .height_px(34.)
+                .border_radius(8.)
+                .justify_content(FlexJustify::Center)
+                .transition_colors()
+                .duration_ms(150)
+                .on_hover_with(|h| h.bg(rgba(0xffffff, 26))),
+            (copy_icon, default_icon),
+            move || {
+                if let Some(client) =
+                    nativeview::app::use_direct_host().client::<DirectClipboardClient>()
+                {
+                    let _ = client.write_text(&copy_payload);
+                }
+                copied.set(true);
+            },
+        );
+        let toolbar = node(
+            spread()
+                .width_pct(100.)
+                .height_px(40.)
+                .padding_left(20.)
+                .padding_right(6.),
+        )
+        .children((
+            Text(language.to_owned()).style(
+                style(12., 500, rgb(0xcacadd))
+                    .font_family(MONO)
+                    .letter_spacing(0.),
+            ),
+            copy_btn,
+        ));
+        let body = node(
+            col(0.)
+                .width_pct(100.)
+                .padding_xy(22., 18.)
+                .overflow_x(Overflow::Auto),
+        )
+        .child(
+            Text(code_source.to_owned()).style(
+                TypedStyle::new()
+                    .font_size(14.)
+                    .font_weight(440)
+                    .text_color(rgb(0xe5e6f4))
+                    .font_family(MONO)
+                    .line_height_ratio(1.65)
+                    .white_space(WhiteSpace::Pre)
+                    .letter_spacing(0.),
+            ),
+        );
+        node(
+            col(0.)
+                .width_pct(100.)
+                .margin_y(10.)
+                .bg(rgb(0x1a1b24))
+                .border_radius(15.)
+                .overflow_clip(),
+        )
+        .children((toolbar, line(rgba(0xffffff, 31)), body))
+    }
+
+    fn method_note_card(&self, summary: &str, body_prose: Vec<String>) -> Node {
+        let c = self.ink;
+        let ui = self.clone();
+        let open = LocalSignal::new(false);
+        let chev_open = Show::new(
+            move || open.get(),
+            move || node(row(0.).rotate(180.)).child(icon("down", 16., c.blue)),
+        );
+        let chev_closed = Show::new(
+            move || !open.get(),
+            move || node(row(0.)).child(icon("down", 16., c.blue)),
+        );
+        let trigger = tap(
+            summary,
+            spread().width_pct(100.),
+            (
+                text(summary, 16., 590, c.ink),
+                node(row(0.)).children((chev_open, chev_closed)),
+            ),
+            move || open.set(!open.peek()),
+        );
+        let body = Show::new(
+            move || open.get(),
+            move || {
+                let views = body_prose.iter().map(|md| ui.prose(md)).collect::<Vec<_>>();
+                node(col(10.).padding_top(12.).width_pct(100.)).children(views)
+            },
+        );
+        node(
+            col(0.)
+                .width_pct(100.)
+                .margin_y(14.)
+                .padding_xy(21., 16.)
+                .border_radius(14.)
+                .bg(c.surface),
+        )
+        .children((trigger, body))
+    }
+
+    fn blocks(&self, article: Article<'_>) -> Node {
+        let c = self.ink;
+        let compact = self.compact();
+        let mut sections: Vec<AnyView> = Vec::new();
+        let mut iter = article.blocks.into_iter().peekable();
+        let mut first_heading = true;
+
+        while let Some(b) = iter.next() {
+            match b {
+                Block::Video(clip) => sections.push(any(self.video(clip))),
+                Block::Prose(markdown) => sections.push(self.prose(markdown)),
+                Block::Markup(markup) => {
+                    if markup.contains("method-note") {
+                        static SUMMARY: LazyLock<Regex> = LazyLock::new(|| {
+                            Regex::new(r"(?s)<summary[^>]*>(.*?)</summary>").unwrap()
+                        });
+                        let summary_label = SUMMARY
+                            .captures(markup)
+                            .map(|cap| decode_entities(&strip_tags(&cap[1])))
+                            .unwrap_or_else(|| "Method note".to_owned());
+                        let mut inner_prose: Vec<String> = Vec::new();
+                        if markup.contains("</details>") {
+                            let after = markup
+                                .split_once("</summary>")
+                                .map(|(_, rest)| rest)
+                                .unwrap_or("")
+                                .replace("</details>", "");
+                            let trimmed = after.trim();
+                            if !trimmed.is_empty() {
+                                inner_prose.push(trimmed.to_owned());
+                            }
+                        } else {
+                            for next_b in iter.by_ref() {
+                                match next_b {
+                                    Block::Markup(m) if m.contains("</details>") => break,
+                                    Block::Prose(md) => inner_prose.push(md.to_owned()),
+                                    Block::Markup(m) => {
+                                        let t = decode_entities(&strip_tags(m));
+                                        if !t.is_empty() {
+                                            inner_prose.push(t);
+                                        }
+                                    }
+                                    Block::Code { language, source } => {
+                                        inner_prose.push(format!("~~~{language}\n{source}\n~~~"));
+                                    }
+                                    Block::Heading(h) => {
+                                        inner_prose.push(format!("### {}", h.label))
+                                    }
+                                    Block::Video(_) | Block::Demo(_) => {}
+                                }
+                            }
+                        }
+                        sections.push(any(self.method_note_card(&summary_label, inner_prose)));
+                    } else if markup.trim() == "</details>" {
+                        continue;
+                    } else {
+                        sections.push(self.raw_block(markup));
+                    }
+                }
+                Block::Heading(h) => {
+                    let is_h2 = h.level == 2;
+                    let size = if is_h2 {
+                        if compact { 25. } else { 30. }
+                    } else {
+                        22.
+                    };
+                    let top_pad = if is_h2 {
+                        if first_heading && sections.is_empty() {
+                            0.
+                        } else {
+                            40.
+                        }
+                    } else {
+                        28.
+                    };
+                    first_heading = false;
+                    let date = h.stamp.as_ref().map(|d| {
+                        Text(d.clone()).style(
+                            style(15., 520, c.blue)
+                                .font_family(MONO)
+                                .line_height_ratio(1.4),
+                        )
+                    });
+                    let heading_view = Text(h.label.clone())
+                        .style(
+                            style(size, 580, c.ink)
+                                .line_height_ratio(1.21)
+                                .letter_spacing(-size * if is_h2 { 0.04 } else { 0.026 }),
+                        )
+                        .aria(AriaProps::new().role(AriaRole::Heading).level(h.level));
+                    sections.push(any(node(col(8.).padding_top(top_pad).width_pct(100.))
+                        .test_id(format!("section-{}", h.id))
+                        .children((date, heading_view))));
+                }
+                Block::Code { language, source } => {
+                    sections.push(any(self.code_card(&language, &source)));
+                }
+                Block::Demo(name) => sections.push(self.demo(&name)),
+            }
+        }
+        node(col(14.).width_pct(100.)).children(sections)
+    }
+
+    fn illustration(&self, path: &str, alt: &str) -> Node {
+        let c = self.ink;
+        let side = if self.compact() { 200. } else { 320. };
+        let bg = if path.contains("/art/") {
+            c.surface
+        } else {
+            c.paper
         };
-        let s = col(0.)
+        let thumb_style = col(0.)
             .height_px(side)
             .width_pct(100.)
             .border_radius(13.)
-            .overflow(Overflow::Hidden)
+            .border(1., c.line)
+            .overflow_clip()
             .bg(bg);
-        let large = LocalSignal::new(false);
+        let open = LocalSignal::new(false);
         let url = path.to_owned();
-        let title = alt.to_owned();
-        let preview = nativeview::view::Match::new(
-            move || large.get(),
-            move |&open| {
-                image(
-                    &url,
-                    &title,
-                    s.clone().height_px(if open { side * 2. } else { side }),
+        let title_str = alt.to_owned();
+        let trigger = tap(
+            alt,
+            col(0.).width_pct(100.),
+            image(&url, &title_str, thumb_style, ImageFit::Contain),
+            move || open.set(true),
+        );
+        let overlay_url = path.to_owned();
+        let overlay_alt = alt.to_owned();
+        let lightbox = Show::new(
+            move || open.get(),
+            move || {
+                let close_btn = tap(
+                    "Close image",
+                    row(6.)
+                        .padding_xy(14., 8.)
+                        .border_radius(20.)
+                        .bg(rgb(0xffffff)),
+                    (
+                        icon("close", 16., rgb(0x15151a)),
+                        text("Close", 14., 560, rgb(0x15151a)),
+                    ),
+                    move || open.set(false),
+                );
+                let full_img = image(
+                    &overlay_url,
+                    &overlay_alt,
+                    col(0.)
+                        .width_pct(90.)
+                        .height_pct(78.)
+                        .border_radius(10.)
+                        .overflow_clip(),
                     ImageFit::Contain,
+                );
+                node(
+                    col(14.)
+                        .position_fixed()
+                        .inset_top_px(0.)
+                        .inset_right_px(0.)
+                        .inset_bottom_px(0.)
+                        .inset_left_px(0.)
+                        .z_index(100)
+                        .bg(rgba(0x08090c, 204))
+                        .backdrop_blur(8.)
+                        .align_items(FlexAlign::Center)
+                        .justify_content(FlexJustify::Center)
+                        .padding(24.),
                 )
+                .children((close_btn, full_img))
             },
         );
-        tap(alt, col(0.).width_pct(100.), preview, move || {
-            large.set(!large.peek())
-        })
+        node(col(0.).width_pct(100.)).children((trigger, lightbox))
     }
-    fn raw_block(&self, markup: &str) -> AnyView {
+
+    fn figure_card(&self, item: &str) -> Option<Node> {
         static IMAGE: LazyLock<Regex> =
             LazyLock::new(|| Regex::new(r#"<img [^>]*src="([^"]+)"[^>]*>"#).unwrap());
         static ALT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"alt="([^"]*)""#).unwrap());
+        static CAPTION: LazyLock<Regex> =
+            LazyLock::new(|| Regex::new(r"(?s)<figcaption[^>]*>(.*?)</figcaption>").unwrap());
         static LINK: LazyLock<Regex> =
             LazyLock::new(|| Regex::new(r#"(?s)<a [^>]*href="([^"]+)"[^>]*>(.*?)</a>"#).unwrap());
-        let mut parts: Vec<AnyView> = vec![];
-        for item in markup.split("</figure>") {
-            let mut alt = "Image";
-            for capture in IMAGE.captures_iter(item) {
-                let src = &capture[1];
-                alt = ALT
-                    .captures(capture.get(0).unwrap().as_str())
-                    .and_then(|v| v.get(1))
-                    .map_or("Image", |v| v.as_str());
-                if has_asset(src) {
-                    parts.push(any(self.illustration(src, alt)))
-                } else {
-                    parts.push(any(self.link(alt, src)))
-                }
+
+        let mut parts: Vec<AnyView> = Vec::new();
+        let mut alt = "Image";
+        for capture in IMAGE.captures_iter(item) {
+            let src = &capture[1];
+            alt = ALT
+                .captures(capture.get(0).unwrap().as_str())
+                .and_then(|v| v.get(1))
+                .map_or("Image", |v| v.as_str());
+            if has_asset(src) {
+                parts.push(any(self.illustration(src, alt)));
+            } else {
+                parts.push(any(self.link(alt, src)));
             }
-            let mut copy = strip_tags(&LINK.replace_all(&item.replace("</span><span>", " · "), ""));
+        }
+        let mut shown = std::collections::BTreeSet::new();
+        let mut links: Vec<(&str, String)> = Vec::new();
+        for a in LINK.captures_iter(item) {
+            let href = a.get(1).unwrap().as_str();
+            if !shown.insert(href) {
+                continue;
+            }
+            let label = decode_entities(&strip_tags(&a[2]));
+            links.push((href, label));
+        }
+        if let Some(cap) = CAPTION.captures(item) {
+            let raw_cap = &cap[1];
+            let caption_text = decode_entities(&strip_tags(raw_cap));
+            let non_link_text = decode_entities(&strip_tags(&LINK.replace_all(raw_cap, "")));
+            let matches_link = links
+                .iter()
+                .any(|(_, label)| label.trim() == caption_text.trim());
+            if !caption_text.is_empty() && !non_link_text.trim().is_empty() && !matches_link {
+                parts.push(any(Text(caption_text)
+                    .style(style(14., 450, self.ink.muted).line_height_ratio(1.48))));
+            }
+        } else {
+            let copy = decode_entities(&strip_tags(
+                &LINK.replace_all(&item.replace("</span><span>", " · "), ""),
+            ));
             if !copy.is_empty() {
-                copy = copy.replace("&amp;", "&").replace("&nbsp;", " ");
-                parts.push(any(self.small(copy)));
-            }
-            let mut shown = std::collections::BTreeSet::new();
-            for a in LINK.captures_iter(item) {
-                if !shown.insert(a.get(1).unwrap().as_str()) {
-                    continue;
-                }
-                let label = strip_tags(&a[2]);
                 parts.push(any(
-                    self.link(if label.is_empty() { alt } else { &label }, &a[1])
+                    Text(copy).style(style(14., 450, self.ink.muted).line_height_ratio(1.48))
                 ));
             }
         }
+        for (href, label) in links {
+            parts.push(any(
+                self.link(if label.is_empty() { alt } else { &label }, href)
+            ));
+        }
+        if parts.is_empty() {
+            None
+        } else {
+            Some(node(col(10.).width_pct(100.)).children(parts))
+        }
+    }
+
+    fn raw_block(&self, markup: &str) -> AnyView {
+        let c = self.ink;
+        if markup.contains("class=\"formula\"") {
+            let expr = decode_entities(&strip_tags(markup));
+            let size = if self.compact() { 16. } else { 20. };
+            return any(node(
+                col(0.)
+                    .width_pct(100.)
+                    .margin_y(12.)
+                    .padding(22.)
+                    .border_radius(11.)
+                    .bg(c.surface)
+                    .align_items(FlexAlign::Center),
+            )
+            .child(
+                Text(expr).style(
+                    style(size, 500, c.ink)
+                        .font_family(MONO)
+                        .text_align(TextAlign::Center)
+                        .line_height_ratio(1.4),
+                ),
+            ));
+        }
+        if markup.contains("class=\"archive-line\"") {
+            static SPAN: LazyLock<Regex> =
+                LazyLock::new(|| Regex::new(r"(?s)<span[^>]*>(.*?)</span>").unwrap());
+            let spans: Vec<String> = SPAN
+                .captures_iter(markup)
+                .map(|cap| decode_entities(&strip_tags(&cap[1])))
+                .collect();
+            let left = spans.first().cloned().unwrap_or_default();
+            let right = spans.get(1).cloned().unwrap_or_default();
+            return any(node(col(0.).width_pct(100.).margin_y(16.)).children((
+                line(c.ink),
+                node(
+                    spread()
+                        .width_pct(100.)
+                        .padding_y(15.)
+                        .flex_wrap(FlexWrap::Wrap),
+                )
+                .children((text(left, 17., 595, c.ink), text(right, 14., 450, c.muted))),
+                line(c.ink),
+            )));
+        }
+        if markup.contains("class=\"original-source\"") {
+            static PARA: LazyLock<Regex> =
+                LazyLock::new(|| Regex::new(r"(?s)<p[^>]*>(.*?)</p>").unwrap());
+            static LINK: LazyLock<Regex> = LazyLock::new(|| {
+                Regex::new(r#"(?s)<a [^>]*href="([^"]+)"[^>]*>(.*?)</a>"#).unwrap()
+            });
+            let para = PARA
+                .captures(markup)
+                .map(|cap| decode_entities(&strip_tags(&cap[1])))
+                .unwrap_or_default();
+            let link_node = LINK.captures(markup).map(|cap| {
+                let href = &cap[1];
+                let label = decode_entities(&strip_tags(&cap[2].replace("<span>", " · ")));
+                self.link(&label, href)
+            });
+            return any(node(
+                col(12.)
+                    .width_pct(100.)
+                    .margin_top(24.)
+                    .padding(22.)
+                    .border_radius(14.)
+                    .bg(c.surface),
+            )
+            .children((
+                (!para.is_empty())
+                    .then(|| Text(para).style(style(15., 440, c.mid).line_height_ratio(1.55))),
+                link_node,
+            )));
+        }
+        if markup.contains("class=\"source-grid\"") {
+            let cards = markup
+                .split("</figure>")
+                .filter_map(|item| self.figure_card(item))
+                .collect::<Vec<_>>();
+            if !cards.is_empty() {
+                return any(node(
+                    TypedStyle::new()
+                        .display_grid()
+                        .grid_cols(grid_repeat(2))
+                        .gap(22.)
+                        .width_pct(100.)
+                        .margin_y(14.)
+                        .at_with(MediaQuery::max_width(750), |m| m.grid_cols(grid_repeat(1))),
+                )
+                .children(cards));
+            }
+        }
+        let parts: Vec<Node> = markup
+            .split("</figure>")
+            .filter_map(|item| self.figure_card(item))
+            .collect();
         if parts.is_empty() {
             AnyView::empty()
         } else {
-            any(node(col(7.)).children(parts))
+            any(node(col(14.).width_pct(100.)).children(parts))
         }
     }
 }

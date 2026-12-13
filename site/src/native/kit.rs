@@ -14,6 +14,9 @@ pub type Color = ColorRgba;
 pub const fn rgb(value: u32) -> Color {
     Color::rgb((value >> 16) as u8, (value >> 8) as u8, value as u8)
 }
+pub const fn rgba(value: u32, alpha: u8) -> Color {
+    Color::rgba((value >> 16) as u8, (value >> 8) as u8, value as u8, alpha)
+}
 #[derive(Clone, Copy)]
 pub struct Palette {
     pub paper: Color,
@@ -22,18 +25,21 @@ pub struct Palette {
     pub muted: Color,
     pub line: Color,
     pub surface: Color,
+    pub card: Color,
     pub blue: Color,
     pub orange: Color,
 }
 impl Palette {
     pub fn new(dark: bool) -> Self {
-        let [paper, ink, mid, muted, line, surface, blue, orange] = if dark {
+        let [paper, ink, mid, muted, line, surface, card, blue, orange] = if dark {
             [
-                0x141416, 0xf7f6f5, 0xcfced2, 0xacabb3, 0x343439, 0x202023, 0x91a5ff, 0xff7959,
+                0x141416, 0xf7f6f5, 0xcfced2, 0xa19fa7, 0x343439, 0x202023, 0x17171b, 0x91a5ff,
+                0xff7959,
             ]
         } else {
             [
-                0xfdfdfc, 0x1b1b1d, 0x46464c, 0x65656d, 0xe4e4e5, 0xf4f4f3, 0x314ff5, 0xff592f,
+                0xfdfdfc, 0x1b1b1d, 0x46464c, 0x6b6b72, 0xe4e4e5, 0xf4f4f3, 0xffffff, 0x314ff5,
+                0xff592f,
             ]
         }
         .map(rgb);
@@ -44,6 +50,7 @@ impl Palette {
             muted,
             line,
             surface,
+            card,
             blue,
             orange,
         }
@@ -89,7 +96,7 @@ pub fn text(value: impl Into<String>, size: f32, weight: u16, color: Color) -> T
     Text(value.into()).style(style(size, weight, color))
 }
 pub fn title(value: &str, size: f32, color: Color) -> TextView {
-    text(value, size, 660, color).aria(
+    Text(value.to_owned()).style(style(size, 660, color)).aria(
         AriaProps::new()
             .role(AriaRole::Heading)
             .level(if size > 32. { 1u8 } else { 2u8 }),
@@ -210,24 +217,70 @@ impl Ui {
         text(t, 14., 480, self.ink.muted)
     }
     pub fn section_title(&self, t: &str) -> TextView {
-        title(t, if self.compact() { 23. } else { 27. }, self.ink.ink)
+        title(t, if self.compact() { 23. } else { 28. }, self.ink.ink)
     }
-    pub fn page_title(&self, t: &str) -> TextView {
-        title(t, if self.compact() { 35. } else { 44. }, self.ink.ink)
+    pub fn page_title(&self, t: &str) -> Node {
+        let size = if self.compact() { 44. } else { 64. };
+        let heading_style = style(size, 595, self.ink.ink)
+            .line_height_ratio(1.04)
+            .letter_spacing(-size * 0.055);
+        let aria = AriaProps::new()
+            .role(AriaRole::Heading)
+            .level(1u8)
+            .label(t.to_owned());
+        if let Some(stem) = t.strip_suffix('.') {
+            node(row(0.).align_items(FlexAlign::FlexEnd))
+                .children((
+                    Text(stem.to_owned()).style(heading_style.clone()),
+                    Text(".").style(heading_style.text_color(self.ink.blue)),
+                ))
+                .aria(aria)
+        } else {
+            node(row(0.).align_items(FlexAlign::FlexEnd))
+                .child(Text(t.to_owned()).style(heading_style))
+                .aria(aria)
+        }
     }
     pub fn button(&self, label: &str, active: bool, action: impl Fn() + 'static) -> Node {
         let p = self.ink;
-        let s = row(5.)
-            .padding_xy(13., 10.)
+        let mut s = row(5.)
+            .padding_xy(15., 10.)
             .min_height_px(38.)
-            .border_radius(22.)
-            .bg(if active { p.ink } else { p.surface });
+            .border_radius(30.)
+            .transition_colors()
+            .duration_ms(150);
+        if active {
+            s = s.bg(p.ink);
+        } else {
+            s = s.bg(p.surface).on_hover_with(move |h| h.bg(p.line));
+        }
         tap(
             label,
             s,
-            text(label, 14., 550, if active { p.paper } else { p.ink }),
+            text(label, 14., 540, if active { p.paper } else { p.mid }),
             action,
         )
+    }
+    pub fn pill_link(&self, label: &str, path: &str) -> Node {
+        let c = self.ink;
+        let s = row(9.)
+            .padding_xy(19., 12.)
+            .min_height_px(43.)
+            .border_radius(50.)
+            .bg(c.ink)
+            .group()
+            .transition_all()
+            .duration_ms(160)
+            .on_hover_with(move |h| h.bg(c.blue))
+            .on_active_with(|a| a.scale_xy(0.96, 0.96));
+        let arrow = node(
+            row(0.)
+                .transition_transform()
+                .duration_ms(180)
+                .on_group_hover_with(|h| h.translate(3., 0.)),
+        )
+        .child(icon("arrow", 15., c.paper));
+        self.go(label, path, s, (text(label, 14., 560, c.paper), arrow))
     }
     pub fn go(
         &self,

@@ -54,7 +54,9 @@ fn wasm_opt(input: &Path, output: &Path) {
         let _ = fs::remove_file(output);
     }
 }
-fn split_route_chunks(bg_wasm: &Path, dir: &Path) -> Option<(Vec<u8>, Vec<(String, Vec<u8>)>)> {
+type SplitRouteChunks = (Vec<u8>, Vec<(String, Vec<u8>)>);
+
+fn split_route_chunks(bg_wasm: &Path, dir: &Path) -> Option<SplitRouteChunks> {
     let objdump = Command::new("wasm-objdump")
         .args(["-j", "name", "-x"])
         .arg(bg_wasm)
@@ -75,10 +77,15 @@ fn split_route_chunks(bg_wasm: &Path, dir: &Path) -> Option<(Vec<u8>, Vec<(Strin
         let Some((name, _)) = rest.rsplit_once('>') else {
             continue;
         };
-        // Never split `core`/`alloc`/`std` monomorphizations: LLVM ICF folds identical
-        // `Vec<T>`/`drop_in_place<T>` instantiations across unrelated types in `primary`.
+        // Never split `core`/`alloc`/`std` or framework generic monomorphizations:
+        // LLVM ICF folds identical instantiations (e.g. `Match<String, _>`, `Vec<T>`,
+        // `drop_in_place<T>`) across unrelated chunks and `primary`.
         let bare = name.trim_start_matches('<');
-        if bare.starts_with("core[") || bare.starts_with("alloc[") || bare.starts_with("std[") {
+        let own_crate = bare.starts_with("portfolio[")
+            || bare.starts_with("nativeview_markdown[")
+            || bare.starts_with("nativeview_mdx[")
+            || bare.starts_with("limn[");
+        if !own_crate {
             continue;
         }
         if [
@@ -126,7 +133,11 @@ fn split_route_chunks(bg_wasm: &Path, dir: &Path) -> Option<(Vec<u8>, Vec<(Strin
         }
     }
     let mut sections = Vec::new();
-    for (label, list) in [("reader", &reader), ("stats", &stats), ("projects", &projects)] {
+    for (label, list) in [
+        ("reader", &reader),
+        ("stats", &stats),
+        ("projects", &projects),
+    ] {
         if !list.is_empty() {
             sections.push(format!("{label}\n{}", list.join("\n")));
         }
@@ -138,27 +149,23 @@ fn split_route_chunks(bg_wasm: &Path, dir: &Path) -> Option<(Vec<u8>, Vec<(Strin
     fs::write(&manifest, format!("{}\n", sections.join("\n\n"))).ok()?;
     let primary = dir.join("primary.wasm");
     let prefix = dir.join("chunk-");
-    let status = Command::new(
-        std::env::var_os("WASM_SPLIT").unwrap_or_else(|| "wasm-split".into()),
-    )
-    .args([
-        "--multi-split",
-        "--manifest",
-    ])
-    .arg(&manifest)
-    .arg("-o")
-    .arg(&primary)
-    .arg("--out-prefix")
-    .arg(&prefix)
-    .args([
-        "--enable-bulk-memory",
-        "--enable-nontrapping-float-to-int",
-        "--enable-sign-ext",
-        "--enable-mutable-globals",
-    ])
-    .arg(bg_wasm)
-    .status()
-    .ok()?;
+    let status =
+        Command::new(std::env::var_os("WASM_SPLIT").unwrap_or_else(|| "wasm-split".into()))
+            .args(["--multi-split", "--manifest"])
+            .arg(&manifest)
+            .arg("-o")
+            .arg(&primary)
+            .arg("--out-prefix")
+            .arg(&prefix)
+            .args([
+                "--enable-bulk-memory",
+                "--enable-nontrapping-float-to-int",
+                "--enable-sign-ext",
+                "--enable-mutable-globals",
+            ])
+            .arg(bg_wasm)
+            .status()
+            .ok()?;
     if !status.success() || !primary.is_file() {
         return None;
     }
@@ -279,7 +286,9 @@ impl Bindings {
             }
         } else {
             let mut chunk_entries = Vec::new();
-            let mut ph_lines = String::from("const __nvPh=new Proxy({},{get:(_,n)=>()=>{throw new Error('unloaded wasm chunk: '+String(n));}});");
+            let mut ph_lines = String::from(
+                "const __nvPh=new Proxy({},{get:(_,n)=>()=>{throw new Error('unloaded wasm chunk: '+String(n));}});",
+            );
             for (name, bytes) in &self.chunks {
                 let url = asset(dir, &format!("chunk-{name}.wasm"), bytes)?;
                 chunk_entries.push(format!("{name}:'{url}'"));

@@ -355,19 +355,22 @@ impl Host for Ui {
     }
     fn frame(&self, page: &Page<'_>, parts: Vec<AnyView>) -> AnyView {
         let compact = self.compact();
-        let reader = page.article() || page.route == Route::About;
         let intro = (page.route == Route::Writing)
             .then(|| node(col(10.)).children((self.page_title("Writing."), self.body(WRITING))));
-        let max_width = if reader { 812. } else { 1080. };
+        let max_width = if page.route == Route::About {
+            812.
+        } else {
+            1120.
+        };
         let pad = match self.width {
             SizeClass::Compact => 20.,
             SizeClass::Medium => 32.,
-            SizeClass::Expanded => 50.,
+            SizeClass::Expanded => 48.,
         };
-        let page_style = col(if compact { 30. } else { 42. })
+        let page_style = col(if compact { 36. } else { 58. })
             .width_pct(100.)
             .max_width_px(max_width)
-            .padding_xy(pad, if compact { 22. } else { 38. });
+            .padding_xy(pad, if compact { 20. } else { 28. });
         let content = node(page_style).children((intro, parts, self.footer()));
         self.window(self.navigation(page), content, "page-scroll")
     }
@@ -398,7 +401,7 @@ impl Ui {
                     .height_pct(100.)
                     .align_items(FlexAlign::Center),
             )
-            .children((header, line(self.ink.line), scroll));
+            .children((header, scroll));
         any(SafeArea::new()
             .edges(SafeAreaEdges::TOP | SafeAreaEdges::HORIZONTAL)
             .nv_style(col(0.).width_pct(100.).height_pct(100.).bg(self.ink.paper))
@@ -408,17 +411,28 @@ impl Ui {
         let state = self.state;
         let c = self.ink;
         let compact = self.compact();
-        let gap = if compact { 3. } else { 16. };
+        let gap = if compact { 8. } else { 34. };
         let back = !state.back.with_untracked(Vec::is_empty);
+        let mark_size = if compact { 28. } else { 39. };
         let mark = if back {
             icon("back", 22., c.blue)
         } else {
             let svg = nativeview_svg_macros::svg_picture!("media/brand/personal.svg");
-            vector(svg, col(0.).width_px(26.).height_px(26.), Some(c.blue))
+            vector(
+                svg,
+                col(0.).width_px(mark_size).height_px(mark_size),
+                Some(c.blue),
+            )
         };
         let start = tap(
             if back { "Go back" } else { "Home" },
-            row(4.).padding(5.),
+            row(0.)
+                .width_px(45.)
+                .height_px(45.)
+                .justify_content(FlexJustify::Center)
+                .transition_transform()
+                .duration_ms(400)
+                .on_hover_with(|h| h.rotate(-8.)),
             mark,
             move || {
                 if back {
@@ -434,18 +448,25 @@ impl Ui {
             .skip(usize::from(compact))
             .map(|(name, path)| {
                 let active = name == page.nav;
-                let s = col(5.).padding_xy(if compact { 3. } else { 8. }, 9.);
+                let s = col(6.)
+                    .padding_xy(if compact { 4. } else { 2. }, 10.)
+                    .transition_colors()
+                    .duration_ms(150);
                 let label = text(
                     name,
-                    if compact { 13. } else { 15. },
-                    if active { 650 } else { 480 },
+                    if compact { 14. } else { 15. },
+                    if active { 620 } else { 500 },
                     if active { c.ink } else { c.mid },
                 );
                 let border = node(
                     col(0.)
                         .height_px(2.)
-                        .bg(if active { c.blue } else { c.paper })
-                        .border_radius(1.),
+                        .bg(if active {
+                            c.ink
+                        } else {
+                            ColorRgba::TRANSPARENT
+                        })
+                        .border_radius(2.),
                 );
                 self.go(name, path, s, (label, border))
                     .test_id(format!("nav-{}", name.to_lowercase()))
@@ -455,9 +476,9 @@ impl Ui {
         let inbox = Some(
             tap(
                 "Inbox",
-                col(5.).padding_xy(if compact { 3. } else { 11. }, 9.),
+                col(6.).padding_xy(if compact { 4. } else { 2. }, 10.),
                 (
-                    text("Inbox", if compact { 13. } else { 15. }, 600, c.blue),
+                    text("Inbox", if compact { 14. } else { 15. }, 600, c.blue),
                     node(col(0.).height_px(2.)),
                 ),
                 move || state.inbox.open(),
@@ -468,30 +489,47 @@ impl Ui {
         let inbox: Option<Node> = None;
         let theme = tap(
             "Toggle theme",
-            row(0.).padding(8.),
-            icon(if state.dark.peek() { "sun" } else { "moon" }, 19., c.ink),
+            row(0.)
+                .width_px(40.)
+                .height_px(40.)
+                .justify_content(FlexJustify::Center)
+                .border_radius(20.)
+                .transition_colors()
+                .duration_ms(150)
+                .on_hover_with(move |h| h.bg(c.surface))
+                .on_active_with(|a| a.scale_xy(0.92, 0.92)),
+            icon(if state.dark.peek() { "sun" } else { "moon" }, 19., c.mid),
             move || state.dark.set(!state.dark.peek()),
         )
         .test_id("theme");
         let email =
-            (!compact).then(|| self.link("Get in touch", &format!("mailto:{}", crate::MAIL)));
-        let bar = node(spread().max_width_px(1080.).width_pct(100.).padding_xy(
-            if compact { 11. } else { 34. },
-            if compact { 7. } else { 13. },
-        ))
-        .children((
-            start,
-            node(row(gap)).children((nav, inbox)),
-            node(row(14.)).children((theme, email)),
-        ));
+            (!compact).then(|| self.pill_link("Get in touch", &format!("mailto:{}", crate::MAIL)));
+        let pad_x = match self.width {
+            SizeClass::Compact => 16.,
+            SizeClass::Medium => 32.,
+            SizeClass::Expanded => 48.,
+        };
+        let left_group = node(row(if compact { 10. } else { 44. }))
+            .children((start, node(row(gap)).children((nav, inbox))));
+        let bar = node(
+            spread()
+                .max_width_px(1120.)
+                .width_pct(100.)
+                .height_px(if compact { 60. } else { 94. })
+                .padding_x(pad_x),
+        )
+        .children((left_group, node(row(16.)).children((theme, email))));
         node(col(0.).width_pct(100.).align_items(FlexAlign::Center)).child(bar)
     }
     fn footer(&self) -> Node {
-        node(col(14.).padding_y(20.)).children((
+        node(col(18.).padding_y(36.)).children((
             line(self.ink.line),
-            self.section_title(SIGN_OFF),
-            self.body(CONTACT),
-            self.link(crate::MAIL, &format!("mailto:{}", crate::MAIL)),
+            node(col(14.).padding_top(24.)).children((
+                self.section_title(SIGN_OFF),
+                self.body(CONTACT),
+                node(row(0.).padding_top(6.))
+                    .child(self.pill_link(crate::MAIL, &format!("mailto:{}", crate::MAIL))),
+            )),
         ))
     }
 }
