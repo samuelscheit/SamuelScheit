@@ -1,0 +1,5 @@
+dist/
+preview/
+github-profile/
+.build-*/
+artwork/*.png

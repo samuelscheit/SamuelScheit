@@ -1,0 +1,14 @@
+[app]
+name = "Samuel Scheit"
+id = "com.samuelscheit.portfolio"
+executable = "SamuelScheit"
+icon = "icon.svg"
+width = 1080
+height = 840
+url_schemes = ["scheit"]
+
+[app.shell]
+macos = "macos"
+android = "compose"
+linux = "gtk"
+windows = "windows"

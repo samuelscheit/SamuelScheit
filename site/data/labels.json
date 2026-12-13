@@ -1,0 +1,91 @@
+{
+  "models": [
+    [
+      "claude-opus-5-5",
+      "Opus 5.5"
+    ],
+    [
+      "claude-sonnet-5-5",
+      "Sonnet 5.5"
+    ],
+    [
+      "claude-haiku",
+      "Haiku"
+    ],
+    [
+      "claude-fable",
+      "Fable"
+    ],
+    [
+      "claude-opus",
+      "Opus"
+    ],
+    [
+      "claude-sonnet",
+      "Sonnet"
+    ],
+    [
+      "gpt-5[.-]5",
+      "GPT-5.5"
+    ],
+    [
+      "gpt-5[.-]6",
+      "GPT-5.6"
+    ],
+    [
+      "gpt-6",
+      "GPT-6"
+    ],
+    [
+      "gpt-5",
+      "GPT-5"
+    ],
+    [
+      "gemini",
+      "Gemini"
+    ]
+  ],
+  "languages": [
+    "Bash",
+    "C",
+    "C#",
+    "C++",
+    "CSS",
+    "Dart",
+    "Docker",
+    "Go",
+    "GraphQL",
+    "HTML",
+    "JSON",
+    "JSX",
+    "Java",
+    "JavaScript",
+    "Kotlin",
+    "LaTeX",
+    "Lean4",
+    "Lua",
+    "Markdown",
+    "OCaml",
+    "Objective-C",
+    "PHP",
+    "Python",
+    "Ruby",
+    "Rust",
+    "SCSS",
+    "SQL",
+    "Shell Script",
+    "Svelte",
+    "Swift",
+    "TSX",
+    "TeX",
+    "TypeScript",
+    "Vue.js",
+    "YAML",
+    "Zig"
+  ],
+  "categories": {
+    "AI Coding": "AI coding",
+    "Coding": "Coding",
+    "Browsing": "Browsing"
+  }
+}

@@ -1,0 +1,3 @@
+[env]
+# The collector and all public timestamps use Berlin civil time.
+CHRONO_TZ_TIMEZONE_FILTER = "^Europe/Berlin$"
