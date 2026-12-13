@@ -286,11 +286,24 @@ fn selected(data: &Activity) -> Options {
     s.all_projects = u.hash().starts_with("#project-");
     s
 }
+fn activity_source() -> Option<String> {
+    if let Some(link) = get("[data-activity-source]") {
+        let href = link.attr("href");
+        if !href.is_empty() {
+            return Some(href);
+        }
+    }
+    get("meta[name=activity-source]")
+        .map(|m| m.attr("content"))
+        .filter(|s| !s.is_empty())
+}
 fn request(initial: bool) {
     if get("#new-sample").is_some() {
         return;
     }
-    let src = one("[data-activity-source]").attr("href");
+    let Some(src) = activity_source() else {
+        return;
+    };
     let script = document().create_element("script").unwrap();
     script.set_id("new-sample");
     let sep = if src.contains('?') { '&' } else { '?' };
@@ -318,15 +331,10 @@ pub fn mount() {
     let Some(region) = get("[data-activity]") else {
         return;
     };
-    let Some(source) = get("[data-activity-source]") else {
+    let Some(source) = activity_source() else {
         return;
     };
-    let base = source
-        .attr("href")
-        .split("activity-data.js")
-        .next()
-        .unwrap()
-        .to_string();
+    let base = source.split("activity-data.js").next().unwrap().to_string();
     let panel = LocalSignal::new(Panel {
         key: region.attr("data-activity"),
         base,

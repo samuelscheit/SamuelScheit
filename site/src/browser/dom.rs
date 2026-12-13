@@ -1,12 +1,16 @@
 //! Progressive enhancement on the already mounted, server-rendered page. Event
 //! delegation keeps a constant number of listeners as the user changes graphs.
 use nativeview_reactive::ReactiveRuntime;
+use std::cell::RefCell;
 use wasm_bindgen::{JsCast, JsValue, closure::Closure};
 use web_sys::{
     Document, Element, Event, EventTarget, FocusOptions, HtmlElement, ScrollIntoViewOptions,
     ScrollLogicalPosition, Url, Window,
 };
-thread_local! {static RUNTIME:ReactiveRuntime=ReactiveRuntime::new_auto();}
+thread_local! {
+    static RUNTIME: ReactiveRuntime = ReactiveRuntime::new_auto();
+    static PAGE_CLEANUPS: RefCell<Vec<Box<dyn FnOnce()>>> = const { RefCell::new(Vec::new()) };
+}
 pub fn run(f: impl FnOnce()) {
     RUNTIME.with(|runtime| runtime.run(f))
 }
@@ -31,13 +35,32 @@ pub fn target(e: &Event) -> Option<Element> {
 pub fn all(sel: &str) -> Vec<Element> {
     root().many(sel)
 }
+pub fn on_global(object: &EventTarget, event: &str, f: impl Fn(Event) + 'static) {
+    let cb = Closure::wrap(Box::new(move |e: Event| run(|| f(e))) as Box<dyn FnMut(Event)>);
+    object
+        .add_event_listener_with_callback(event, cb.as_ref().unchecked_ref())
+        .unwrap();
+    let _ = cb.into_js_value();
+}
 pub fn on(object: &EventTarget, event: &str, f: impl Fn(Event) + 'static) {
     let cb = Closure::wrap(Box::new(move |e: Event| run(|| f(e))) as Box<dyn FnMut(Event)>);
     object
         .add_event_listener_with_callback(event, cb.as_ref().unchecked_ref())
         .unwrap();
-    // The target holds the JS callback for exactly its own lifetime.
-    let _ = cb.into_js_value();
+    let target = object.clone();
+    let name = event.to_owned();
+    PAGE_CLEANUPS.with(|list| {
+        list.borrow_mut().push(Box::new(move || {
+            let _ = target.remove_event_listener_with_callback(&name, cb.as_ref().unchecked_ref());
+            drop(cb);
+        }));
+    });
+}
+pub fn reset_page() {
+    let cleanups = PAGE_CLEANUPS.with(|list| std::mem::take(&mut *list.borrow_mut()));
+    for cleanup in cleanups {
+        cleanup();
+    }
 }
 pub fn soon(f: impl FnOnce() + 'static) {
     let cb = Closure::once_into_js(move || run(f));

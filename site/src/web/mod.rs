@@ -1,6 +1,7 @@
 //! Server-rendered NativeView pages. Site CSS owns the typographic reset.
 mod document;
 pub use document::{Assets, feed, localize, sitemap};
+pub use nativeview::web::minify_css;
 mod editorial;
 mod experiments;
 mod pages;

@@ -34,9 +34,10 @@ impl Assets {
             meta name="twitter:card" content="summary_large_image";
             meta name="twitter:image" content=(&image);
             @if !self.portable{link rel="preload" href="/fonts/geist.woff2" as="font" type="font/woff2" crossorigin;}
+            meta name="activity-source" content=(&self.activity);
             // The one pre-paint operation must run before the browser reads the stylesheet.
             script{(PreEscaped("try{const theme=localStorage.getItem('scheit.theme');if(theme==='dark'||theme==='light')document.documentElement.dataset.theme=theme}catch{}"))}
-            noscript{style{(PreEscaped(include_str!("../../styles/no-script.css")))}}
+            noscript{style{(PreEscaped(nativeview::web::minify_css(include_str!("../../styles/no-script.css"))))}}
         };
         let activity = output.html.contains("data-activity=");
         let scripts = html! {
@@ -51,6 +52,7 @@ impl Assets {
             lang: Some(page.lang.into()),
             head_extra: Some(extra.into_string()),
             body_scripts: Some(scripts.into_string()),
+            enable_event_replay: !self.portable,
             ..Default::default()
         }
         .with_stylesheet_link(self.css.clone());

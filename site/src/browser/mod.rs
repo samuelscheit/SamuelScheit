@@ -15,46 +15,75 @@ pub fn start() {
         web_sys::console::error_1(&err.to_string().into())
     }));
     run(|| {
-        navigation();
-        reader::mount();
-        projects::mount();
-        stats::mount();
+        let dark = LocalSignal::new(root().attr("data-theme") == "dark");
+        let menu = LocalSignal::new(false);
+        global_navigation(menu);
+        mount_page(dark, menu);
+        on_global(&window(), "nv:navigate", move |_| {
+            menu.set(false);
+            reset_page();
+            mount_page(dark, menu);
+        });
         root().set("data-app", "ready");
     })
 }
-fn navigation() {
-    let dark = LocalSignal::new(root().attr("data-theme") == "dark");
-    create_effect(move || {
-        one(".theme-toggle").set(
+fn sync_theme_label(dark: bool) {
+    if let Some(toggle) = get(".theme-toggle") {
+        toggle.set(
             "aria-label",
-            if dark.get() {
+            if dark {
                 "Switch to light mode"
             } else {
                 "Switch to dark mode"
             },
         );
-    });
-    on(&one(".theme-toggle"), "click", move |_| {
-        let r = root();
-        r.class("changing-theme", true);
-        let value = if dark.get() { "light" } else { "dark" };
-        r.set("data-theme", value);
-        dark.set(value == "dark");
-        if let Ok(Some(storage)) = window().local_storage() {
-            let _ = storage.set_item("scheit.theme", value);
-        }
-        let _ = r.unchecked_ref::<web_sys::HtmlElement>().offset_width();
-        r.class("changing-theme", false);
-    });
-    let menu = LocalSignal::new(false);
+    }
+}
+fn mount_page(dark: LocalSignal<bool>, menu: LocalSignal<bool>) {
+    sync_theme_label(dark.get());
+    if let Some(toggle) = get(".theme-toggle") {
+        on(&toggle, "click", move |_| {
+            let r = root();
+            r.class("changing-theme", true);
+            let value = if dark.get() { "light" } else { "dark" };
+            r.set("data-theme", value);
+            dark.set(value == "dark");
+            sync_theme_label(value == "dark");
+            if let Ok(Some(storage)) = window().local_storage() {
+                let _ = storage.set_item("scheit.theme", value);
+            }
+            let _ = r.unchecked_ref::<web_sys::HtmlElement>().offset_width();
+            r.class("changing-theme", false);
+        });
+    }
+    if let Some(head) = get(".masthead") {
+        on(&head, "focusout", move |e| {
+            if let Some(next) = e
+                .unchecked_into::<FocusEvent>()
+                .related_target()
+                .and_then(|e| e.dyn_into::<Element>().ok())
+                && next.parent(".masthead").is_none()
+            {
+                menu.set(false)
+            }
+        });
+    }
+    reader::mount();
+    projects::mount();
+    stats::mount();
+}
+fn global_navigation(menu: LocalSignal<bool>) {
     create_effect(move || {
         let open = menu.get();
-        one(".masthead").class("open", open);
-        let b = one(".mobile-nav");
-        b.set("aria-expanded", open);
-        b.set("aria-label", if open { "Close menu" } else { "Menu" });
+        if let Some(head) = get(".masthead") {
+            head.class("open", open);
+        }
+        if let Some(b) = get(".mobile-nav") {
+            b.set("aria-expanded", open);
+            b.set("aria-label", if open { "Close menu" } else { "Menu" });
+        }
     });
-    on(&document(), "click", move |e| {
+    on_global(&document(), "click", move |e| {
         let Some(t) = target(&e) else { return };
         if t.parent(".mobile-nav").is_some() {
             menu.set(!menu.get())
@@ -65,24 +94,16 @@ fn navigation() {
             copy(button)
         }
     });
-    on(&document(), "keydown", move |e| {
+    on_global(&document(), "keydown", move |e| {
         if menu.get() && e.unchecked_into::<KeyboardEvent>().key() == "Escape" {
             menu.set(false);
-            one(".mobile-nav").focus_here();
-        }
-    });
-    on(&one(".masthead"), "focusout", move |e| {
-        if let Some(next) = e
-            .unchecked_into::<FocusEvent>()
-            .related_target()
-            .and_then(|e| e.dyn_into::<Element>().ok())
-            && next.parent(".masthead").is_none()
-        {
-            menu.set(false)
+            if let Some(b) = get(".mobile-nav") {
+                b.focus_here();
+            }
         }
     });
     if let Ok(Some(query)) = window().match_media("(max-width:750px)") {
-        on(&query, "change", move |_| menu.set(false))
+        on_global(&query, "change", move |_| menu.set(false))
     }
 }
 fn copy(button: Element) {

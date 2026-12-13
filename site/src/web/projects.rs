@@ -13,7 +13,6 @@ pub fn artwork(slug: &str, priority: bool) -> Node {
                 .attr("width", 1080)
                 .attr("height", 1080)
                 .attr("alt", "")
-                .attr("decoding", "async")
                 .when(priority, "fetchpriority", "high")
                 .when(!priority, "loading", "lazy"),
         ))
@@ -71,7 +70,6 @@ fn card(p: &Project) -> Node {
                 el("img", "")
                     .attr("src", format!("/media/social/{b}.webp"))
                     .attr("loading", "lazy")
-                    .attr("decoding", "async")
                     .attr("alt", ""),
             )
         })

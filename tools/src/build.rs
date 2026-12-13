@@ -33,6 +33,7 @@ fn stylesheet(site: &Site, portable: bool) -> Result<String> {
         )?);
         css.push('\n');
     }
+    let mut css = web::minify_css(&css);
     if portable {
         for font in ["geist", "mono"] {
             let file = format!("fonts/{font}.woff2");
