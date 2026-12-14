@@ -450,8 +450,7 @@ fn root_view(initial_route: Route, initial_dark: bool, web_shell: bool) -> impl 
         web_shell,
     });
     #[cfg(all(feature = "browser", target_arch = "wasm32"))]
-    if web_sys::window()
-        .is_some_and(|w| w.location().protocol().as_deref() != Ok("file:"))
+    if web_sys::window().is_some_and(|w| w.location().protocol().as_deref() != Ok("file:"))
         && let Ok(backend) = nativeview::router::BrowserHistoryBackend::new()
     {
         router = router.with_history(nativeview::router::WebHistoryAdapter::new("", backend));

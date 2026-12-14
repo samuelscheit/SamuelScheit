@@ -38,5 +38,5 @@ pub fn source(slug: &str) -> &'static str {
 }
 pub mod visual;
 
-#[cfg(any(feature = "web", feature = "browser"))]
+#[cfg(feature = "web")]
 mod links;
