@@ -14,7 +14,7 @@ use nativeview::{
     abi::{ColorRgba, FlexAlign, FlexJustify, SurfaceId},
     app::{ReactiveAppSpec, ReactiveSurfaceApp},
     reactive::LocalSignal,
-    router::{Navigator, Outlet, QueryParams, Routable, RouterProvider},
+    router::{Navigator, Outlet, QueryParams, RetentionPolicy, Routable, RouterProvider},
     style::TypedStyle,
     tables::{
         StylePatchExt,
@@ -382,16 +382,22 @@ impl View for RouterShell {
             let app = self.app;
             let web_shell = self.web_shell;
             let body = KeyedRemount::new(
-                move || (state.inbox.panel.get(), state.dark.get()),
-                move |&(panel, dark)| {
+                move || state.inbox.panel.get(),
+                move |&panel| {
                     if panel != inbox::Panel::Closed {
-                        let ui = Ui {
-                            app: app.clone(),
-                            state,
-                            ink: Palette::new(dark),
-                            web_shell,
-                        };
-                        return ui.inbox(panel);
+                        let app_inner = app.clone();
+                        return any(KeyedRemount::new(
+                            move || state.dark.get(),
+                            move |&dark| {
+                                let ui = Ui {
+                                    app: app_inner.clone(),
+                                    state,
+                                    ink: Palette::new(dark),
+                                    web_shell,
+                                };
+                                ui.inbox(panel)
+                            },
+                        ));
                     }
                     any(Outlet::new())
                 },
@@ -400,9 +406,8 @@ impl View for RouterShell {
         }
         #[cfg(not(feature = "inbox"))]
         {
-            let _ = (&self.app, self.web_shell);
-            let body = KeyedRemount::new(move || state.dark.get(), move |_: &bool| Outlet::new());
-            body.mount(cx, target);
+            let _ = (&state, &self.app, self.web_shell);
+            Outlet::new().mount(cx, target);
         }
     }
 }
@@ -432,23 +437,31 @@ fn root_view(initial_route: Route, initial_dark: bool, web_shell: bool) -> impl 
         )
     };
     let app_for_route = app.clone();
-    #[allow(unused_mut)]
     let mut router = RouterProvider::new(initial_route, move |&route| {
         let nav = nativeview::router::use_router::<Route>();
         let state = signals.into_navigation(nav);
-        let ui = Ui {
-            app: app_for_route.clone(),
-            state,
-            ink: Palette::new(signals.dark.peek()),
-            web_shell,
-        };
-        app_for_route.view(route, &ui)
+        let app_inner = app_for_route.clone();
+        KeyedRemount::new(
+            move || state.dark.get(),
+            move |&dark| {
+                let ui = Ui {
+                    app: app_inner.clone(),
+                    state,
+                    ink: Palette::new(dark),
+                    web_shell,
+                };
+                app_inner.view(route, &ui)
+            },
+        )
     })
     .child(RouterShell {
         app,
         signals,
         web_shell,
     });
+    if web_shell {
+        router = router.retention(RetentionPolicy::Unmount);
+    }
     #[cfg(all(feature = "browser", target_arch = "wasm32"))]
     if web_sys::window().is_some_and(|w| w.location().protocol().as_deref() != Ok("file:"))
         && let Ok(backend) = nativeview::router::BrowserHistoryBackend::new()

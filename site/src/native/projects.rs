@@ -198,7 +198,8 @@ mod web_sync {
             format!("{path}?{}{hash}", pairs.join("&"))
         };
         if let Ok(history) = win.history() {
-            let _ = history.replace_state_with_url(&JsValue::NULL, "", Some(&next_url));
+            let prev_state = history.state().unwrap_or(JsValue::NULL);
+            let _ = history.replace_state_with_url(&prev_state, "", Some(&next_url));
         }
     }
 

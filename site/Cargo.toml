@@ -42,6 +42,7 @@ browser = [
   "ui",
   "nativeview/web",
   "nativeview/web-dom",
+  "nativeview/web-hydrate",
   "dep:nativeview-video-web",
   "dep:wasm-bindgen",
   "dep:js-sys",

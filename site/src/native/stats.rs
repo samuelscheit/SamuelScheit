@@ -202,7 +202,8 @@ impl Ui {
                 if next_url != current_url
                     && let Ok(h) = win_sync.history()
                 {
-                    let _ = h.replace_state_with_url(&JsValue::NULL, "", Some(&next_url));
+                    let prev_state = h.state().unwrap_or(JsValue::NULL);
+                    let _ = h.replace_state_with_url(&prev_state, "", Some(&next_url));
                 }
             });
         }
