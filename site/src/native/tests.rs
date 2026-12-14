@@ -1,11 +1,11 @@
 use super::App;
 use nativeview::{
-    abi::{EventBatchBuf, FrameId, NodeId, SurfaceId, TimestampUs},
+    abi::{EventBatchBuf, FrameId, NodeId, ScrollEventInput, SurfaceId, TimestampUs},
     engine::{NvApp, StoreBackend, Viewport},
     headless::HeadlessBackend,
     interop::traits::SafeAreaInsets,
     modules::{slider::SliderEventBufExt, text_input::TextInputEventBufExt},
-    tables::{TestIdExt, tables::TextContent},
+    tables::tables::{DebugId, Scroll, TextContent, Visibility, Visual},
 };
 struct Harness {
     app: App,
@@ -49,15 +49,31 @@ impl Harness {
             .commit_to(FrameId(self.n), &mut self.backend)
             .unwrap();
     }
+    fn is_hidden(store: &nativeview::store::NodeStore, node: NodeId) -> bool {
+        store
+            .try_row::<Visual>(node)
+            .is_some_and(|v| v.visibility() == Visibility::Hidden)
+    }
     fn find(&self, key: &str) -> Option<NodeId> {
-        self.app.surface().store().find_by_test_id(key)
+        let store = self.app.surface().store();
+        let mut todo = vec![NodeId::ROOT];
+        while let Some(node) = todo.pop() {
+            if Self::is_hidden(store, node) {
+                continue;
+            }
+            if store
+                .try_row::<DebugId>(node)
+                .is_some_and(|t| t.test_id() == key)
+            {
+                return Some(node);
+            }
+            todo.extend(store.children(node).iter().copied().rev());
+        }
+        None
     }
     fn id(&self, key: &str) -> NodeId {
-        self.app
-            .surface()
-            .store()
-            .get_by_test_id(key)
-            .unwrap_or_else(|_| panic!("missing or duplicated {key}"))
+        self.find(key)
+            .unwrap_or_else(|| panic!("missing visible {key}"))
     }
     fn visible(&self, key: &str) {
         let rect = self.backend.layout_of(self.id(key)).unwrap();
@@ -82,6 +98,9 @@ impl Harness {
         let store = self.app.surface().store();
         let mut todo = vec![NodeId::ROOT];
         while let Some(node) = todo.pop() {
+            if Self::is_hidden(store, node) {
+                continue;
+            }
             if let Some(t) = store.try_row::<TextContent>(node) {
                 out += t.text();
                 out.push('\n')
@@ -206,4 +225,75 @@ fn the_native_writing_list_opens_every_reviewed_article() {
             h.visible(&id);
         }
     }
+}
+
+#[test]
+fn back_navigation_restores_scroll_position_even_after_eviction() {
+    let mut h = Harness::new(390.);
+    let home_scroll = h.id("page-scroll");
+    // Scroll down on Home, push into a story, then navigate back.
+    h.event(|b, t| {
+        b.push_scroll(ScrollEventInput {
+            surface: SurfaceId::ROOT,
+            node: home_scroll,
+            timestamp: t,
+            x: 0.,
+            y: 420.,
+            content_width: 390.,
+            content_height: 2400.,
+        });
+    });
+    h.press("tile-myrodex");
+    assert!(h.find("tile-myrodex").is_none());
+    let story_scroll = h.id("page-scroll");
+    assert_ne!(
+        home_scroll, story_scroll,
+        "pushed route mounts its own scroll container"
+    );
+    h.event(|b, t| {
+        b.push_scroll(ScrollEventInput {
+            surface: SurfaceId::ROOT,
+            node: story_scroll,
+            timestamp: t,
+            x: 0.,
+            y: 260.,
+            content_width: 390.,
+            content_height: 2400.,
+        });
+    });
+    h.press("back");
+    // Under native KeepStack, Home's live scroll container is resumed directly.
+    assert_eq!(h.id("page-scroll"), home_scroll);
+    // Push > DEFAULT_KEEP_STACK_MAX_ALIVE (8) routes to force Home to dehydrate into StateSlab LRU,
+    // then pop all the way back to verify StateSlab scroll restoration on remount.
+    let targets = [
+        "nav-projects",
+        "nav-writing",
+        "nav-about",
+        "nav-projects",
+        "nav-writing",
+        "nav-about",
+        "nav-projects",
+        "nav-writing",
+        "nav-about",
+    ];
+    for id in targets {
+        h.press(id);
+    }
+    for _ in 0..targets.len() {
+        h.press("back");
+    }
+    let restored_scroll = h.id("page-scroll");
+    let scroll_row = h
+        .app
+        .surface()
+        .store()
+        .try_row::<Scroll>(restored_scroll)
+        .expect("restored page-scroll must have Scroll row");
+    assert_eq!(
+        scroll_row.requested_scroll_y(),
+        Some(420.),
+        "dehydrated Home route must restore saved scroll_y from StateSlab on remount"
+    );
+    assert!(scroll_row.requested_scroll_seq() > 0);
 }

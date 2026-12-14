@@ -14,6 +14,7 @@ use nativeview::{
     abi::{ColorRgba, FlexAlign, FlexJustify, SurfaceId},
     app::{ReactiveAppSpec, ReactiveSurfaceApp},
     reactive::LocalSignal,
+    router::{Navigator, Outlet, QueryParams, Routable, RouterProvider},
     style::TypedStyle,
     tables::{
         StylePatchExt,
@@ -28,7 +29,7 @@ use nativeview::{
 };
 use std::rc::Rc;
 
-#[cfg(feature = "web")]
+#[cfg(any(feature = "web", feature = "browser"))]
 pub fn register_web_systems(registry: &mut nativeview::web::WebTableRegistry) {
     nativeview::web::register_default_web_systems(registry);
     nativeview_video_web::register_video_web_tables(registry);
@@ -111,15 +112,36 @@ impl ReactiveAppSpec for Spec {
 #[cfg(all(feature = "browser", target_arch = "wasm32"))]
 use nativeview::reactive::{SharedSignal, StoredValue, use_shared_signal};
 
+fn shared_catalog() -> &'static Catalog {
+    static CATALOG: std::sync::OnceLock<Catalog> = std::sync::OnceLock::new();
+    CATALOG.get_or_init(|| Catalog::embedded().expect("public data validated at build time"))
+}
+impl Routable for Route {
+    fn parse_path(path: &str, _query: &QueryParams) -> Option<Self> {
+        Some(shared_catalog().route(path))
+    }
+    fn to_path(&self) -> String {
+        shared_catalog().path(*self).to_owned()
+    }
+}
+
+#[cfg(all(feature = "browser", target_arch = "wasm32"))]
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum NavCommand {
+    Push(Route, u64),
+    PopState(u64),
+}
+
 #[derive(Clone, Copy)]
 struct Navigation {
-    page: LocalSignal<Route>,
+    nav: Navigator<Route>,
     #[cfg(all(feature = "browser", target_arch = "wasm32"))]
-    page_bridge: StoredValue<SharedSignal<Route>>,
+    nav_cmd: StoredValue<SharedSignal<Option<NavCommand>>>,
+    #[cfg(all(feature = "browser", target_arch = "wasm32"))]
+    nav_seq: StoredValue<std::cell::Cell<u64>>,
     menu_open: LocalSignal<bool>,
     #[cfg(all(feature = "browser", target_arch = "wasm32"))]
     menu_close_tick: StoredValue<SharedSignal<u64>>,
-    back: LocalSignal<Vec<Route>>,
     dark: LocalSignal<bool>,
     #[cfg(feature = "inbox")]
     inbox: inbox::Desk,
@@ -127,37 +149,37 @@ struct Navigation {
     stats: LocalSignal<crate::activity::Options>,
 }
 impl Navigation {
-    fn set_route(self, r: Route, push_back: bool) {
+    fn go(self, r: Route) {
+        #[cfg(feature = "inbox")]
+        self.inbox.panel.set(inbox::Panel::Closed);
         self.menu_open.set(false);
-        let current = self.page.peek();
-        if current == r {
+        if nativeview::reactive::untrack(|| self.nav.current_route()) == r {
             return;
-        }
-        if push_back {
-            self.back.with_mut(|stack| stack.push(current));
         }
         #[cfg(all(feature = "browser", target_arch = "wasm32"))]
         if let Some(chunk) = route_chunk(r) {
             use wasm_bindgen::{JsValue, closure::Closure};
-            let shared = self.page_bridge.with(Clone::clone);
+            let shared = self.nav_cmd.with(Clone::clone);
+            let seq = self.nav_seq.with(|c| {
+                let next = c.get().wrapping_add(1).max(1);
+                c.set(next);
+                next
+            });
             let cb = Closure::once(move |_: JsValue| {
-                shared.set(r);
+                shared.set(Some(NavCommand::Push(r, seq)));
             });
             let _ = nv_load_chunk(chunk).then(&cb);
             cb.forget();
             return;
         }
-        self.page.set(r);
-    }
-    fn go(self, r: Route) {
-        #[cfg(feature = "inbox")]
-        self.inbox.panel.set(inbox::Panel::Closed);
-        self.set_route(r, true)
+        let _ = self.nav.push(r);
     }
     fn previous(self) {
-        if let Some(r) = self.back.with_mut(|s| s.pop()) {
-            self.set_route(r, false)
-        }
+        self.menu_open.set(false);
+        let _ = self.nav.pop();
+    }
+    fn can_go_back(self) -> bool {
+        nativeview::reactive::untrack(|| self.nav.can_go_back())
     }
 }
 #[derive(Clone)]
@@ -213,9 +235,8 @@ fn connect_browser(app: Rc<Portfolio>, state: Navigation) {
     let app_sync = app.clone();
     let win_sync = win.clone();
     nativeview::reactive::create_effect(move || {
-        let route = state.page.get();
+        let route = state.nav.current_route();
         let page = app_sync.catalog.page(route);
-        let path = app_sync.catalog.path(route);
         if let Some(doc) = win_sync.document() {
             let title = if page.title == crate::AUTHOR {
                 crate::AUTHOR.to_owned()
@@ -226,13 +247,6 @@ fn connect_browser(app: Rc<Portfolio>, state: Navigation) {
             if let Some(root) = doc.document_element() {
                 let _ = root.set_attribute("lang", page.lang);
             }
-        }
-        let current = win_sync.location().pathname().unwrap_or_default();
-        if current != path
-            && win_sync.location().protocol().as_deref() != Ok("file:")
-            && let Ok(h) = win_sync.history()
-        {
-            let _ = h.push_state_with_url(&JsValue::NULL, "", Some(path));
         }
     });
     let win_theme = win.clone();
@@ -247,29 +261,39 @@ fn connect_browser(app: Rc<Portfolio>, state: Navigation) {
             let _ = storage.set_item("scheit.theme", value);
         }
     });
-    let shared_for_effect = state.page_bridge.with(Clone::clone);
-    let shared_handle = use_shared_signal(&shared_for_effect);
+    let cmd_for_effect = state.nav_cmd.with(Clone::clone);
+    let cmd_handle = use_shared_signal(&cmd_for_effect);
     nativeview::reactive::create_effect(move || {
-        let r = shared_handle.get();
-        if state.page.peek() != r {
-            state.page.set(r);
+        let Some(cmd) = cmd_handle.get() else {
+            return;
+        };
+        match cmd {
+            NavCommand::Push(r, _) => {
+                let _ = state.nav.push(r);
+            }
+            NavCommand::PopState(_) => {
+                let _ = state.nav.handle_popstate();
+            }
         }
     });
     let app_pop = app.clone();
     let win_pop = win.clone();
-    let page_shared = state.page_bridge.with(Clone::clone);
+    let cmd_shared = state.nav_cmd.with(Clone::clone);
+    let pop_seq = Rc::new(std::cell::Cell::new(0u64));
     let cb = Closure::wrap(Box::new(move |_e: web_sys::Event| {
         let path = win_pop.location().pathname().unwrap_or_else(|_| "/".into());
         let r = app_pop.catalog.route(&path);
+        let seq = pop_seq.get().wrapping_add(1).max(1);
+        pop_seq.set(seq);
         if let Some(chunk) = route_chunk(r) {
-            let s = page_shared.clone();
+            let s = cmd_shared.clone();
             let done = Closure::once(move |_: JsValue| {
-                s.set(r);
+                s.set(Some(NavCommand::PopState(seq)));
             });
             let _ = nv_load_chunk(chunk).then(&done);
             done.forget();
         } else {
-            page_shared.set(r);
+            cmd_shared.set(Some(NavCommand::PopState(seq)));
         }
     }) as Box<dyn FnMut(web_sys::Event)>);
     let _ = win.add_event_listener_with_callback("popstate", cb.as_ref().unchecked_ref());
@@ -290,70 +314,149 @@ fn connect_browser(app: Rc<Portfolio>, state: Navigation) {
     let _ = win.add_event_listener_with_callback("keydown", esc_cb.as_ref().unchecked_ref());
     esc_cb.forget();
 }
+#[derive(Clone, Copy)]
+struct ShellSignals {
+    #[cfg(all(feature = "browser", target_arch = "wasm32"))]
+    nav_cmd: StoredValue<SharedSignal<Option<NavCommand>>>,
+    #[cfg(all(feature = "browser", target_arch = "wasm32"))]
+    nav_seq: StoredValue<std::cell::Cell<u64>>,
+    menu_open: LocalSignal<bool>,
+    #[cfg(all(feature = "browser", target_arch = "wasm32"))]
+    menu_close_tick: StoredValue<SharedSignal<u64>>,
+    dark: LocalSignal<bool>,
+    #[cfg(feature = "inbox")]
+    inbox: inbox::Desk,
+    search: LocalSignal<search::Search>,
+    stats: LocalSignal<crate::activity::Options>,
+}
+impl ShellSignals {
+    fn into_navigation(self, nav: Navigator<Route>) -> Navigation {
+        Navigation {
+            nav,
+            #[cfg(all(feature = "browser", target_arch = "wasm32"))]
+            nav_cmd: self.nav_cmd,
+            #[cfg(all(feature = "browser", target_arch = "wasm32"))]
+            nav_seq: self.nav_seq,
+            menu_open: self.menu_open,
+            #[cfg(all(feature = "browser", target_arch = "wasm32"))]
+            menu_close_tick: self.menu_close_tick,
+            dark: self.dark,
+            #[cfg(feature = "inbox")]
+            inbox: self.inbox,
+            search: self.search,
+            stats: self.stats,
+        }
+    }
+}
+struct RouterShell {
+    app: Rc<Portfolio>,
+    signals: ShellSignals,
+    web_shell: bool,
+}
+impl View for RouterShell {
+    fn mount(
+        self,
+        cx: &mut nativeview::view::MountCx<'_>,
+        target: &mut nativeview::view::ChildTarget<'_>,
+    ) {
+        let nav = nativeview::router::use_router::<Route>();
+        let state = self.signals.into_navigation(nav);
+        #[cfg(feature = "native")]
+        {
+            connect_links(self.app.clone(), state);
+            let launch = self.app.clone();
+            let props = nativeview::app::use_host_props();
+            nativeview::reactive::create_effect(move || {
+                if let Some(path) = props.get_str("path") {
+                    state.go(launch.catalog.route(&path))
+                }
+                if let Some(value) = props.get_str("theme") {
+                    state.dark.set(value == "dark")
+                }
+            });
+        }
+        #[cfg(all(feature = "browser", target_arch = "wasm32"))]
+        connect_browser(self.app.clone(), state);
+        #[cfg(feature = "inbox")]
+        {
+            let app = self.app;
+            let web_shell = self.web_shell;
+            let body = KeyedRemount::new(
+                move || (state.inbox.panel.get(), state.dark.get()),
+                move |&(panel, dark)| {
+                    if panel != inbox::Panel::Closed {
+                        let ui = Ui {
+                            app: app.clone(),
+                            state,
+                            ink: Palette::new(dark),
+                            web_shell,
+                        };
+                        return ui.inbox(panel);
+                    }
+                    any(Outlet::new())
+                },
+            );
+            body.mount(cx, target);
+        }
+        #[cfg(not(feature = "inbox"))]
+        {
+            let _ = (&self.app, self.web_shell);
+            let body = KeyedRemount::new(move || state.dark.get(), move |_: &bool| Outlet::new());
+            body.mount(cx, target);
+        }
+    }
+}
 fn root_view(initial_route: Route, initial_dark: bool, web_shell: bool) -> impl View {
     let app = Rc::new(Portfolio::embedded().expect("public data validated at build time"));
-    let state = Navigation {
-        page: LocalSignal::new(initial_route),
+    let signals = ShellSignals {
         #[cfg(all(feature = "browser", target_arch = "wasm32"))]
-        page_bridge: StoredValue::new(SharedSignal::new(initial_route)),
+        nav_cmd: StoredValue::new(SharedSignal::new(None)),
+        #[cfg(all(feature = "browser", target_arch = "wasm32"))]
+        nav_seq: StoredValue::new(std::cell::Cell::new(0)),
         menu_open: LocalSignal::new(false),
         #[cfg(all(feature = "browser", target_arch = "wasm32"))]
         menu_close_tick: StoredValue::new(SharedSignal::new(0)),
-        back: LocalSignal::new(Vec::new()),
         dark: LocalSignal::new(initial_dark),
         #[cfg(feature = "inbox")]
         inbox: inbox::Desk::new(),
         search: LocalSignal::new(search::Search::default()),
         stats: LocalSignal::new(crate::activity::Options::new(&app.activity)),
     };
-    #[cfg(feature = "native")]
-    {
-        connect_links(app.clone(), state);
-        let launch = app.clone();
-        let props = nativeview::app::use_host_props();
-        nativeview::reactive::create_effect(move || {
-            if let Some(path) = props.get_str("path") {
-                state.go(launch.catalog.route(&path))
-            }
-            if let Some(value) = props.get_str("theme") {
-                state.dark.set(value == "dark")
-            }
-        });
-    }
-    #[cfg(all(feature = "browser", target_arch = "wasm32"))]
-    connect_browser(app.clone(), state);
     let theme = move || {
         nativeview::ui::ThemeConfig::new(nativeview::ui::AppBrand::Default).resolve(
-            if state.dark.get() {
+            if signals.dark.get() {
                 nativeview::ui::Appearance::DARK
             } else {
                 nativeview::ui::Appearance::LIGHT
             },
         )
     };
-    let body = KeyedRemount::new(
-        move || {
-            #[cfg(feature = "inbox")]
-            let panel = state.inbox.panel.get();
-            #[cfg(not(feature = "inbox"))]
-            let panel = ();
-            (state.page.get(), state.dark.get(), panel)
-        },
-        move |&(route, dark, _panel)| {
-            let ui = Ui {
-                app: app.clone(),
-                state,
-                ink: Palette::new(dark),
-                web_shell,
-            };
-            #[cfg(feature = "inbox")]
-            if _panel != inbox::Panel::Closed {
-                return ui.inbox(_panel);
-            }
-            app.view(route, &ui)
-        },
-    );
-    view! { ThemeProvider(theme: theme) { {body} } }
+    let app_for_route = app.clone();
+    #[allow(unused_mut)]
+    let mut router = RouterProvider::new(initial_route, move |&route| {
+        let nav = nativeview::router::use_router::<Route>();
+        let state = signals.into_navigation(nav);
+        let ui = Ui {
+            app: app_for_route.clone(),
+            state,
+            ink: Palette::new(signals.dark.peek()),
+            web_shell,
+        };
+        app_for_route.view(route, &ui)
+    })
+    .child(RouterShell {
+        app,
+        signals,
+        web_shell,
+    });
+    #[cfg(all(feature = "browser", target_arch = "wasm32"))]
+    if web_sys::window()
+        .is_some_and(|w| w.location().protocol().as_deref() != Ok("file:"))
+        && let Ok(backend) = nativeview::router::BrowserHistoryBackend::new()
+    {
+        router = router.with_history(nativeview::router::WebHistoryAdapter::new("", backend));
+    }
+    view! { ThemeProvider(theme: theme) { {router} } }
 }
 #[component]
 fn Root() -> impl View {
@@ -470,7 +573,7 @@ impl Ui {
             )
             .test_id("nav-home")
         } else {
-            let back = !state.back.with_untracked(Vec::is_empty);
+            let back = state.can_go_back();
             let mark = if back {
                 icon("back", 22., c.blue)
             } else {

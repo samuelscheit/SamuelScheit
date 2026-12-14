@@ -23,6 +23,7 @@ ui = [
 web = [
   "ui",
   "nativeview/web",
+  "nativeview/ssr",
   "dep:nativeview-video-web",
 ]
 native = [
@@ -38,7 +39,10 @@ embedded-media = []
 inbox = ["dep:nativeview-storage"]
 rich = ["dep:pulldown-cmark"]
 browser = [
-  "web",
+  "ui",
+  "nativeview/web",
+  "nativeview/web-dom",
+  "dep:nativeview-video-web",
   "dep:wasm-bindgen",
   "dep:js-sys",
   "dep:web-sys",
