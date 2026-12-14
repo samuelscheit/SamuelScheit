@@ -13,11 +13,14 @@ use walkdir::WalkDir;
 
 fn stylesheet(site: &Site, portable: bool) -> Result<String> {
     let mut css = web::minify_css(web::CHROME_CSS);
-    if portable {
-        for font in ["geist", "mono"] {
-            let file = format!("fonts/{font}.woff2");
-            css = css.replace(&format!("/{file}"), &site.resource(&file)?)
-        }
+    let fonts: &[&str] = if portable {
+        &["geist", "mono"]
+    } else {
+        &["geist"]
+    };
+    for font in fonts {
+        let file = format!("fonts/{font}.woff2");
+        css = css.replace(&format!("/{file}"), &site.resource(&file)?);
     }
     Ok(css)
 }

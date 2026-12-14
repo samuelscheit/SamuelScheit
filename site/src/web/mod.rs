@@ -47,7 +47,7 @@ pub const CHROME_CSS: &str = r#"
   font-family: "Geist";
   src: url("/fonts/geist.woff2") format("woff2");
   font-weight: 100 900;
-  font-display: optional;
+  font-display: block;
 }
 @font-face {
   font-family: "Geist Fallback";
@@ -174,7 +174,6 @@ impl Assets {
         let head_top = html! {
             script { (PreEscaped(THEME_BOOT_SCRIPT)) }
             @if !self.portable {
-                link rel="preload" href="/fonts/geist.woff2" as="font" type="font/woff2" crossorigin;
                 link rel="preload" href="/fonts/mono.woff2" as="font" type="font/woff2" crossorigin;
                 @if matches!(route, Route::Home) || page.path == "/" {
                     link rel="preload" as="image" href="/media/photo/samuel-scheit.webp" fetchpriority="high";
@@ -291,14 +290,15 @@ mod tests {
             assert!(!html.contains("href=\"/site.css\""), "{r:?}");
             assert!(html.contains("font-family:\"Geist\""), "{r:?}");
             assert!(html.contains("font-family:\"Geist Fallback\""), "{r:?}");
+            assert!(html.contains("font-display:block"), "{r:?}");
             assert!(html.contains("font-display:optional"), "{r:?}");
             assert!(!html.contains("font-display:swap"), "{r:?}");
             assert!(html.contains("href=\"/fonts/mono.woff2\""), "{r:?}");
             let viewport_pos = html.find("<meta name=\"viewport\"").expect("viewport meta");
             let boot_pos = html.find(THEME_BOOT_SCRIPT).expect("theme boot script");
-            let geist_preload_pos = html
-                .find("href=\"/fonts/geist.woff2\"")
-                .expect("geist preload");
+            let mono_preload_pos = html
+                .find("href=\"/fonts/mono.woff2\"")
+                .expect("mono preload");
             let title_pos = html.find("<title>").expect("title tag");
             let chrome_style_pos = html.find("<style>@font-face").expect("chrome style");
             let base_style_pos = html.find("<style data-nv-base").expect("base style");
@@ -308,8 +308,8 @@ mod tests {
                 .expect("appearance style");
             assert!(
                 viewport_pos < boot_pos
-                    && boot_pos < geist_preload_pos
-                    && geist_preload_pos < title_pos
+                    && boot_pos < mono_preload_pos
+                    && mono_preload_pos < title_pos
                     && title_pos < chrome_style_pos
                     && chrome_style_pos < base_style_pos
                     && base_style_pos < ssr_style_pos
@@ -319,7 +319,7 @@ mod tests {
             let portrait_preload = "<link rel=\"preload\" as=\"image\" href=\"/media/photo/samuel-scheit.webp\" fetchpriority=\"high\">";
             if matches!(r, Route::Home) {
                 let p_pos = html.find(portrait_preload).expect("home portrait preload");
-                assert!(geist_preload_pos < p_pos && p_pos < title_pos, "{r:?}");
+                assert!(mono_preload_pos < p_pos && p_pos < title_pos, "{r:?}");
             } else {
                 assert!(!html.contains(portrait_preload), "{r:?}");
             }

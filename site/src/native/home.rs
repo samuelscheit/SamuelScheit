@@ -199,19 +199,21 @@ impl Ui {
             });
         let (first, last) = AUTHOR.split_once(' ').unwrap_or((AUTHOR, ""));
         let heading = node(
-            row(0.)
+            row(18.)
                 .align_items(FlexAlign::FlexEnd)
                 .grid_column_start(GridLine::Line(1))
                 .grid_column_end(GridLine::Line(2))
                 .grid_row_start(GridLine::Line(1))
+                .at_with(MediaQuery::medium(), |m| m.gap(13.))
                 .at_with(MediaQuery::compact(), |m| {
                     m.flex_direction(FlexDirection::Column)
                         .align_items(FlexAlign::FlexStart)
                         .align_self(AlignSelf::Center)
+                        .gap(0.)
                 }),
         )
         .children((
-            Text(format!("{first} ")).style(heading_style.clone()),
+            Text(first.to_owned()).style(heading_style.clone()),
             node(row(0.).align_items(FlexAlign::FlexEnd)).children((
                 Text(last.to_owned()).style(heading_style),
                 self.title_dot(84., Some(62.), 48.),
