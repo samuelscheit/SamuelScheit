@@ -223,6 +223,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "brotli"
+version = "9.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8aa80dae1bf2461007e6b64308edc7c59b1aca84e5b0fc59dc0a22606d897a86"
+dependencies = [
+ "alloc-no-stdlib",
+ "alloc-stdlib",
+ "brotli-decompressor",
+]
+
+[[package]]
 name = "brotli-decompressor"
 version = "6.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2358,6 +2369,7 @@ dependencies = [
  "nativeview-query-view",
  "nativeview-reactive",
  "nativeview-store",
+ "nativeview-tables",
  "nativeview-view",
  "nativeview-web-html",
  "nativeview-web-pack",
@@ -2486,6 +2498,7 @@ dependencies = [
  "nativeview-abi",
  "nativeview-codec",
  "nativeview-store",
+ "serde",
 ]
 
 [[package]]
@@ -2651,6 +2664,7 @@ dependencies = [
  "nativeview-view-macros",
  "rustc-hash",
  "smallvec",
+ "wasm-bindgen",
 ]
 
 [[package]]
@@ -2723,8 +2737,18 @@ dependencies = [
 name = "nativeview-web-pack"
 version = "0.1.0"
 dependencies = [
+ "base64 0.23.1",
+ "brotli",
+ "flate2",
+ "nativeview-hash",
+ "nativeview-tables",
+ "oxc",
+ "regex",
  "serde",
  "serde_json",
+ "sha2 0.11.3",
+ "wasm-encoder 0.228.0",
+ "wasmparser 0.228.0",
 ]
 
 [[package]]
@@ -2828,6 +2852,7 @@ checksum = "310f666e5f5f0472121cbf6c3bbf88a9edb04f7a9d69a162b27e2ca503117411"
 dependencies = [
  "oxc_allocator",
  "oxc_ast",
+ "oxc_ast_visit",
  "oxc_codegen",
  "oxc_diagnostics",
  "oxc_mangler",
@@ -3688,6 +3713,7 @@ dependencies = [
  "indexmap",
  "maud",
  "memchr",
+ "nativeview-web-pack",
  "portfolio",
  "rayon",
  "regex",
@@ -4330,8 +4356,8 @@ dependencies = [
  "log",
  "rayon",
  "walrus-macro",
- "wasm-encoder",
- "wasmparser",
+ "wasm-encoder 0.245.1",
+ "wasmparser 0.245.1",
 ]
 
 [[package]]
@@ -4388,7 +4414,7 @@ dependencies = [
  "serde_json",
  "walrus",
  "wasm-bindgen-shared",
- "wasmparser",
+ "wasmparser 0.245.1",
 ]
 
 [[package]]
@@ -4425,12 +4451,32 @@ dependencies = [
 
 [[package]]
 name = "wasm-encoder"
+version = "0.228.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "05d30290541f2d4242a162bbda76b8f2d8b1ac59eab3568ed6f2327d52c9b2c4"
+dependencies = [
+ "leb128fmt",
+ "wasmparser 0.228.0",
+]
+
+[[package]]
+name = "wasm-encoder"
 version = "0.245.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3f9dca005e69bf015e45577e415b9af8c67e8ee3c0e38b5b0add5aa92581ed5c"
 dependencies = [
  "leb128fmt",
- "wasmparser",
+ "wasmparser 0.245.1",
+]
+
+[[package]]
+name = "wasmparser"
+version = "0.228.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4abf1132c1fdf747d56bbc1bb52152400c70f336870f968b85e89ea422198ae3"
+dependencies = [
+ "bitflags",
+ "indexmap",
 ]
 
 [[package]]

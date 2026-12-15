@@ -136,6 +136,7 @@ pub struct Assets {
     pub css: String,
     pub client: String,
     pub wasm: Option<String>,
+    pub manifest: Option<nativeview_web_pack::manifest::AssetManifest>,
     pub icon: String,
     pub portable: bool,
 }
@@ -143,30 +144,36 @@ pub struct Assets {
 impl Assets {
     fn boot_plan(&self) -> nativeview_web_pack::WebBootPlan {
         use nativeview_web_pack::{
-            SpeculationPolicy, WebBootPlan,
+            AdaptiveBootPolicy, SpeculationPolicy, WebBootPlan,
             manifest::{ASSET_MANIFEST_SCHEMA_VERSION, AssetManifest, AssetRecord},
         };
         if self.portable {
-            return WebBootPlan::new("./").with_speculation(SpeculationPolicy::Disabled);
+            return WebBootPlan::new("./")
+                .with_speculation(SpeculationPolicy::Disabled)
+                .with_adaptive_boot(AdaptiveBootPolicy::Disabled);
         }
-        let record = |path: &str| AssetRecord {
-            path: path.trim_start_matches('/').to_owned(),
-            hash: String::new(),
-            raw_bytes: 0,
-            gz_bytes: None,
-            br_bytes: None,
-            integrity: None,
-        };
-        let manifest = AssetManifest {
-            schema_version: ASSET_MANIFEST_SCHEMA_VERSION,
-            entry: record(&self.client),
-            chunks: Vec::new(),
-            wasm: self.wasm.as_deref().map(record),
-            assets: Default::default(),
-            dictionaries: Vec::new(),
-            fonts: Vec::new(),
-        };
+        let manifest = self.manifest.clone().unwrap_or_else(|| {
+            let record = |path: &str| AssetRecord {
+                path: path.trim_start_matches('/').to_owned(),
+                hash: String::new(),
+                raw_bytes: 0,
+                gz_bytes: None,
+                br_bytes: None,
+                integrity: None,
+            };
+            AssetManifest {
+                schema_version: ASSET_MANIFEST_SCHEMA_VERSION,
+                entry: record(&self.client),
+                chunks: Vec::new(),
+                wasm: self.wasm.as_deref().map(record),
+                wasm_chunks: Default::default(),
+                assets: Default::default(),
+                dictionaries: Vec::new(),
+                fonts: Vec::new(),
+            }
+        });
         WebBootPlan::from_manifest(&manifest, "/")
+            .with_adaptive_boot(AdaptiveBootPolicy::Enabled)
     }
 
     pub fn render(&self, app: &Portfolio, route: Route) -> String {
@@ -238,8 +245,18 @@ impl Assets {
             }
             noscript { style { (PreEscaped(minify_css(NOSCRIPT_CSS))) } }
         };
-        let scripts = html! {
-            script type="module" src=(&self.client) {}
+        let scripts = if self.portable {
+            html! {
+                script type="module" src=(&self.client) {}
+            }
+        } else {
+            let boot = format!(
+                "import init,{{nv_start}}from'{}';init().then(()=>nv_start());",
+                self.client
+            );
+            html! {
+                script type="module" { (PreEscaped(boot)) }
+            }
         };
         let options = SsrDocumentOptions {
             title,
@@ -314,6 +331,7 @@ mod tests {
             css: minify_css(CHROME_CSS),
             client: "/portfolio.js".into(),
             wasm: Some("/portfolio.wasm".into()),
+            manifest: None,
             icon: "/media/brand/personal.svg".into(),
             portable: false,
         };
@@ -338,6 +356,7 @@ mod tests {
                 "{r:?}"
             );
             assert!(html.contains("<script type=\"speculationrules\">"), "{r:?}");
+            assert!(html.contains("<script data-nv-device-tier>"), "{r:?}");
             assert!(!html.contains("href=\"/site.css\""), "{r:?}");
             assert!(html.contains("font-family:\"Geist\""), "{r:?}");
             assert!(html.contains("font-family:\"Geist Fallback\""), "{r:?}");

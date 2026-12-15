@@ -2,6 +2,13 @@ use super::files::{Site, replace_dir, write};
 use crate::profile::{self, Profile, Target};
 use anyhow::{Context, Result, ensure};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
+use nativeview_web_pack::{
+    BundleInput, PackOptions,
+    js_bundle::{JsBundleOptions, bundle_esm_entry},
+    manifest::AssetManifest,
+    pack_web_bundle,
+    wasm_opt::{WasmOptOptions, optimize_wasm},
+};
 use portfolio::{
     DOMAIN,
     screen::{Portfolio, Route},
@@ -31,158 +38,7 @@ fn asset(dir: &Path, name: &str, bytes: impl AsRef<[u8]>) -> Result<String> {
     Ok(format!("/{name}?v={}", &hash[..12]))
 }
 struct Bindings {
-    glue: String,
-    portable_wasm: Vec<u8>,
-    primary_wasm: Vec<u8>,
-    chunks: Vec<(String, Vec<u8>)>,
-    snippets: Vec<(String, Vec<u8>)>,
-}
-fn wasm_opt(input: &Path, output: &Path) {
-    let status = Command::new(std::env::var_os("WASM_OPT").unwrap_or_else(|| "wasm-opt".into()))
-        .args([
-            "-Oz",
-            "--strip-debug",
-            "--enable-bulk-memory",
-            "--enable-nontrapping-float-to-int",
-            "--enable-sign-ext",
-            "--enable-mutable-globals",
-        ])
-        .arg(input)
-        .arg("-o")
-        .arg(output)
-        .status();
-    if status.is_ok_and(|s| s.success()) && output.is_file() {
-        let _ = fs::rename(output, input);
-    } else {
-        let _ = fs::remove_file(output);
-    }
-}
-type SplitRouteChunks = (Vec<u8>, Vec<(String, Vec<u8>)>);
-
-fn split_route_chunks(bg_wasm: &Path, dir: &Path) -> Option<SplitRouteChunks> {
-    let objdump = Command::new("wasm-objdump")
-        .args(["-j", "name", "-x"])
-        .arg(bg_wasm)
-        .output()
-        .ok()
-        .filter(|o| o.status.success())?;
-    let stdout = String::from_utf8_lossy(&objdump.stdout);
-    let mut reader = Vec::new();
-    let mut stats = Vec::new();
-    let mut projects = Vec::new();
-    for line in stdout.lines() {
-        if !line.contains("func[") {
-            continue;
-        }
-        let Some((_, rest)) = line.split_once('<') else {
-            continue;
-        };
-        let Some((name, _)) = rest.rsplit_once('>') else {
-            continue;
-        };
-        // Never split `core`/`alloc`/`std` or framework generic monomorphizations:
-        // LLVM ICF folds identical instantiations (e.g. `Match<String, _>`, `Vec<T>`,
-        // `drop_in_place<T>`) across unrelated chunks and `primary`.
-        let bare = name.trim_start_matches('<');
-        let own_crate = bare.starts_with("portfolio[")
-            || bare.starts_with("nativeview_markdown[")
-            || bare.starts_with("nativeview_mdx[")
-            || bare.starts_with("limn[");
-        if !own_crate {
-            continue;
-        }
-        if [
-            "nativeview_markdown[",
-            "nativeview_mdx[",
-            "limn[",
-            "::native::reader::",
-            "::native::experiments::",
-            "::native::Ui>::article",
-            "::native::Ui>::blocks",
-            "::native::Ui>::story",
-            "::native::Ui>::post",
-        ]
-        .iter()
-        .any(|k| name.contains(k))
-        {
-            reader.push(name.to_owned());
-        } else if [
-            "::native::stats::",
-            "::native::Ui>::dashboard",
-            "::native::Ui>::trend",
-            "::native::Ui>::project_stats",
-            "::native::Ui>::history",
-            "::native::Ui>::calendar",
-            "::native::Ui>::bars",
-            "::native::Ui>::scrub",
-            "::native::Ui>::shares",
-        ]
-        .iter()
-        .any(|k| name.contains(k))
-        {
-            stats.push(name.to_owned());
-        } else if [
-            "::native::projects::",
-            "::native::Ui>::archive",
-            "::native::Ui>::project_row",
-            "::screen::search::Search>::matches",
-            "::screen::search::Search>::terms",
-            "::screen::search::Search>::compare",
-        ]
-        .iter()
-        .any(|k| name.contains(k))
-        {
-            projects.push(name.to_owned());
-        }
-    }
-    let mut sections = Vec::new();
-    for (label, list) in [
-        ("reader", &reader),
-        ("stats", &stats),
-        ("projects", &projects),
-    ] {
-        if !list.is_empty() {
-            sections.push(format!("{label}\n{}", list.join("\n")));
-        }
-    }
-    if sections.is_empty() {
-        return None;
-    }
-    let manifest = dir.join("split-manifest.txt");
-    fs::write(&manifest, format!("{}\n", sections.join("\n\n"))).ok()?;
-    let primary = dir.join("primary.wasm");
-    let prefix = dir.join("chunk-");
-    let status =
-        Command::new(std::env::var_os("WASM_SPLIT").unwrap_or_else(|| "wasm-split".into()))
-            .args(["--multi-split", "--manifest"])
-            .arg(&manifest)
-            .arg("-o")
-            .arg(&primary)
-            .arg("--out-prefix")
-            .arg(&prefix)
-            .args([
-                "--enable-bulk-memory",
-                "--enable-nontrapping-float-to-int",
-                "--enable-sign-ext",
-                "--enable-mutable-globals",
-            ])
-            .arg(bg_wasm)
-            .status()
-            .ok()?;
-    if !status.success() || !primary.is_file() {
-        return None;
-    }
-    wasm_opt(&primary, &dir.join("primary.opt.wasm"));
-    let primary_bytes = fs::read(&primary).ok()?;
-    let mut chunks = Vec::new();
-    for name in ["projects", "stats", "reader"] {
-        let p = dir.join(format!("chunk-{name}.wasm"));
-        if p.is_file() {
-            wasm_opt(&p, &dir.join(format!("chunk-{name}.opt.wasm")));
-            chunks.push((name.to_owned(), fs::read(&p).ok()?));
-        }
-    }
-    Some((primary_bytes, chunks))
+    bindgen_dir: tempfile::TempDir,
 }
 impl Bindings {
     fn compile(site: &Site) -> Result<Self> {
@@ -212,6 +68,10 @@ impl Bindings {
             "--remap-path-prefix={}=/portfolio",
             site.repo.display()
         ));
+        // Emit relocation tables so `nativeview-web-pack`'s pure-Rust `wasm-split` can partition
+        // indirect function table (`elem[0]`) slots cleanly across lazy split chunks.
+        flags.push("-C".to_owned());
+        flags.push("link-arg=--emit-relocs".to_owned());
         let status = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
             .current_dir(&site.repo)
             .args([
@@ -233,92 +93,51 @@ impl Bindings {
             .context("starting the browser build")?;
         ensure!(status.success(), "browser compilation failed");
         let source = target.join("wasm32-unknown-unknown/browser/portfolio.wasm");
-        let out = tempfile::tempdir()?;
+        let bindgen_dir = tempfile::tempdir()?;
         wasm_bindgen_cli_support::Bindgen::new()
             .input_path(source)
             .out_name("portfolio")
             .typescript(false)
             .remove_name_section(false)
             .web(true)?
-            .generate(out.path())?;
-        let glue = fs::read_to_string(out.path().join("portfolio.js"))?;
-        let wasm_path = out.path().join("portfolio_bg.wasm");
-        // Split route chunks BEFORE stripping the `name` section, then optimize both split and portable outputs.
-        let split = split_route_chunks(&wasm_path, out.path());
-        wasm_opt(&wasm_path, &out.path().join("portfolio_bg.opt.wasm"));
-        let portable_wasm = fs::read(&wasm_path)?;
-        let (primary_wasm, chunks) = split.unwrap_or_else(|| (portable_wasm.clone(), Vec::new()));
-        let mut snippets = Vec::new();
-        let snippets_dir = out.path().join("snippets");
-        if snippets_dir.exists() {
-            for entry in WalkDir::new(&snippets_dir) {
-                let e = entry?;
-                if e.file_type().is_file() {
-                    let rel = e
-                        .path()
-                        .strip_prefix(out.path())?
-                        .to_string_lossy()
-                        .replace('\\', "/");
-                    snippets.push((rel, fs::read(e.path())?));
-                }
-            }
-        }
-        Ok(Self {
-            glue,
-            portable_wasm,
-            primary_wasm,
-            chunks,
-            snippets,
-        })
+            .generate(bindgen_dir.path())?;
+        Ok(Self { bindgen_dir })
     }
-    fn write(&self, dir: &Path, portable: bool) -> Result<(String, Option<String>)> {
-        for (rel, bytes) in &self.snippets {
-            write(dir.join(rel), bytes)?;
-        }
-        let mut js = self.glue.clone();
-        let wasm_url = if portable || self.chunks.is_empty() {
-            if portable {
-                js.push_str("\nglobalThis.__nvLoadChunk=()=>Promise.resolve();\ninitSync({module:Uint8Array.from(atob('");
-                STANDARD.encode_string(&self.portable_wasm, &mut js);
-                js.push_str("'),c=>c.charCodeAt(0))});\nnv_start();\n");
-                None
-            } else {
-                let wasm_url = asset(dir, "portfolio.wasm", &self.primary_wasm)?;
-                js.push_str(&format!(
-                    "\nglobalThis.__nvLoadChunk=()=>Promise.resolve();\n__wbg_init({{module_or_path:'{wasm_url}'}}).then(()=>nv_start());\n"
-                ));
-                Some(wasm_url)
-            }
-        } else {
-            let mut chunk_entries = Vec::new();
-            let mut ph_lines = String::from(
-                "const __nvPh=new Proxy({},{get:(_,n)=>()=>{throw new Error('unloaded wasm chunk: '+String(n));}});",
-            );
-            for (name, bytes) in &self.chunks {
-                let url = asset(dir, &format!("chunk-{name}.wasm"), bytes)?;
-                chunk_entries.push(format!("{name}:'{url}'"));
-                ph_lines.push_str(&format!("imports['placeholder.{name}']=__nvPh;"));
-            }
-            let hook = "const imports = __wbg_get_imports();";
-            ensure!(
-                js.contains(hook),
-                "wasm-bindgen glue missing expected __wbg_get_imports() call"
-            );
-            js = js.replace(hook, &format!("{hook}\n    {ph_lines}"));
-            let wasm_url = asset(dir, "portfolio.wasm", &self.primary_wasm)?;
-            js.push_str(&format!(
-                "\nconst __nvChunks={{{}}};\n\
-const __nvLoaded=Object.create(null);\n\
-globalThis.__nvLoadChunk=(n)=>{{if(!n||!__nvChunks[n])return Promise.resolve();\
-return(__nvLoaded[n]??=WebAssembly.instantiateStreaming(fetch(__nvChunks[n]),{{primary:wasm}})\
-.catch(()=>fetch(__nvChunks[n]).then(r=>r.arrayBuffer()).then(b=>WebAssembly.instantiate(b,{{primary:wasm}}))));}};\n\
-const __nvRouteChunk=(p)=>(p==='/projects'||p==='/projects/')?'projects':p.startsWith('/about/stats')?'stats':(p==='/'||p==='/writing'||p==='/writing/'?'':'reader');\n\
-(async()=>{{const c=__nvRouteChunk(location.pathname);await __wbg_init({{module_or_path:'{wasm_url}'}});if(c)await globalThis.__nvLoadChunk(c);nv_start();}})();\n",
-                chunk_entries.join(",")
-            ));
-            Some(wasm_url)
+
+    fn write_hosted(&self, dir: &Path) -> Result<(String, Option<String>, AssetManifest)> {
+        let entry_js = self.bindgen_dir.path().join("portfolio.js");
+        let bg_wasm = self.bindgen_dir.path().join("portfolio_bg.wasm");
+        let input = BundleInput::single_wasm_bindgen(entry_js, bg_wasm);
+        let opts = PackOptions::release(dir.to_path_buf());
+        let packed = pack_web_bundle(&input, &opts)
+            .map_err(|e| anyhow::anyhow!("nativeview-web-pack failed: {e}"))?;
+        let client = format!("/{}", packed.manifest.entry.path);
+        let wasm = packed.manifest.wasm.as_ref().map(|w| format!("/{}", w.path));
+        Ok((client, wasm, packed.manifest))
+    }
+
+    fn write_portable(&self, dir: &Path) -> Result<String> {
+        let entry_js = self.bindgen_dir.path().join("portfolio.js");
+        let bg_wasm = self.bindgen_dir.path().join("portfolio_bg.wasm");
+        let opt_wasm = self.bindgen_dir.path().join("portfolio_portable.opt.wasm");
+        let wasm_bytes = match optimize_wasm(&bg_wasm, &opt_wasm, &WasmOptOptions::default()) {
+            Ok(_) if opt_wasm.is_file() => fs::read(&opt_wasm)?,
+            _ => fs::read(&bg_wasm)?,
         };
-        Ok((asset(dir, "portfolio.js", js)?, wasm_url))
+        let bundled = bundle_esm_entry(
+            &entry_js,
+            &JsBundleOptions {
+                minify: false,
+                wasm_rewrite: None,
+                wasm_split_chunks: Default::default(),
+            },
+        )
+        .map_err(|e| anyhow::anyhow!("portable JS bundle failed: {e}"))?;
+        let mut js = bundled.code;
+        js.push_str("\ninitSync({module:Uint8Array.from(atob('");
+        STANDARD.encode_string(&wasm_bytes, &mut js);
+        js.push_str("'),c=>c.charCodeAt(0))});\nnv_start();\n");
+        asset(dir, "portfolio.js", js)
     }
 }
 
@@ -367,11 +186,17 @@ fn export(site: &Site, app: &Portfolio, bindings: &Bindings, portable: bool) -> 
         } else {
             "/media/brand/personal.svg".to_owned()
         };
-        let (client, wasm) = bindings.write(dir, portable)?;
+        let (client, wasm, manifest) = if portable {
+            (bindings.write_portable(dir)?, None, None)
+        } else {
+            let (client, wasm, manifest) = bindings.write_hosted(dir)?;
+            (client, wasm, Some(manifest))
+        };
         let assets = Assets {
             css: stylesheet(site, portable)?,
             client,
             wasm,
+            manifest,
             icon,
             portable,
         };

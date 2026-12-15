@@ -23,8 +23,8 @@ use nativeview::{
     },
     ui::ThemeProvider,
     view::{
-        AnyView, AriaProps, KeyedRemount, Node, ReactiveSurface, ScrollProps, Show, Text, TextView,
-        View, component, view,
+        AnyView, AriaProps, KeyedRemount, LazyView, Node, ReactiveSurface, ScrollProps, Show, Text,
+        TextView, View, component, define_split_view, view,
     },
 };
 use std::rc::Rc;
@@ -38,23 +38,6 @@ pub fn register_web_systems(registry: &mut nativeview::web::WebTableRegistry) {
 #[cfg(feature = "web")]
 pub fn ssr_store(route: Route, dark: bool) -> nativeview::store::NodeStore {
     ReactiveSurface::render_to_store(move || root_view(route, dark, true))
-}
-
-#[cfg(all(feature = "browser", target_arch = "wasm32"))]
-#[wasm_bindgen::prelude::wasm_bindgen]
-extern "C" {
-    #[wasm_bindgen(js_name = "__nvLoadChunk")]
-    fn nv_load_chunk(name: &str) -> js_sys::Promise;
-}
-
-#[cfg(all(feature = "browser", target_arch = "wasm32"))]
-fn route_chunk(r: Route) -> Option<&'static str> {
-    match r {
-        Route::Projects => Some("projects"),
-        Route::Activity => Some("stats"),
-        Route::About | Route::Story(_) | Route::Post(_) => Some("reader"),
-        Route::Home | Route::Writing | Route::Missing => None,
-    }
 }
 
 #[cfg(all(feature = "browser", target_arch = "wasm32"))]
@@ -125,20 +108,11 @@ impl Routable for Route {
     }
 }
 
-#[cfg(all(feature = "browser", target_arch = "wasm32"))]
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum NavCommand {
-    Push(Route, u64),
-    PopState(u64),
-}
-
 #[derive(Clone, Copy)]
 struct Navigation {
     nav: Navigator<Route>,
     #[cfg(all(feature = "browser", target_arch = "wasm32"))]
-    nav_cmd: StoredValue<SharedSignal<Option<NavCommand>>>,
-    #[cfg(all(feature = "browser", target_arch = "wasm32"))]
-    nav_seq: StoredValue<std::cell::Cell<u64>>,
+    popstate_tick: StoredValue<SharedSignal<u64>>,
     menu_open: LocalSignal<bool>,
     #[cfg(all(feature = "browser", target_arch = "wasm32"))]
     menu_close_tick: StoredValue<SharedSignal<u64>>,
@@ -154,22 +128,6 @@ impl Navigation {
         self.inbox.panel.set(inbox::Panel::Closed);
         self.menu_open.set(false);
         if nativeview::reactive::untrack(|| self.nav.current_route()) == r {
-            return;
-        }
-        #[cfg(all(feature = "browser", target_arch = "wasm32"))]
-        if let Some(chunk) = route_chunk(r) {
-            use wasm_bindgen::{JsValue, closure::Closure};
-            let shared = self.nav_cmd.with(Clone::clone);
-            let seq = self.nav_seq.with(|c| {
-                let next = c.get().wrapping_add(1).max(1);
-                c.set(next);
-                next
-            });
-            let cb = Closure::once(move |_: JsValue| {
-                shared.set(Some(NavCommand::Push(r, seq)));
-            });
-            let _ = nv_load_chunk(chunk).then(&cb);
-            cb.forget();
             return;
         }
         let _ = self.nav.push(r);
@@ -228,7 +186,7 @@ fn browser_initial(app: &Portfolio) -> (Route, bool) {
 }
 #[cfg(all(feature = "browser", target_arch = "wasm32"))]
 fn connect_browser(app: Rc<Portfolio>, state: Navigation) {
-    use wasm_bindgen::{JsCast, JsValue, closure::Closure};
+    use wasm_bindgen::{JsCast, closure::Closure};
     let Some(win) = web_sys::window() else {
         return;
     };
@@ -261,40 +219,16 @@ fn connect_browser(app: Rc<Portfolio>, state: Navigation) {
             let _ = storage.set_item("scheit.theme", value);
         }
     });
-    let cmd_for_effect = state.nav_cmd.with(Clone::clone);
-    let cmd_handle = use_shared_signal(&cmd_for_effect);
+    let pop_shared = state.popstate_tick.with(Clone::clone);
+    let pop_handle = use_shared_signal(&pop_shared);
     nativeview::reactive::create_effect(move || {
-        let Some(cmd) = cmd_handle.get() else {
-            return;
-        };
-        match cmd {
-            NavCommand::Push(r, _) => {
-                let _ = state.nav.push(r);
-            }
-            NavCommand::PopState(_) => {
-                let _ = state.nav.handle_popstate();
-            }
+        if pop_handle.get() > 0 {
+            let _ = state.nav.handle_popstate();
         }
     });
-    let app_pop = app.clone();
-    let win_pop = win.clone();
-    let cmd_shared = state.nav_cmd.with(Clone::clone);
-    let pop_seq = Rc::new(std::cell::Cell::new(0u64));
     let cb = Closure::wrap(Box::new(move |_e: web_sys::Event| {
-        let path = win_pop.location().pathname().unwrap_or_else(|_| "/".into());
-        let r = app_pop.catalog.route(&path);
-        let seq = pop_seq.get().wrapping_add(1).max(1);
-        pop_seq.set(seq);
-        if let Some(chunk) = route_chunk(r) {
-            let s = cmd_shared.clone();
-            let done = Closure::once(move |_: JsValue| {
-                s.set(Some(NavCommand::PopState(seq)));
-            });
-            let _ = nv_load_chunk(chunk).then(&done);
-            done.forget();
-        } else {
-            cmd_shared.set(Some(NavCommand::PopState(seq)));
-        }
+        let next = pop_shared.get().wrapping_add(1).max(1);
+        pop_shared.set(next);
     }) as Box<dyn FnMut(web_sys::Event)>);
     let _ = win.add_event_listener_with_callback("popstate", cb.as_ref().unchecked_ref());
     cb.forget();
@@ -317,9 +251,7 @@ fn connect_browser(app: Rc<Portfolio>, state: Navigation) {
 #[derive(Clone, Copy)]
 struct ShellSignals {
     #[cfg(all(feature = "browser", target_arch = "wasm32"))]
-    nav_cmd: StoredValue<SharedSignal<Option<NavCommand>>>,
-    #[cfg(all(feature = "browser", target_arch = "wasm32"))]
-    nav_seq: StoredValue<std::cell::Cell<u64>>,
+    popstate_tick: StoredValue<SharedSignal<u64>>,
     menu_open: LocalSignal<bool>,
     #[cfg(all(feature = "browser", target_arch = "wasm32"))]
     menu_close_tick: StoredValue<SharedSignal<u64>>,
@@ -334,9 +266,7 @@ impl ShellSignals {
         Navigation {
             nav,
             #[cfg(all(feature = "browser", target_arch = "wasm32"))]
-            nav_cmd: self.nav_cmd,
-            #[cfg(all(feature = "browser", target_arch = "wasm32"))]
-            nav_seq: self.nav_seq,
+            popstate_tick: self.popstate_tick,
             menu_open: self.menu_open,
             #[cfg(all(feature = "browser", target_arch = "wasm32"))]
             menu_close_tick: self.menu_close_tick,
@@ -415,9 +345,7 @@ fn root_view(initial_route: Route, initial_dark: bool, web_shell: bool) -> impl 
     let app = Rc::new(Portfolio::embedded().expect("public data validated at build time"));
     let signals = ShellSignals {
         #[cfg(all(feature = "browser", target_arch = "wasm32"))]
-        nav_cmd: StoredValue::new(SharedSignal::new(None)),
-        #[cfg(all(feature = "browser", target_arch = "wasm32"))]
-        nav_seq: StoredValue::new(std::cell::Cell::new(0)),
+        popstate_tick: StoredValue::new(SharedSignal::new(0)),
         menu_open: LocalSignal::new(false),
         #[cfg(all(feature = "browser", target_arch = "wasm32"))]
         menu_close_tick: StoredValue::new(SharedSignal::new(0)),
@@ -482,6 +410,28 @@ fn Root() -> impl View {
     let (route, dark, web_shell) = (Route::Home, false, false);
     root_view(route, dark, web_shell)
 }
+define_split_view!(projects_split, "projects", |ui: Ui| ui.archive());
+define_split_view!(stats_split, "stats", |ui: Ui| ui.dashboard());
+define_split_view!(reader_split, "reader", |ui: Ui, route: Route| match route {
+    Route::About => any(ui.about(&ui.app.catalog.chapters)),
+    Route::Story(i) => {
+        let project = ui.app.catalog.stories().nth(i).unwrap();
+        let next = ui
+            .app
+            .catalog
+            .stories()
+            .nth(i + 1)
+            .unwrap_or_else(|| ui.app.catalog.stories().next().unwrap());
+        any(ui.story(project, next))
+    }
+    Route::Post(i) => {
+        let article = &ui.app.catalog.posts[i];
+        let next = &ui.app.catalog.posts[(i + 1) % ui.app.catalog.posts.len()];
+        any(ui.post(article, next))
+    }
+    _ => any(()),
+});
+
 impl Host for Ui {
     fn section(&self, app: &Portfolio, part: &Section<'_>) -> AnyView {
         match part {
@@ -493,11 +443,20 @@ impl Host for Ui {
                 link,
                 items,
             } => any(self.reading(heading, *link, items)),
-            Section::About(chapters) => any(self.about(chapters)),
-            Section::Archive => any(self.archive()),
-            Section::Dashboard => any(self.dashboard()),
-            Section::Story { project, next } => any(self.story(project, next)),
-            Section::Post { article, next } => any(self.post(article, next)),
+            Section::About(_) => any(LazyView::from_split(reader_split(
+                self.clone(),
+                Route::About,
+            ))),
+            Section::Archive => any(LazyView::from_split(projects_split(self.clone()))),
+            Section::Dashboard => any(LazyView::from_split(stats_split(self.clone()))),
+            Section::Story { project, .. } => any(LazyView::from_split(reader_split(
+                self.clone(),
+                app.catalog.route(&project.route),
+            ))),
+            Section::Post { article, .. } => any(LazyView::from_split(reader_split(
+                self.clone(),
+                app.catalog.route(&article.path),
+            ))),
             Section::Missing => any(node(col(20.)).children((
                 self.page_title("Page not found."),
                 self.link("Back to Samuel Scheit", "/"),

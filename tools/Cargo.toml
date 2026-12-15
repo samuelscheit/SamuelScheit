@@ -6,6 +6,7 @@ publish.workspace = true
 
 [dependencies]
 portfolio = { workspace = true, default-features = false, features = ["web"] }
+nativeview-web-pack = { path = "../vendor/nativeview/packages/tools/web-pack" }
 anyhow.workspace = true
 base64.workspace = true
 chrono = { workspace = true, features = ["clock"] }
