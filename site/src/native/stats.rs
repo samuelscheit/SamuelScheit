@@ -49,7 +49,7 @@ fn project_slug_from_hash(hash: &str) -> Option<String> {
 #[cfg(all(feature = "browser", target_arch = "wasm32"))]
 fn options_from_url(data: &Activity, search: &str, hash: &str) -> Options {
     let mut s = Options::new(data);
-    let metrics = [("tokens", ""), ("time", ""), ("listening", "")];
+    let metrics = [("tokens", ""), ("time", ""), ("music", "")];
     let units = [("tokens", ""), ("time", "")];
     let views = [("cumulative", ""), ("monthly", "")];
     for (name, target, allowed) in [
@@ -854,15 +854,11 @@ impl Ui {
     fn trend(&self, w: &Window, state: State, s: &Options) -> Node {
         let has_listening = self.app.activity.first_listening.is_some();
         let entries: &[(&'static str, &'static str)] = if has_listening {
-            &[
-                ("tokens", "Tokens"),
-                ("time", "Time"),
-                ("listening", "Listening"),
-            ]
+            &[("tokens", "Tokens"), ("time", "Time"), ("music", "Music")]
         } else {
             &[("tokens", "Tokens"), ("time", "Time")]
         };
-        let active_metric = if s.metric == "listening" && !has_listening {
+        let active_metric = if s.metric == "music" && !has_listening {
             "tokens"
         } else {
             s.metric.as_str()
@@ -872,7 +868,7 @@ impl Ui {
         });
         let (data, tint) = match active_metric {
             "time" => (&w.time, self.ink.orange),
-            "listening" => (&w.listening, rgb(0x22a858)),
+            "music" => (&w.listening, rgb(0x22a858)),
             _ => (&w.tokens, self.ink.blue),
         };
         let is_tokens = active_metric == "tokens";
@@ -952,7 +948,7 @@ impl Ui {
         });
 
         let listening_card = self.stat_card(
-            self.card_top(Some("headphones"), "Listening", self.small("Spotify")),
+            self.card_top(Some("headphones"), "Music", self.small("Spotify")),
             node(col(0.).width_pct(100.)).children((
                 Text(hours(w.listening_seconds, true)).style(big_style),
                 node(col(0.).margin_top(6.)).child(self.small(format!(
@@ -976,7 +972,7 @@ impl Ui {
                 self.card_top(
                     Some("headphones"),
                     "Top artists",
-                    self.small("By listening time"),
+                    self.small("By play time"),
                 ),
                 node(col(0.).width_pct(100.)).children((
                     self.shares(&w.artists, false),

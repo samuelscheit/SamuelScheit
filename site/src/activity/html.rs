@@ -141,14 +141,14 @@ pub fn metrics(a: &Activity, s: &Options) -> Markup {
         @if let (Some(first), Some(last)) = (a.first_listening, a.last_listening) {
             div.stat-columns{
                 section.stat-card.listening-card{
-                    div.stat-card-top{h2{(icon("headphones",20))" Listening"}span{"Spotify"}}
+                    div.stat-card-top{h2{(icon("headphones",20))" Music"}span{"Spotify"}}
                     div.time-sum{(hours(w.listening_seconds,true))}
                     p.stat-note{(range(w.from.max(first),w.to.min(last)))" · "(digits(w.listening_days.into()))" active days · "(digits(w.plays))" streams"}
                     @if !w.devices.is_empty(){(shares(&w.devices,false))}
                 }
                 @if !w.artists.is_empty(){
                     section.stat-card{
-                        div.stat-card-top{h2{(icon("headphones",20))" Top artists"}span{"By listening time"}}
+                        div.stat-card-top{h2{(icon("headphones",20))" Top artists"}span{"By play time"}}
                         (shares(&w.artists,false))
                     }
                 }

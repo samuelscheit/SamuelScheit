@@ -5,11 +5,8 @@ use super::{
 use crate::visual::icon;
 use maud::{Markup, html};
 pub const UNITS: [(&str, &str); 2] = [("tokens", "Tokens"), ("time", "Time")];
-pub const TREND_UNITS: [(&str, &str); 3] = [
-    ("tokens", "Tokens"),
-    ("time", "Time"),
-    ("listening", "Listening"),
-];
+pub const TREND_UNITS: [(&str, &str); 3] =
+    [("tokens", "Tokens"), ("time", "Time"), ("music", "Music")];
 pub fn options(name: &str, label: &str, entries: &[(&str, &str)], value: &str) -> Markup {
     html! {div.stat-options role="group" aria-label=(label){
         @for(k,v)in entries{button type="button" data-stat-action=(name) value=(k) aria-pressed=((*k==value).to_string()){(v)}}
@@ -52,7 +49,7 @@ fn bars(values: Vec<(String, f64, String)>, label: &str, style: &str) -> Markup 
     }
 }
 pub fn trend(w: &Window, metric: &str, has_listening: bool) -> Markup {
-    let active = if metric == "listening" && !has_listening {
+    let active = if metric == "music" && !has_listening {
         "tokens"
     } else {
         metric
@@ -60,7 +57,7 @@ pub fn trend(w: &Window, metric: &str, has_listening: bool) -> Markup {
     let t = active == "tokens";
     let (counts, label, style) = match active {
         "time" => (&w.time, "Time tracked by date", "track-hours"),
-        "listening" => (&w.listening, "Listening time by date", "track-hours"),
+        "music" => (&w.listening, "Music playback by date", "track-hours"),
         _ => (&w.tokens, "AI tokens by date", "track-tokens"),
     };
     let entries = counts

@@ -66,9 +66,9 @@ impl Activity {
         ];
         if let (Some(first), Some(last)) = (self.first_listening, self.last_listening) {
             sections.push((
-                "Listening",
+                "Music",
                 vec![format!(
-                    "Spotify playback records cover {} through {}, grouped in Europe/Berlin. Total listening time sums all recorded playback duration; stream counts include plays of at least 30 seconds. Newer plays are supplemented from Spotify’s recently-played API into a local ledger.",
+                    "Spotify playback records cover {} through {}, grouped in Europe/Berlin. Total play time sums all recorded playback duration; stream counts include plays of at least 30 seconds. Newer plays are supplemented from Spotify’s recently-played API into a local ledger.",
                     date(first),
                     date(last)
                 )],
