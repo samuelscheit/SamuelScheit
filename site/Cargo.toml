@@ -25,6 +25,7 @@ web = [
   "nativeview/web",
   "nativeview/ssr",
   "dep:nativeview-video-web",
+  "dep:nativeview-web-pack",
 ]
 native = [
   "ui",
@@ -57,6 +58,7 @@ nativeview-style = { path = "../vendor/nativeview/packages/core/style", features
 nativeview-reactive = { path = "../vendor/nativeview/packages/core/reactive" }
 nativeview-video = { path = "../vendor/nativeview/packages/modules/video", optional = true }
 nativeview-video-web = { path = "../vendor/nativeview/packages/modules/video/web", optional = true }
+nativeview-web-pack = { path = "../vendor/nativeview/packages/tools/web-pack", default-features = false, features = ["manifest"], optional = true }
 url = { version = "2", optional = true }
 tempfile = { workspace = true, optional = true }
 nativeview-storage = { path = "../vendor/nativeview/packages/modules/storage", optional = true }

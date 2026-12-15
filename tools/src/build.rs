@@ -271,21 +271,23 @@ impl Bindings {
             snippets,
         })
     }
-    fn write(&self, dir: &Path, portable: bool) -> Result<String> {
+    fn write(&self, dir: &Path, portable: bool) -> Result<(String, Option<String>)> {
         for (rel, bytes) in &self.snippets {
             write(dir.join(rel), bytes)?;
         }
         let mut js = self.glue.clone();
-        if portable || self.chunks.is_empty() {
+        let wasm_url = if portable || self.chunks.is_empty() {
             if portable {
                 js.push_str("\nglobalThis.__nvLoadChunk=()=>Promise.resolve();\ninitSync({module:Uint8Array.from(atob('");
                 STANDARD.encode_string(&self.portable_wasm, &mut js);
                 js.push_str("'),c=>c.charCodeAt(0))});\nnv_start();\n");
+                None
             } else {
                 let wasm_url = asset(dir, "portfolio.wasm", &self.primary_wasm)?;
                 js.push_str(&format!(
                     "\nglobalThis.__nvLoadChunk=()=>Promise.resolve();\n__wbg_init({{module_or_path:'{wasm_url}'}}).then(()=>nv_start());\n"
                 ));
+                Some(wasm_url)
             }
         } else {
             let mut chunk_entries = Vec::new();
@@ -314,8 +316,9 @@ const __nvRouteChunk=(p)=>(p==='/projects'||p==='/projects/')?'projects':p.start
 (async()=>{{const c=__nvRouteChunk(location.pathname);await __wbg_init({{module_or_path:'{wasm_url}'}});if(c)await globalThis.__nvLoadChunk(c);nv_start();}})();\n",
                 chunk_entries.join(",")
             ));
-        }
-        asset(dir, "portfolio.js", js)
+            Some(wasm_url)
+        };
+        Ok((asset(dir, "portfolio.js", js)?, wasm_url))
     }
 }
 
@@ -364,9 +367,11 @@ fn export(site: &Site, app: &Portfolio, bindings: &Bindings, portable: bool) -> 
         } else {
             "/media/brand/personal.svg".to_owned()
         };
+        let (client, wasm) = bindings.write(dir, portable)?;
         let assets = Assets {
             css: stylesheet(site, portable)?,
-            client: bindings.write(dir, portable)?,
+            client,
+            wasm,
             icon,
             portable,
         };

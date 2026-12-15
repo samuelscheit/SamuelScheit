@@ -135,11 +135,40 @@ d.setAttribute('data-theme',m);d.setAttribute('data-nv-appearance',m);}catch(e){
 pub struct Assets {
     pub css: String,
     pub client: String,
+    pub wasm: Option<String>,
     pub icon: String,
     pub portable: bool,
 }
 
 impl Assets {
+    fn boot_plan(&self) -> nativeview_web_pack::WebBootPlan {
+        use nativeview_web_pack::{
+            SpeculationPolicy, WebBootPlan,
+            manifest::{ASSET_MANIFEST_SCHEMA_VERSION, AssetManifest, AssetRecord},
+        };
+        if self.portable {
+            return WebBootPlan::new("./").with_speculation(SpeculationPolicy::Disabled);
+        }
+        let record = |path: &str| AssetRecord {
+            path: path.trim_start_matches('/').to_owned(),
+            hash: String::new(),
+            raw_bytes: 0,
+            gz_bytes: None,
+            br_bytes: None,
+            integrity: None,
+        };
+        let manifest = AssetManifest {
+            schema_version: ASSET_MANIFEST_SCHEMA_VERSION,
+            entry: record(&self.client),
+            chunks: Vec::new(),
+            wasm: self.wasm.as_deref().map(record),
+            assets: Default::default(),
+            dictionaries: Vec::new(),
+            fonts: Vec::new(),
+        };
+        WebBootPlan::from_manifest(&manifest, "/")
+    }
+
     pub fn render(&self, app: &Portfolio, route: Route) -> String {
         let page = app.catalog.page(route);
         let mut backend = WebBackend::new().with_css_class_naming(CssClassNaming::Compact);
@@ -181,7 +210,6 @@ impl Assets {
             }
         };
         let head_meta_and_chrome = html! {
-            link rel="icon" href=(&self.icon) type="image/svg+xml";
             link rel="alternate" type="application/rss+xml" href="/feed.xml" title="Writing by Samuel Scheit";
             meta property="og:type" content=(if page.article(){"article"}else{"website"});
             meta property="og:site_name" content=(AUTHOR);
@@ -200,9 +228,13 @@ impl Assets {
                 style { (PreEscaped(&self.css)) }
             }
         };
+        let boot_head = self.boot_plan().head_html();
         let head_tail = html! {
             @if !dark_css.is_empty() {
                 style data-nv-appearance="" { (PreEscaped(minify_css(&dark_css))) }
+            }
+            @if !boot_head.is_empty() {
+                (PreEscaped(&boot_head))
             }
             noscript { style { (PreEscaped(minify_css(NOSCRIPT_CSS))) } }
         };
@@ -219,7 +251,8 @@ impl Assets {
             body_scripts: Some(scripts.into_string()),
             enable_event_replay: !self.portable,
             ..Default::default()
-        };
+        }
+        .with_favicon(&self.icon);
         let mut doc = WebBackend::format_ssr_document(&output, &options);
         let base_style_pos = doc
             .find("<style data-nv-base")
@@ -280,6 +313,7 @@ mod tests {
         let assets = Assets {
             css: minify_css(CHROME_CSS),
             client: "/portfolio.js".into(),
+            wasm: Some("/portfolio.wasm".into()),
             icon: "/media/brand/personal.svg".into(),
             portable: false,
         };
@@ -287,6 +321,23 @@ mod tests {
             let html = assets.render(&app, r);
             assert!(html.contains("data-nv-ssr-hash"), "{r:?}");
             assert!(html.contains("@view-transition{navigation:auto}"), "{r:?}");
+            assert!(
+                html.contains(
+                    "<link rel=\"icon\" type=\"image/svg+xml\" href=\"/media/brand/personal.svg\">"
+                ),
+                "{r:?}"
+            );
+            assert!(
+                html.contains("<link rel=\"modulepreload\" href=\"/portfolio.js\">"),
+                "{r:?}"
+            );
+            assert!(
+                html.contains(
+                    "<link rel=\"preload\" href=\"/portfolio.wasm\" as=\"fetch\" crossorigin>"
+                ),
+                "{r:?}"
+            );
+            assert!(html.contains("<script type=\"speculationrules\">"), "{r:?}");
             assert!(!html.contains("href=\"/site.css\""), "{r:?}");
             assert!(html.contains("font-family:\"Geist\""), "{r:?}");
             assert!(html.contains("font-family:\"Geist Fallback\""), "{r:?}");

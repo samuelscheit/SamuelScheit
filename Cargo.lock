@@ -2162,7 +2162,9 @@ dependencies = [
 name = "nativeview-query-view"
 version = "0.1.0"
 dependencies = [
+ "base64 0.23.1",
  "bytes",
+ "js-sys",
  "nativeview-query",
  "nativeview-reactive",
  "nativeview-rpc",
@@ -2171,6 +2173,7 @@ dependencies = [
  "nativeview-timer",
  "nativeview-view",
  "nativeview-web-html",
+ "wasm-bindgen",
 ]
 
 [[package]]
@@ -3392,6 +3395,7 @@ dependencies = [
  "nativeview-video",
  "nativeview-video-web",
  "nativeview-view",
+ "nativeview-web-pack",
  "pulldown-cmark",
  "regex",
  "serde",

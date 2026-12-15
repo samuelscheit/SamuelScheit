@@ -26,3 +26,19 @@ no_default_features = true
 features = ["native-clip"]
 profile = "clip"
 modules = ["svg", "image", "video", "text-input", "button", "splash"]
+
+[web]
+root = "dist"
+
+[[web.fonts]]
+family = "Geist"
+path = "fonts/geist.woff2"
+weight = "100 900"
+critical = true
+display = "block"
+
+[[web.fonts]]
+family = "Geist Mono"
+path = "fonts/mono.woff2"
+weight = "100 900"
+display = "optional"
