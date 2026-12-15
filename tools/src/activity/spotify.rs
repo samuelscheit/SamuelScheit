@@ -891,10 +891,10 @@ pub fn read(
 
 pub fn sync(export: Option<&Path>) -> Result<()> {
     let home = std::env::home_dir().context("missing home directory")?;
-    let cache_dir = super::cache_dir(&home)?;
+    let data_dir = super::data_dir(&home)?;
     let chosen = choose(&home, export)?;
     let today = Utc::now().with_timezone(&Berlin).date_naive();
-    let report = read(chosen.as_deref(), &cache_dir, today, true)?;
+    let report = read(chosen.as_deref(), &data_dir, today, true)?;
     match report {
         Some(r) => {
             let secs: u64 = r.days.values().map(|d| d.seconds).sum();
@@ -1053,7 +1053,7 @@ pub fn auth(client_id: Option<&str>, client_secret: Option<&str>) -> Result<()> 
         .read_json()?;
 
     let home = std::env::home_dir().context("missing home directory")?;
-    let cache_dir = super::cache_dir(&home)?;
+    let data_dir = super::data_dir(&home)?;
     let saved = AuthState {
         client_id,
         client_secret,
@@ -1063,10 +1063,10 @@ pub fn auth(client_id: Option<&str>, client_secret: Option<&str>) -> Result<()> 
         access_token: Some(resp.access_token),
         expires_at: Utc::now().timestamp() + resp.expires_in,
     };
-    save_auth(&cache_dir, &saved)?;
+    save_auth(&data_dir, &saved)?;
     eprintln!(
         "Saved Spotify OAuth tokens to {}.",
-        auth_file(&cache_dir).display()
+        auth_file(&data_dir).display()
     );
     sync(None)
 }

@@ -87,6 +87,20 @@ fn cache_dir(home: &Path) -> Result<PathBuf> {
     }
     Ok(path)
 }
+pub(crate) fn data_dir(home: &Path) -> Result<PathBuf> {
+    let base = std::env::var_os("XDG_DATA_HOME")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home.join(".local/share"));
+    let path = base.join("samuelscheit/activity");
+    std::fs::create_dir_all(&path)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700))?;
+    }
+    Ok(path)
+}
 pub fn collect(
     site: &Site,
     export: Option<&Path>,
@@ -96,6 +110,7 @@ pub fn collect(
     let start = Instant::now();
     let home = std::env::home_dir().context("missing home directory")?;
     let cache_dir = cache_dir(&home)?;
+    let data_dir = data_dir(&home)?;
     let export = wakatime::choose(&home, export)?;
     let spotify_export = spotify::choose(&home, spotify_export)?;
     let previous: Snapshot = site.read("activity")?;
@@ -105,7 +120,7 @@ pub fn collect(
     let now = Utc::now();
     let today = now.with_timezone(&Berlin).date_naive();
     let time = wakatime::read(export.as_deref(), &cache_dir.join("time.json"), today)?;
-    let listening = spotify::read(spotify_export.as_deref(), &cache_dir, today, live)?;
+    let listening = spotify::read(spotify_export.as_deref(), &data_dir, today, live)?;
     let next = summary::snapshot(&ledger, &time, listening.as_ref(), now)?;
     next.validate(&site.app()?.activity.projects)?;
     ensure!(
