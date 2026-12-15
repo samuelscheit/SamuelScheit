@@ -25,13 +25,22 @@ enum Action {
         github_only: bool,
         #[arg(long, env = "WAKATIME_EXPORT")]
         wakatime: Option<PathBuf>,
+        #[arg(long, env = "SPOTIFY_EXPORT")]
+        spotify: Option<PathBuf>,
     },
     /// Inspect local counters or replace the checked-in public snapshot.
     Activity {
         #[arg(long, env = "WAKATIME_EXPORT")]
         wakatime: Option<PathBuf>,
+        #[arg(long, env = "SPOTIFY_EXPORT")]
+        spotify: Option<PathBuf>,
         #[arg(long)]
         stdout: bool,
+    },
+    /// Connect Spotify OAuth2 PKCE or sync playback history into the local ledger.
+    Spotify {
+        #[command(subcommand)]
+        command: SpotifyAction,
     },
     /// Keep a local review build current while this command is open.
     Live {
@@ -39,6 +48,8 @@ enum Action {
         output: Option<PathBuf>,
         #[arg(long, env = "WAKATIME_EXPORT")]
         wakatime: Option<PathBuf>,
+        #[arg(long, env = "SPOTIFY_EXPORT")]
+        spotify: Option<PathBuf>,
         #[arg(long)]
         once: bool,
         #[arg(long)]
@@ -54,6 +65,22 @@ enum Action {
         both: bool,
     },
 }
+#[derive(Subcommand)]
+enum SpotifyAction {
+    /// Authorize Spotify via local OAuth2 PKCE (http://127.0.0.1:8888/callback).
+    Auth {
+        #[arg(long, env = "SPOTIFY_CLIENT_ID")]
+        client_id: Option<String>,
+        #[arg(long, env = "SPOTIFY_CLIENT_SECRET")]
+        client_secret: Option<String>,
+    },
+    /// Import a Spotify export and/or sync recent plays from the Spotify Web API.
+    Sync {
+        #[arg(long, env = "SPOTIFY_EXPORT")]
+        export: Option<PathBuf>,
+    },
+}
+
 fn main() -> Result<()> {
     let site = Site::new();
     match Cli::parse().command {
@@ -61,30 +88,50 @@ fn main() -> Result<()> {
             check,
             github_only,
             wakatime,
+            spotify,
         } => {
             github::refresh(&site, check)?;
             if check {
                 return Ok(());
             }
             if !github_only && activity::available(wakatime.as_deref())? {
-                activity::publish(&site, wakatime.as_deref(), false)?;
+                activity::publish(&site, wakatime.as_deref(), spotify.as_deref(), false)?;
             }
             build::generate(&site, true, false)
         }
-        Action::Activity { wakatime, stdout } => {
-            activity::publish(&site, wakatime.as_deref(), stdout)?;
+        Action::Activity {
+            wakatime,
+            spotify,
+            stdout,
+        } => {
+            activity::publish(&site, wakatime.as_deref(), spotify.as_deref(), stdout)?;
             if stdout {
                 Ok(())
             } else {
                 build::generate(&site, true, false)
             }
         }
+        Action::Spotify { command } => match command {
+            SpotifyAction::Auth {
+                client_id,
+                client_secret,
+            } => activity::spotify::auth(client_id.as_deref(), client_secret.as_deref()),
+            SpotifyAction::Sync { export } => activity::spotify::sync(export.as_deref()),
+        },
         Action::Live {
             output,
             wakatime,
+            spotify,
             once,
             open,
-        } => activity::watch(&site, output.as_deref(), wakatime.as_deref(), once, open),
+        } => activity::watch(
+            &site,
+            output.as_deref(),
+            wakatime.as_deref(),
+            spotify.as_deref(),
+            once,
+            open,
+        ),
         Action::Profile => profile::export(&site, &site.app()?),
         Action::Build { portable, both } => build::generate(&site, portable, both),
     }

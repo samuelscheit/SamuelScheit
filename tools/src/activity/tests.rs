@@ -305,10 +305,105 @@ fn coverage_and_session_counts_across_midnight() {
     let now = DateTime::parse_from_rfc3339("2026-03-08T09:00:00Z")
         .unwrap()
         .with_timezone(&Utc);
-    let s = summary::snapshot(&l, &track, now).unwrap();
+    let s = summary::snapshot(&l, &track, None, now).unwrap();
     assert_eq!(s.windows["7"].usage, [1, 0, 0, 0, 1, 0]);
     assert_eq!(s.windows["all"].usage, [2, 0, 0, 0, 2, 1]);
     assert_eq!(s.windows["7"].time.len(), 1);
     assert_eq!(s.windows["7"].tokens.len(), 7);
     assert_eq!(s.windows["7"].projects["tenorm"], [1, 0, 0, 0, 1, 0, 0]);
+}
+
+#[test]
+fn spotify_imports_technical_extended_and_account_formats_with_dedup() {
+    let tmp = tempdir().unwrap();
+    let cache_dir = tmp.path().join("cache");
+    fs::create_dir_all(&cache_dir).unwrap();
+
+    // 1. Technical Log Information (RawCoreStream.json) — no artist names, ms_played + device
+    let tech_dir = tmp.path().join("tech");
+    fs::create_dir_all(&tech_dir).unwrap();
+    let tech_rows = json!([
+        {
+            "context_time": date_stamp("2026-03-07T10:00:00Z"),
+            "message_ms_played": 180_000,
+            "message_content_uri": "spotify:track:abc123",
+            "context_device_type": "desktop"
+        },
+        {
+            "context_time": date_stamp("2026-03-07T10:05:00Z"),
+            "message_ms_played": 10_000,
+            "message_content_uri": "spotify:track:skip1",
+            "context_device_type": "mobile"
+        }
+    ]);
+    fs::write(tech_dir.join("RawCoreStream.json"), tech_rows.to_string()).unwrap();
+
+    let report = spotify::read(Some(&tech_dir), &cache_dir, iso("2026-03-08"), false)
+        .unwrap()
+        .unwrap();
+    let day = &report.days[&iso("2026-03-07")];
+    assert_eq!(day.seconds, 190);
+    assert_eq!(day.plays, 1); // only >= 30s counts as a stream
+    assert_eq!(day.devices["Desktop"], 180);
+    assert_eq!(day.devices["Mobile"], 10);
+    assert!(day.artists.is_empty());
+
+    // 2. Extended Streaming History overlapping the same play enriches artist without double-counting
+    let ext_file = tmp.path().join("Streaming_History_Audio_2026.json");
+    let ext_rows = json!([
+        {
+            "ts": "2026-03-07T10:00:00Z",
+            "ms_played": 180_000,
+            "master_metadata_album_artist_name": "Daft Punk",
+            "master_metadata_track_name": "Around the World",
+            "spotify_track_uri": "spotify:track:abc123",
+            "platform": "osx"
+        },
+        {
+            "ts": "2026-03-08T08:00:00Z",
+            "ms_played": 240_000,
+            "master_metadata_album_artist_name": "Justice",
+            "master_metadata_track_name": "Genesis",
+            "spotify_track_uri": "spotify:track:def456",
+            "platform": "ios"
+        }
+    ]);
+    fs::write(&ext_file, ext_rows.to_string()).unwrap();
+
+    let report = spotify::read(Some(&ext_file), &cache_dir, iso("2026-03-08"), false)
+        .unwrap()
+        .unwrap();
+    assert_eq!(report.days[&iso("2026-03-07")].seconds, 190);
+    assert_eq!(report.days[&iso("2026-03-07")].artists["Daft Punk"], 180);
+    assert_eq!(report.days[&iso("2026-03-08")].seconds, 240);
+    assert_eq!(report.days[&iso("2026-03-08")].plays, 1);
+    assert_eq!(report.days[&iso("2026-03-08")].artists["Justice"], 240);
+    assert_eq!(report.days[&iso("2026-03-08")].devices["Mobile"], 240);
+
+    // 3. Snapshot windowing and validation
+    let mut track =
+        parse(br#"{"days":[{"date":"2026-03-02","heartbeats":[]}]}"#.as_slice()).unwrap();
+    track.days.insert(iso("2026-03-02"), Time::default());
+    let mut l = Ledger::default();
+    l.add(
+        "codex",
+        "a",
+        "tenorm",
+        date_stamp("2026-03-07T10:00:00Z"),
+        "GPT-6",
+        [1, 0, 0, 0],
+    )
+    .unwrap();
+    let now = DateTime::parse_from_rfc3339("2026-03-08T09:00:00Z")
+        .unwrap()
+        .with_timezone(&Utc);
+    let snap = summary::snapshot(&l, &track, Some(&report), now).unwrap();
+    assert_eq!(snap.first_listening, Some(iso("2026-03-07")));
+    assert_eq!(snap.last_listening, Some(iso("2026-03-08")));
+    assert_eq!(snap.windows["all"].listening_seconds, 430);
+    assert_eq!(snap.windows["all"].listening_days, 2);
+    assert_eq!(snap.windows["all"].plays, 2);
+    assert_eq!(snap.windows["7"].listening_seconds, 430);
+    assert_eq!(snap.windows["7"].artists["Justice"], 240);
+    assert_eq!(snap.windows["7"].artists["Daft Punk"], 180);
 }

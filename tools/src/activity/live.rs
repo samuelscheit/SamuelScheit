@@ -13,6 +13,7 @@ pub fn watch(
     site: &Site,
     output: Option<&Path>,
     export: Option<&Path>,
+    spotify: Option<&Path>,
     once: bool,
     open: bool,
 ) -> Result<()> {
@@ -51,7 +52,7 @@ pub fn watch(
     }
     loop {
         let start = Instant::now();
-        match collect(site, export) {
+        match collect(site, export, spotify, !once) {
             Ok(snapshot) => {
                 current.snapshot = snapshot;
                 current.live = !once && !stopped.load(Ordering::SeqCst);

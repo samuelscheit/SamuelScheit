@@ -24,5 +24,6 @@ memchr = "2"
 rayon = "1"
 walkdir = "2"
 ureq = { version = "3", features = ["json"] }
+zip = { version = "2", default-features = false, features = ["deflate"] }
 wasm-bindgen-cli-support = "=0.2.130"
 ctrlc = { version = "3", features = ["termination"] }

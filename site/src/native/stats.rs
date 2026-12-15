@@ -49,11 +49,12 @@ fn project_slug_from_hash(hash: &str) -> Option<String> {
 #[cfg(all(feature = "browser", target_arch = "wasm32"))]
 fn options_from_url(data: &Activity, search: &str, hash: &str) -> Options {
     let mut s = Options::new(data);
+    let metrics = [("tokens", ""), ("time", ""), ("listening", "")];
     let units = [("tokens", ""), ("time", "")];
     let views = [("cumulative", ""), ("monthly", "")];
     for (name, target, allowed) in [
         ("period", &mut s.period, &RANGES[..]),
-        ("metric", &mut s.metric, &units[..]),
+        ("metric", &mut s.metric, &metrics[..]),
         ("order", &mut s.order, &units[..]),
         ("history", &mut s.history, &METRICS[..]),
         ("view", &mut s.view, &views[..]),
@@ -348,10 +349,11 @@ impl Ui {
 
                 let row2 = node(ui.two_col_grid()).children((time_card, lang_card));
                 let projects = ui.project_stats(w, state, s, highlighted);
+                let listening = ui.listening_section(w);
                 let history = ui.history(state, s);
                 let calendar = ui.calendar(state, s);
 
-                let has_personal = a.personal.training.is_some() || a.personal.listening.is_some();
+                let has_personal = a.personal.training.is_some();
                 let bottom = if has_personal {
                     let personal = ui.personal_column();
                     let bottom_grid = TypedStyle::new()
@@ -370,7 +372,7 @@ impl Ui {
                 };
 
                 node(col(20.).width_pct(100.))
-                    .children((overview, row1, row2, projects, history, bottom))
+                    .children((overview, row1, row2, projects, listening, history, bottom))
             },
         );
 
@@ -850,14 +852,30 @@ impl Ui {
     }
 
     fn trend(&self, w: &Window, state: State, s: &Options) -> Node {
-        let controls = self.segmented(
-            &[("tokens", "Tokens"), ("time", "Time")],
-            &s.metric,
-            true,
-            move |v| state.with_mut(|s| s.metric = v.into()),
-        );
-        let is_tokens = s.metric == "tokens";
-        let data = if is_tokens { &w.tokens } else { &w.time };
+        let has_listening = self.app.activity.first_listening.is_some();
+        let entries: &[(&'static str, &'static str)] = if has_listening {
+            &[
+                ("tokens", "Tokens"),
+                ("time", "Time"),
+                ("listening", "Listening"),
+            ]
+        } else {
+            &[("tokens", "Tokens"), ("time", "Time")]
+        };
+        let active_metric = if s.metric == "listening" && !has_listening {
+            "tokens"
+        } else {
+            s.metric.as_str()
+        };
+        let controls = self.segmented(entries, active_metric, true, move |v| {
+            state.with_mut(|s| s.metric = v.into())
+        });
+        let (data, tint) = match active_metric {
+            "time" => (&w.time, self.ink.orange),
+            "listening" => (&w.listening, rgb(0x22a858)),
+            _ => (&w.tokens, self.ink.blue),
+        };
+        let is_tokens = active_metric == "tokens";
         let keys = data.keys().cloned().collect::<Vec<_>>();
         let values = data.values().map(|&n| n as f64).collect::<Vec<_>>();
         let labels = data
@@ -881,19 +899,94 @@ impl Ui {
         };
         self.stat_card(
             self.card_top(None, title, controls),
-            self.bar_chart(
-                &keys,
-                &values,
-                labels,
-                "Activity by date",
-                180.,
-                if is_tokens {
-                    self.ink.blue
-                } else {
-                    self.ink.orange
-                },
-            ),
+            self.bar_chart(&keys, &values, labels, "Activity by date", 180., tint),
         )
+    }
+
+    fn listening_section(&self, w: &Window) -> Option<Node> {
+        let a = &self.app.activity;
+        let (first, last) = (a.first_listening?, a.last_listening?);
+        let c = self.ink;
+        let big_style = style(42., 550, c.ink)
+            .line_height_ratio(1.15)
+            .letter_spacing(-42. * 0.05)
+            .margin_top(18.)
+            .at_with(MediaQuery::compact(), |m| {
+                m.font_size(34.).letter_spacing(-34. * 0.05)
+            });
+
+        let now_playing_badge = a.live.then(|| a.now_playing.as_ref()).flatten().map(|np| {
+            let dot = node(
+                col(0.)
+                    .width_px(7.)
+                    .height_px(7.)
+                    .border_radius(3.5)
+                    .bg(if np.playing { rgb(0x22a858) } else { c.muted }),
+            );
+            let label = if np.artist.is_empty() {
+                np.track.clone()
+            } else {
+                format!("{} — {}", np.artist, np.track)
+            };
+            node(
+                row(8.)
+                    .margin_top(14.)
+                    .padding_xy(12., 8.)
+                    .border_radius(10.)
+                    .bg(c.surface)
+                    .border(1., c.line)
+                    .align_items(FlexAlign::Center),
+            )
+            .children((
+                dot,
+                text(
+                    format!(
+                        "{}: {label}",
+                        if np.playing { "Now playing" } else { "Paused" }
+                    ),
+                    13.,
+                    500,
+                    c.ink,
+                ),
+            ))
+        });
+
+        let listening_card = self.stat_card(
+            self.card_top(Some("headphones"), "Listening", self.small("Spotify")),
+            node(col(0.).width_pct(100.)).children((
+                Text(hours(w.listening_seconds, true)).style(big_style),
+                node(col(0.).margin_top(6.)).child(self.small(format!(
+                    "{} · {} active days · {} streams",
+                    range(w.from.max(first), w.to.min(last)),
+                    digits(w.listening_days.into()),
+                    digits(w.plays),
+                ))),
+                now_playing_badge,
+                (!w.devices.is_empty()).then(|| self.shares(&w.devices, false)),
+                node(col(0.).margin_top(18.)).child(self.small(
+                    "Recorded Spotify playback grouped in Europe/Berlin; streams count plays of at least 30 seconds.",
+                )),
+            )),
+        );
+
+        if w.artists.is_empty() {
+            Some(listening_card)
+        } else {
+            let artists_card = self.stat_card(
+                self.card_top(
+                    Some("headphones"),
+                    "Top artists",
+                    self.small("By listening time"),
+                ),
+                node(col(0.).width_pct(100.)).children((
+                    self.shares(&w.artists, false),
+                    node(col(0.).margin_top(18.)).child(
+                        self.small("Share of resolved Spotify playback time by primary artist."),
+                    ),
+                )),
+            );
+            Some(node(self.two_col_grid()).children((listening_card, artists_card)))
+        }
     }
 
     fn project_stats(
@@ -1627,7 +1720,7 @@ impl Ui {
                     self.small(t.from.year().to_string()),
                 ),
                 node(col(0.).width_pct(100.)).children((
-                    Text(format!("{} km", rounded(t.kilometres, 1))).style(big_style.clone()),
+                    Text(format!("{} km", rounded(t.kilometres, 1))).style(big_style),
                     node(col(0.).margin_top(6.))
                         .child(self.small(format!("{} activities", digits(t.activities)))),
                     self.bar_chart(
@@ -1643,17 +1736,7 @@ impl Ui {
                 )),
             )
         });
-        let listening = data.listening.as_ref().map(|s| {
-            self.stat_card(
-                self.card_top(None, "Listening", node(col(0.))),
-                node(col(0.).width_pct(100.)).children((
-                    Text(format!("{} minutes", digits(s.minutes))).style(big_style),
-                    node(col(0.).margin_top(6.))
-                        .child(self.small(format!("Spotify Wrapped {}", s.year))),
-                )),
-            )
-        });
-        node(col(16.).width_pct(100.)).children((training, listening))
+        node(col(16.).width_pct(100.)).children(training)
     }
 
     fn methodology_band(&self) -> Node {

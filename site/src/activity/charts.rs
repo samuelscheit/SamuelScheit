@@ -5,6 +5,11 @@ use super::{
 use crate::visual::icon;
 use maud::{Markup, html};
 pub const UNITS: [(&str, &str); 2] = [("tokens", "Tokens"), ("time", "Time")];
+pub const TREND_UNITS: [(&str, &str); 3] = [
+    ("tokens", "Tokens"),
+    ("time", "Time"),
+    ("listening", "Listening"),
+];
 pub fn options(name: &str, label: &str, entries: &[(&str, &str)], value: &str) -> Markup {
     html! {div.stat-options role="group" aria-label=(label){
         @for(k,v)in entries{button type="button" data-stat-action=(name) value=(k) aria-pressed=((*k==value).to_string()){(v)}}
@@ -46,9 +51,18 @@ fn bars(values: Vec<(String, f64, String)>, label: &str, style: &str) -> Markup 
         }
     }
 }
-pub fn trend(w: &Window, metric: &str) -> Markup {
-    let t = metric == "tokens";
-    let counts = if t { &w.tokens } else { &w.time };
+pub fn trend(w: &Window, metric: &str, has_listening: bool) -> Markup {
+    let active = if metric == "listening" && !has_listening {
+        "tokens"
+    } else {
+        metric
+    };
+    let t = active == "tokens";
+    let (counts, label, style) = match active {
+        "time" => (&w.time, "Time tracked by date", "track-hours"),
+        "listening" => (&w.listening, "Listening time by date", "track-hours"),
+        _ => (&w.tokens, "AI tokens by date", "track-tokens"),
+    };
     let entries = counts
         .iter()
         .map(|(key, &v)| {
@@ -60,8 +74,9 @@ pub fn trend(w: &Window, metric: &str) -> Markup {
             (key.clone(), v as f64, format!("{} · {text}", bucket(key)))
         })
         .collect();
-    html! {div.stat-card-top{h2{(if w.period=="daily"{"Daily activity"}else{"Monthly activity"})}(options("metric","Chart metric",&UNITS,metric))}
-        (bars(entries,if t{"AI tokens by date"}else{"Time tracked by date"},if t{"track-tokens"}else{"track-hours"}))
+    let choices: &[(&str, &str)] = if has_listening { &TREND_UNITS } else { &UNITS };
+    html! {div.stat-card-top{h2{(if w.period=="daily"{"Daily activity"}else{"Monthly activity"})}(options("metric","Chart metric",choices,active))}
+        (bars(entries,label,style))
     }
 }
 pub fn distance(t: &Training) -> Markup {

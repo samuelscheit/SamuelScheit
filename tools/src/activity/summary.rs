@@ -1,21 +1,46 @@
 use super::{
     BTreeMap, Berlin, Context, DateTime, NaiveDate, Result, Utc, ensure,
     ledger::{Ledger, add_numbers, combine},
-    local_day,
+    local_day, spotify,
     wakatime::Report,
 };
 use chrono::{Days, SecondsFormat};
-use portfolio::activity::{RANGES, Snapshot, Window};
+use portfolio::activity::{Counts, RANGES, Snapshot, Window};
 use std::cmp::Reverse;
+
+fn cap_counts(mut counts: Counts, max: usize) -> Counts {
+    counts.sort_by_cached_key(|_, n| Reverse(*n));
+    if counts.len() <= max {
+        return counts;
+    }
+    let mut out = Counts::new();
+    let mut other = 0u64;
+    for (i, (k, v)) in counts.into_iter().enumerate() {
+        if i + 1 < max && k != "Other" {
+            out.insert(k, v);
+        } else {
+            other += v;
+        }
+    }
+    if other > 0 {
+        *out.entry("Other".into()).or_default() += other;
+    }
+    out
+}
+
 fn window(
     ledger: &Ledger,
     report: &Report,
+    listening: Option<&spotify::Report>,
     today: NaiveDate,
     duration: Option<u64>,
 ) -> Result<Window> {
     let ai = *ledger.days.keys().next().context("missing model calls")?;
     let time = *report.days.keys().next().context("missing WakaTime days")?;
-    let from = duration.map_or(ai.min(time), |n| today - Days::new(n - 1));
+    let first_listen = listening.and_then(|l| l.days.keys().next().copied());
+    let last_listen = listening.and_then(|l| l.days.keys().next_back().copied());
+    let earliest = first_listen.map_or(ai.min(time), |l| ai.min(time).min(l));
+    let from = duration.map_or(earliest, |n| today - Days::new(n - 1));
     let mut w = Window {
         from,
         to: today,
@@ -52,7 +77,7 @@ fn window(
         }
         if let Some(day) = report.days.get(&d) {
             w.time_days += u32::from(day.0 > 0);
-            *w.time.entry(key).or_default() += day.0;
+            *w.time.entry(key.clone()).or_default() += day.0;
             w.seconds += day.0;
             combine(&mut w.categories, &day.3);
             combine(&mut w.languages, &day.2);
@@ -60,18 +85,49 @@ fn window(
                 w.projects.entry(slug.clone()).or_default()[6] += n;
             }
         }
+        if let (Some(l_report), Some(l_first), Some(l_last)) =
+            (listening, first_listen, last_listen)
+        {
+            if d <= l_last && (d >= l_first || duration.is_some()) {
+                w.listening.entry(key.clone()).or_default();
+            }
+            if let Some(day) = l_report.days.get(&d) {
+                w.listening_days += u32::from(day.seconds > 0);
+                *w.listening.entry(key).or_default() += day.seconds;
+                w.listening_seconds += day.seconds;
+                w.plays += day.plays;
+                combine(&mut w.artists, &day.artists);
+                combine(&mut w.devices, &day.devices);
+            }
+        }
     }
-    for values in [&mut w.models, &mut w.categories, &mut w.languages] {
+    for values in [
+        &mut w.models,
+        &mut w.categories,
+        &mut w.languages,
+        &mut w.devices,
+    ] {
         values.sort_by_cached_key(|_, n| Reverse(*n))
     }
+    w.artists = cap_counts(w.artists, 12);
     Ok(w)
 }
-pub fn snapshot(ledger: &Ledger, time: &Report, now: DateTime<Utc>) -> Result<Snapshot> {
+pub fn snapshot(
+    ledger: &Ledger,
+    time: &Report,
+    listening: Option<&spotify::Report>,
+    now: DateTime<Utc>,
+) -> Result<Snapshot> {
     let today = now.with_timezone(&Berlin).date_naive();
     ensure!(
         *ledger.days.keys().next_back().context("no AI data")? <= today && time.through <= today,
         "future dates in activity sources"
     );
+    let first_listening = listening.and_then(|l| l.days.keys().next().copied());
+    let last_listening = listening.and_then(|l| l.days.keys().next_back().copied());
+    if let Some(last) = last_listening {
+        ensure!(last <= today, "future dates in Spotify listening data");
+    }
     let mut sources = BTreeMap::new();
     for (k, &stamp) in &ledger.latest {
         sources.insert(k.clone(), local_day(stamp)?);
@@ -80,7 +136,7 @@ pub fn snapshot(ledger: &Ledger, time: &Report, now: DateTime<Utc>) -> Result<Sn
     for key in std::iter::once("all").chain(RANGES[..3].iter().map(|(k, _)| *k)) {
         windows.insert(
             key.to_string(),
-            window(ledger, time, today, key.parse().ok())?,
+            window(ledger, time, listening, today, key.parse().ok())?,
         );
     }
     Ok(Snapshot {
@@ -92,6 +148,9 @@ pub fn snapshot(ledger: &Ledger, time: &Report, now: DateTime<Utc>) -> Result<Sn
         last_time: time.through,
         dump_through: time.export_date,
         timeout: time.timeout,
+        first_listening,
+        last_listening,
+        now_playing: listening.and_then(|l| l.now_playing.clone()),
         windows,
     })
 }

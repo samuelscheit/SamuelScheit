@@ -213,12 +213,21 @@ pub fn choose(home: &Path, provided: Option<&Path>) -> Result<Option<PathBuf>> {
         return Ok(Some(path));
     }
     let dir = home.join("Downloads");
-    if !dir.is_dir() {
-        return Ok(None);
-    }
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(err)
+            if matches!(
+                err.kind(),
+                std::io::ErrorKind::NotFound | std::io::ErrorKind::PermissionDenied
+            ) =>
+        {
+            return Ok(None);
+        }
+        Err(err) => return Err(err.into()),
+    };
     let mut account = None;
     let mut files = vec![];
-    for entry in fs::read_dir(dir)? {
+    for entry in entries {
         let file = entry?.path();
         let stem = file
             .file_stem()

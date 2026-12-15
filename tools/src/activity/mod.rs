@@ -3,6 +3,7 @@ mod cache;
 mod ledger;
 mod live;
 mod records;
+pub mod spotify;
 mod summary;
 #[cfg(test)]
 mod tests;
@@ -86,22 +87,26 @@ fn cache_dir(home: &Path) -> Result<PathBuf> {
     }
     Ok(path)
 }
-pub fn collect(site: &Site, export: Option<&Path>) -> Result<Snapshot> {
+pub fn collect(
+    site: &Site,
+    export: Option<&Path>,
+    spotify_export: Option<&Path>,
+    live: bool,
+) -> Result<Snapshot> {
     let start = Instant::now();
     let home = std::env::home_dir().context("missing home directory")?;
     let cache_dir = cache_dir(&home)?;
     let export = wakatime::choose(&home, export)?;
+    let spotify_export = spotify::choose(&home, spotify_export)?;
     let previous: Snapshot = site.read("activity")?;
     let mut db = cache::open(&cache_dir.join("usage.sqlite"))?;
     let (added, gone) = cache::index(&home, &mut db)?;
     let ledger = ledger::load(&home, &mut db)?;
     let now = Utc::now();
-    let time = wakatime::read(
-        export.as_deref(),
-        &cache_dir.join("time.json"),
-        now.with_timezone(&Berlin).date_naive(),
-    )?;
-    let next = summary::snapshot(&ledger, &time, now)?;
+    let today = now.with_timezone(&Berlin).date_naive();
+    let time = wakatime::read(export.as_deref(), &cache_dir.join("time.json"), today)?;
+    let listening = spotify::read(spotify_export.as_deref(), &cache_dir, today, live)?;
+    let next = summary::snapshot(&ledger, &time, listening.as_ref(), now)?;
     next.validate(&site.app()?.activity.projects)?;
     ensure!(
         previous
@@ -115,8 +120,17 @@ pub fn collect(site: &Site, export: Option<&Path>) -> Result<Snapshot> {
         "incomplete WakaTime range"
     );
     let all = &next.windows["all"];
+    let listening_note = if all.listening_seconds > 0 {
+        format!(
+            ", {:.1} h listening ({} streams)",
+            all.listening_seconds as f64 / 3600.,
+            digits(all.plays)
+        )
+    } else {
+        String::new()
+    };
     eprintln!(
-        "Read {added} changed logs, removed {gone}. {} tokens in {} calls, {:.1} hours tracked. {:.1}s.",
+        "Read {added} changed logs, removed {gone}. {} tokens in {} calls, {:.1} hours tracked{listening_note}. {:.1}s.",
         digits(tokens(&all.usage)),
         digits(all.usage[4]),
         all.seconds as f64 / 3600.,
@@ -124,8 +138,13 @@ pub fn collect(site: &Site, export: Option<&Path>) -> Result<Snapshot> {
     );
     Ok(next)
 }
-pub fn publish(site: &Site, export: Option<&Path>, stdout: bool) -> Result<()> {
-    let report = collect(site, export)?;
+pub fn publish(
+    site: &Site,
+    export: Option<&Path>,
+    spotify_export: Option<&Path>,
+    stdout: bool,
+) -> Result<()> {
+    let report = collect(site, export, spotify_export, false)?;
     let mut json = serde_json::to_string(&report)?;
     if stdout {
         println!("{json}");

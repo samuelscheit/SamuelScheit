@@ -28,6 +28,14 @@ pub type Series = BTreeMap<String, u64>;
 pub type Usage = [u64; 6];
 pub type ProjectUsage = [u64; 7];
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct NowPlaying {
+    pub track: String,
+    pub artist: String,
+    pub playing: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct Snapshot {
@@ -40,6 +48,12 @@ pub struct Snapshot {
     pub last_time: NaiveDate,
     pub dump_through: NaiveDate,
     pub timeout: u16,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_listening: Option<NaiveDate>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_listening: Option<NaiveDate>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub now_playing: Option<NowPlaying>,
     pub windows: IndexMap<String, Window>,
 }
 
@@ -53,12 +67,24 @@ pub struct Window {
     pub ai_days: u32,
     pub time_days: u32,
     pub seconds: u64,
+    #[serde(default)]
+    pub listening_days: u32,
+    #[serde(default)]
+    pub listening_seconds: u64,
+    #[serde(default)]
+    pub plays: u64,
     pub models: Counts,
     pub categories: Counts,
     pub languages: Counts,
+    #[serde(default, skip_serializing_if = "Counts::is_empty")]
+    pub artists: Counts,
+    #[serde(default, skip_serializing_if = "Counts::is_empty")]
+    pub devices: Counts,
     pub projects: BTreeMap<String, ProjectUsage>,
     pub tokens: Series,
     pub time: Series,
+    #[serde(default, skip_serializing_if = "Series::is_empty")]
+    pub listening: Series,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -87,8 +113,6 @@ pub struct Github {
 pub struct Personal {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub training: Option<Training>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub listening: Option<Listening>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -98,12 +122,6 @@ pub struct Training {
     pub activities: u64,
     pub kilometres: f64,
     pub months: Vec<f64>,
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Listening {
-    pub year: i32,
-    pub minutes: u64,
 }
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]

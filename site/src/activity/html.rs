@@ -98,18 +98,13 @@ pub fn project_table(a: &Activity, w: &Window, state: &Options) -> Markup {
     }
 }
 fn personal(p: &Personal) -> Markup {
-    html! {@if p.training.is_some() || p.listening.is_some(){
+    html! {@if let Some(t)=&p.training{
         aside.outside-stats{
-            @if let Some(t)=&p.training{
-                section.stat-card.training-tile{
-                    div.stat-card-top{h2{(icon("activity",20))" Training"}span{(t.from.year())}}
-                    div.time-sum{(rounded(t.kilometres,1))" km"}p.stat-note{(digits(t.activities))" activities"}
-                    (distance(t))p.stat-note{"Personal log · "(range(t.from,t.through))}
-                }
+            section.stat-card.training-tile{
+                div.stat-card-top{h2{(icon("activity",20))" Training"}span{(t.from.year())}}
+                div.time-sum{(rounded(t.kilometres,1))" km"}p.stat-note{(digits(t.activities))" activities"}
+                (distance(t))p.stat-note{"Personal log · "(range(t.from,t.through))}
             }
-            @if let Some(s)=&p.listening{section.stat-card.listening-tile{
-                h2{"Listening"}div.time-sum{(digits(s.minutes))" minutes"}p.stat-note{"Spotify Wrapped "(s.year)}
-            }}
         }
     }}
 }
@@ -127,7 +122,7 @@ pub fn metrics(a: &Activity, s: &Options) -> Markup {
         (overview(a,w))
         div.stat-columns{
             section.stat-card.model-card{div.stat-card-top{h2{"By model"}span{"Token share"}}(shares(&w.models,true))}
-            section.stat-card.trend-card data-trend=""{(trend(w,&s.metric))}
+            section.stat-card.trend-card data-trend=""{(trend(w,&s.metric,a.first_listening.is_some()))}
         }
         div.stat-columns{
             section.stat-card.time-card{
@@ -143,6 +138,22 @@ pub fn metrics(a: &Activity, s: &Options) -> Markup {
             }
         }
         section.stat-card.stat-projects id="projects" data-project-table=""{(project_table(a,w,s))}
+        @if let (Some(first), Some(last)) = (a.first_listening, a.last_listening) {
+            div.stat-columns{
+                section.stat-card.listening-card{
+                    div.stat-card-top{h2{(icon("headphones",20))" Listening"}span{"Spotify"}}
+                    div.time-sum{(hours(w.listening_seconds,true))}
+                    p.stat-note{(range(w.from.max(first),w.to.min(last)))" · "(digits(w.listening_days.into()))" active days · "(digits(w.plays))" streams"}
+                    @if !w.devices.is_empty(){(shares(&w.devices,false))}
+                }
+                @if !w.artists.is_empty(){
+                    section.stat-card{
+                        div.stat-card-top{h2{(icon("headphones",20))" Top artists"}span{"By listening time"}}
+                        (shares(&w.artists,false))
+                    }
+                }
+            }
+        }
     }}
 }
 pub fn dashboard(a: &Activity, s: &Options, now: i64) -> Markup {

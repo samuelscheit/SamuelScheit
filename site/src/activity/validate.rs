@@ -83,6 +83,11 @@ impl Snapshot {
                 && (1..=120).contains(&self.timeout),
             "invalid WakaTime range"
         );
+        match (self.first_listening, self.last_listening) {
+            (Some(first), Some(last)) => ensure!(first <= last, "invalid Spotify listening range"),
+            (None, None) => {}
+            _ => anyhow::bail!("incomplete Spotify listening range"),
+        }
         ensure!(
             self.sources
                 .keys()
@@ -104,7 +109,12 @@ impl Snapshot {
                     && (monthly || (w.to - w.from).num_days() + 1 == key.parse::<i64>()?),
                 "invalid range {key}"
             );
-            for k in w.time.keys().chain(w.tokens.keys()) {
+            for k in w
+                .time
+                .keys()
+                .chain(w.tokens.keys())
+                .chain(w.listening.keys())
+            {
                 let date = if monthly {
                     day(&format!("{k}-01"))?
                 } else {
@@ -145,7 +155,11 @@ impl Snapshot {
                 w.usage.iter().all(|v| *v <= MAX)
                     && total == sum(w.models.values())?
                     && total == sum(w.tokens.values())?
-                    && w.seconds == sum(w.time.values())?,
+                    && w.seconds == sum(w.time.values())?
+                    && w.listening_seconds == sum(w.listening.values())?
+                    && w.plays <= MAX
+                    && sum(w.artists.values())? <= w.listening_seconds
+                    && sum(w.devices.values())? <= w.listening_seconds,
                 "inconsistent activity totals"
             );
             sum(w.languages.values())?;
@@ -182,12 +196,6 @@ impl Activity {
                     && (t.months.iter().sum::<f64>() - t.kilometres).abs()
                         <= 0.05 * (t.months.len() + 1) as f64,
                 "invalid training summary"
-            );
-        }
-        if let Some(m) = &self.personal.listening {
-            ensure!(
-                (2000..=self.all().to.year()).contains(&m.year) && m.minutes <= 527040,
-                "invalid listening summary"
             );
         }
         Ok(())
