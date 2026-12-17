@@ -158,22 +158,10 @@ pub fn icon_with(id: &str, size: f32, c: Color, style: TypedStyle) -> LeafNode {
         Some(c),
     )
 }
-/// The parsed vector for icon `id`, parsed once per thread (rows remount the same icons).
-pub fn icon_picture(id: &str) -> SvgPicture {
-    thread_local! {
-        static ICONS: std::cell::RefCell<std::collections::HashMap<Box<str>, SvgPicture>> =
-            Default::default();
-    }
-    ICONS.with_borrow_mut(|icons| {
-        if let Some(picture) = icons.get(id) {
-            return picture.clone();
-        }
-        let markup = crate::visual::icon(id, 24).into_string();
-        let picture =
-            SvgPicture::from_markup(&markup).unwrap_or_else(|e| panic!("invalid {id}: {e:?}"));
-        icons.insert(id.into(), picture.clone());
-        picture
-    })
+/// The vector for icon `id` (`SvgPicture::from_markup` caches the parse).
+fn icon_picture(id: &str) -> SvgPicture {
+    SvgPicture::from_markup(&crate::visual::icon(id, 24).into_string())
+        .unwrap_or_else(|e| panic!("invalid {id}: {e:?}"))
 }
 pub fn icon_inherit(id: &str, size: f32) -> LeafNode {
     icon_inherit_with(id, size, col(0.))

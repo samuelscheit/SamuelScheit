@@ -5,7 +5,7 @@ use nativeview::{
     headless::HeadlessBackend,
     interop::traits::SafeAreaInsets,
     modules::{slider::SliderEventBufExt, text_input::TextInputEventBufExt},
-    tables::tables::{DebugId, Scroll, TextContent, Visibility, Visual},
+    tables::tables::{DebugId, Scroll, TextContent, Visibility},
 };
 struct Harness {
     app: App,
@@ -49,10 +49,12 @@ impl Harness {
             .commit_to(FrameId(self.n), &mut self.backend)
             .unwrap();
     }
+    /// Not rendered: `display: none` (e.g. a suspended route the router keeps alive) or
+    /// `visibility: hidden`, as the engine's semantic oracle resolves it.
     fn is_hidden(store: &nativeview::store::NodeStore, node: NodeId) -> bool {
-        store
-            .try_row::<Visual>(node)
-            .is_some_and(|v| v.visibility() == Visibility::Hidden)
+        use nativeview::tables::semantics::{SemanticStyleOracle, StaticSemanticOracle};
+        StaticSemanticOracle.is_display_none(store, node)
+            || StaticSemanticOracle.visibility(store, node) == Visibility::Hidden
     }
     fn find(&self, key: &str) -> Option<NodeId> {
         let store = self.app.surface().store();

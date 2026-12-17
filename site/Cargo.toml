@@ -13,6 +13,7 @@ ui = [
   "dep:nativeview-video",
   "dep:nativeview-style",
   "dep:nativeview-svg",
+  "dep:nativeview-paint-effects",
   "dep:nativeview-svg-macros",
   "dep:nativeview-clipboard",
   "nativeview/ui",
@@ -25,7 +26,7 @@ web = [
   "nativeview/web",
   "nativeview/ssr",
   "dep:nativeview-video-web",
-  "dep:nativeview-web-pack",
+  "dep:nativeview-web-delivery",
 ]
 native = [
   "ui",
@@ -58,7 +59,7 @@ nativeview-style = { path = "../vendor/nativeview/packages/core/style", features
 nativeview-reactive = { path = "../vendor/nativeview/packages/core/reactive" }
 nativeview-video = { path = "../vendor/nativeview/packages/modules/video", optional = true }
 nativeview-video-web = { path = "../vendor/nativeview/packages/modules/video/web", optional = true }
-nativeview-web-pack = { path = "../vendor/nativeview/packages/tools/web-pack", default-features = false, features = ["manifest"], optional = true }
+nativeview-web-delivery = { path = "../vendor/nativeview/packages/framework/web-delivery", optional = true }
 url = { version = "2", optional = true }
 tempfile = { workspace = true, optional = true }
 nativeview-storage = { path = "../vendor/nativeview/packages/modules/storage", optional = true }
@@ -67,6 +68,7 @@ nativeview-clipboard = { path = "../vendor/nativeview/packages/modules/clipboard
 chrono-tz = { version = "0.10", features = ["filter-by-regex"] }
 nativeview-svg-macros = { path = "../vendor/nativeview/packages/modules/svg/macros", optional = true }
 nativeview-svg = { path = "../vendor/nativeview/packages/modules/svg", features = ["markup"], optional = true }
+nativeview-paint-effects = { path = "../vendor/nativeview/packages/modules/paint-effects", features = ["style"], optional = true }
 anyhow.workspace = true
 chrono.workspace = true
 indexmap.workspace = true

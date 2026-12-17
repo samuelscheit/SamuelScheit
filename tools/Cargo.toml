@@ -6,7 +6,8 @@ publish.workspace = true
 
 [dependencies]
 portfolio = { workspace = true, default-features = false, features = ["web"] }
-nativeview-web-pack = { path = "../vendor/nativeview/packages/tools/web-pack" }
+nativeview-web-delivery = { path = "../vendor/nativeview/packages/framework/web-delivery" }
+nativeview-web-pack = { path = "../vendor/nativeview/packages/tools/web-pack", features = ["bindgen"] }
 anyhow.workspace = true
 base64.workspace = true
 chrono = { workspace = true, features = ["clock"] }
@@ -26,5 +27,4 @@ rayon = "1"
 walkdir = "2"
 ureq = { version = "3", features = ["json"] }
 zip = { version = "2", default-features = false, features = ["deflate"] }
-wasm-bindgen-cli-support = "=0.2.130"
 ctrlc = { version = "3", features = ["termination"] }

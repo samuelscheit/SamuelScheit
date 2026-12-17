@@ -2,10 +2,11 @@ use super::files::{Site, replace_dir, write};
 use crate::profile::{self, Profile, Target};
 use anyhow::{Context, Result, ensure};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
+use nativeview_web_delivery::manifest::AssetManifest;
 use nativeview_web_pack::{
-    BundleInput, PackOptions,
+    PackOptions,
+    bindgen::{BindgenOptions, Bindings, bindgen_web},
     js_bundle::{JsBundleOptions, bundle_esm_entry},
-    manifest::AssetManifest,
     pack_web_bundle,
     wasm_opt::{WasmOptOptions, optimize_wasm},
 };
@@ -37,10 +38,12 @@ fn asset(dir: &Path, name: &str, bytes: impl AsRef<[u8]>) -> Result<String> {
     write(dir.join(name), bytes)?;
     Ok(format!("/{name}?v={}", &hash[..12]))
 }
-struct Bindings {
-    bindgen_dir: tempfile::TempDir,
+/// The browser build's generated glue (`bindgen_web`), kept in a temporary directory.
+struct BrowserBuild {
+    glue_dir: tempfile::TempDir,
+    bindings: Bindings,
 }
-impl Bindings {
+impl BrowserBuild {
     fn compile(site: &Site) -> Result<Self> {
         let target = site.repo.join("target/wasm");
         // rustc keeps the source locations used by panic messages even without
@@ -93,26 +96,15 @@ impl Bindings {
             .context("starting the browser build")?;
         ensure!(status.success(), "browser compilation failed");
         let source = target.join("wasm32-unknown-unknown/browser/portfolio.wasm");
-        let bindgen_dir = tempfile::tempdir()?;
-        wasm_bindgen_cli_support::Bindgen::new()
-            .input_path(source)
-            .out_name("portfolio")
-            .typescript(false)
-            .remove_name_section(false)
-            // The library defaults to omitting the default `new URL('portfolio_bg.wasm',
-            // import.meta.url)`, which the packer rewrites to the hashed asset that `init()` loads.
-            .omit_default_module_path(false)
-            .web(true)?
-            .generate(bindgen_dir.path())?;
-        Ok(Self { bindgen_dir })
+        let glue_dir = tempfile::tempdir()?;
+        let bindings = bindgen_web(&source, glue_dir.path(), &BindgenOptions::default())
+            .map_err(anyhow::Error::msg)?;
+        Ok(Self { glue_dir, bindings })
     }
 
     fn write_hosted(&self, dir: &Path) -> Result<(String, Option<String>, AssetManifest)> {
-        let entry_js = self.bindgen_dir.path().join("portfolio.js");
-        let bg_wasm = self.bindgen_dir.path().join("portfolio_bg.wasm");
-        let input = BundleInput::single_wasm_bindgen(entry_js, bg_wasm);
         let opts = PackOptions::release(dir.to_path_buf());
-        let packed = pack_web_bundle(&input, &opts)
+        let packed = pack_web_bundle(&self.bindings.bundle_input(), &opts)
             .map_err(|e| anyhow::anyhow!("nativeview-web-pack failed: {e}"))?;
         let client = format!("/{}", packed.manifest.entry.path);
         let wasm = packed
@@ -124,15 +116,17 @@ impl Bindings {
     }
 
     fn write_portable(&self, dir: &Path) -> Result<String> {
-        let entry_js = self.bindgen_dir.path().join("portfolio.js");
-        let bg_wasm = self.bindgen_dir.path().join("portfolio_bg.wasm");
-        let opt_wasm = self.bindgen_dir.path().join("portfolio_portable.opt.wasm");
-        let wasm_bytes = match optimize_wasm(&bg_wasm, &opt_wasm, &WasmOptOptions::default()) {
+        let Bindings {
+            entry_js,
+            wasm: bg_wasm,
+        } = &self.bindings;
+        let opt_wasm = self.glue_dir.path().join("portfolio_portable.opt.wasm");
+        let wasm_bytes = match optimize_wasm(bg_wasm, &opt_wasm, &WasmOptOptions::default()) {
             Ok(_) if opt_wasm.is_file() => fs::read(&opt_wasm)?,
-            _ => fs::read(&bg_wasm)?,
+            _ => fs::read(bg_wasm)?,
         };
         let bundled = bundle_esm_entry(
-            &entry_js,
+            entry_js,
             &JsBundleOptions {
                 minify: false,
                 wasm_rewrite: None,
@@ -176,7 +170,7 @@ fn copy_media(site: &Site, dir: &Path) -> Result<()> {
         web::apple_app_site_association(),
     )
 }
-fn export(site: &Site, app: &Portfolio, bindings: &Bindings, portable: bool) -> Result<()> {
+fn export(site: &Site, app: &Portfolio, browser: &BrowserBuild, portable: bool) -> Result<()> {
     let out = site.site.join(if portable { "preview" } else { "dist" });
     replace_dir(&out, |dir| {
         copy_media(site, dir)?;
@@ -194,9 +188,9 @@ fn export(site: &Site, app: &Portfolio, bindings: &Bindings, portable: bool) -> 
             "/media/brand/personal.svg".to_owned()
         };
         let (client, wasm, manifest) = if portable {
-            (bindings.write_portable(dir)?, None, None)
+            (browser.write_portable(dir)?, None, None)
         } else {
-            let (client, wasm, manifest) = bindings.write_hosted(dir)?;
+            let (client, wasm, manifest) = browser.write_hosted(dir)?;
             (client, wasm, Some(manifest))
         };
         let assets = Assets {
@@ -231,12 +225,12 @@ fn export(site: &Site, app: &Portfolio, bindings: &Bindings, portable: bool) -> 
 }
 pub fn generate(site: &Site, portable: bool, both: bool) -> Result<()> {
     let app = site.app()?;
-    let bindings = Bindings::compile(site)?;
+    let browser = BrowserBuild::compile(site)?;
     if both || !portable {
-        export(site, &app, &bindings, false)?
+        export(site, &app, &browser, false)?
     }
     if both || portable {
-        export(site, &app, &bindings, true)?;
+        export(site, &app, &browser, true)?;
         profile::export(site, &app)?
     }
     Ok(())

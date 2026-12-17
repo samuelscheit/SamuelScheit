@@ -136,15 +136,15 @@ pub struct Assets {
     pub css: String,
     pub client: String,
     pub wasm: Option<String>,
-    pub manifest: Option<nativeview_web_pack::manifest::AssetManifest>,
+    pub manifest: Option<nativeview_web_delivery::manifest::AssetManifest>,
     pub icon: String,
     pub portable: bool,
 }
 
 impl Assets {
-    fn boot_plan(&self) -> nativeview_web_pack::WebBootPlan {
-        use nativeview_web_pack::{
-            AdaptiveBootPolicy, SpeculationPolicy, WebBootPlan,
+    fn boot_plan(&self) -> nativeview_web_delivery::boot_plan::WebBootPlan {
+        use nativeview_web_delivery::{
+            boot_plan::{AdaptiveBootPolicy, SpeculationPolicy, WebBootPlan},
             manifest::{ASSET_MANIFEST_SCHEMA_VERSION, AssetManifest, AssetRecord},
         };
         if self.portable {

@@ -27,6 +27,7 @@ use nativeview::{
         TextView, View, component, define_split_view, view,
     },
 };
+use nativeview_paint_effects::TypedStylePaintExt;
 use std::rc::Rc;
 
 #[cfg(any(feature = "web", feature = "browser"))]
