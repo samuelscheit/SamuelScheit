@@ -5,15 +5,15 @@ use crate::{
 };
 use nativeview::{
     modules::media_fit::ImageFit,
+    reactive::{Memo, ReadSignal},
     tables::{
         layout_ext::{GridSingleTrack, GridTrack, GridTrackUnit},
         media::MediaQuery,
         tables::{BoxShadow, TextAlign},
     },
     ui::NativeTextInput,
-    view::{LeafNode, Match},
+    view::{For, Match},
 };
-use nativeview_svg::SvgPicture;
 
 const MONO: &str =
     "\"Geist Mono\", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace";
@@ -27,13 +27,6 @@ const TONES: [(u32, u32); 7] = [
     (0xebe9e6, 0x625b4f),
     (0xe8f4cd, 0x4f6c18),
 ];
-
-fn icon_inherit(id: &str, size: f32, style: TypedStyle) -> LeafNode {
-    let markup = crate::visual::icon(id, 24).into_string();
-    let picture =
-        SvgPicture::from_markup(&markup).unwrap_or_else(|e| panic!("invalid {id}: {e:?}"));
-    vector(picture, style.width_px(size).height_px(size), None)
-}
 
 fn brand_mark(p: &Project, size: f32, radius: f32, glyph_size: f32) -> AnyView {
     if let Some(id) = &p.icon {
@@ -300,9 +293,63 @@ mod web_sync {
     }
 }
 
+/// The catalog rows a search shows, as indexes into `Catalog::projects`, per archive section.
+#[derive(Clone, PartialEq)]
+struct Shown {
+    projects: Vec<usize>,
+    clients: Vec<usize>,
+    contributions: Vec<usize>,
+    /// Projects matching the search before paging.
+    matched: usize,
+    limit: usize,
+    /// The featured tiles lead the project grid (their rows are left out of it).
+    tiles: bool,
+    /// More matching projects than the page shows.
+    more: bool,
+    total: usize,
+    /// The search narrows the catalog (or finds nothing): show the result count.
+    status: bool,
+}
+
+impl Shown {
+    fn of(catalog: &Catalog, s: &Search, tiles: bool) -> Self {
+        let terms = s.terms();
+        let pick = |kind| {
+            let mut rows = catalog.group(kind);
+            rows.retain(|p| s.matches(p, &terms));
+            rows
+        };
+        let ids = |rows: Vec<&Project>| rows.iter().map(|p| p.order).collect::<Vec<_>>();
+        let mut projects = pick(Kind::Projects);
+        let matched = projects.len();
+        let paged = s.limited();
+        if paged {
+            projects.truncate(s.limit);
+        }
+        let tiles = tiles && !projects.is_empty();
+        if tiles {
+            projects.retain(|p| !p.featured());
+        }
+        let clients = pick(Kind::Clients);
+        let mut contributions = pick(Kind::Contributions);
+        contributions.sort_by(|a, b| s.compare(&Rank::from(*a), &Rank::from(*b)));
+        let total = matched + clients.len() + contributions.len();
+        Self {
+            projects: ids(projects),
+            clients: ids(clients),
+            contributions: ids(contributions),
+            matched,
+            limit: s.limit,
+            tiles,
+            more: paged && matched > s.limit,
+            total,
+            status: !s.query.is_empty() || s.filter != "All" || total == 0,
+        }
+    }
+}
+
 impl Ui {
     pub fn archive(&self) -> Node {
-        let ui_filters = self.clone();
         let ui_mode = self.clone();
         let ui_items = self.clone();
         let state = self.state.search;
@@ -310,20 +357,18 @@ impl Ui {
         #[cfg(all(feature = "browser", target_arch = "wasm32"))]
         web_sync::mount(state);
 
-        let filters = Match::new(
-            move || state.with(|s| s.filter.clone()),
-            move |active: &String| {
-                let pills = FILTERS.map(|(key, name)| {
-                    ui_filters.button(name, key == active, move || {
-                        state.with_mut(|v| {
-                            v.filter = key.into();
-                            v.limit = PAGE_SIZE
-                        })
+        let filters = node(wrap(6.)).children(Vec::from(FILTERS.map(|(key, name)| {
+            self.button(
+                name,
+                move || state.with(|s| s.filter == key),
+                move || {
+                    state.with_mut(|v| {
+                        v.filter = key.into();
+                        v.limit = PAGE_SIZE
                     })
-                });
-                node(wrap(6.)).children(Vec::from(pills))
-            },
-        );
+                },
+            )
+        })));
         let c = self.ink;
         let focus_ring = ColorRgba::rgba(c.blue.r, c.blue.g, c.blue.b, 26);
         let search_box_style = row(9.)
@@ -415,9 +460,11 @@ impl Ui {
         let right_style = row(8.).at_with(MediaQuery::max_width(640), |m| m.width_pct(100.));
         let toolbar = node(spread().flex_wrap(FlexWrap::Wrap).width_pct(100.).gap(12.))
             .children((filters, node(right_style).children((search, mode))));
+        // Only the layout (grid or list, featured tiles or not) remounts the rows; filtering,
+        // searching, sorting and paging move, add and remove keyed rows.
         let items = Match::new(
-            move || state.get(),
-            move |s: &Search| ui_items.archive_rows(s, state),
+            move || state.with(|s| (!s.list, s.terms().is_empty())),
+            move |&(grid, plain): &(bool, bool)| ui_items.archive_rows(state, grid, plain),
         );
         node(col(18.)).children((
             self.page_title("Projects."),
@@ -427,26 +474,102 @@ impl Ui {
         ))
     }
 
-    fn archive_rows(&self, s: &Search, state: LocalSignal<Search>) -> Node {
+    fn archive_rows(&self, state: LocalSignal<Search>, grid: bool, plain: bool) -> Node {
         let c = self.ink;
-        let terms = s.terms();
-        let mut sections: Vec<AnyView> = vec![];
-        let mut total = 0;
-        for kind in [Kind::Projects, Kind::Clients, Kind::Contributions] {
-            let mut rows = self.app.catalog.group(kind);
-            rows.retain(|p| s.matches(p, &terms));
-            if rows.is_empty() {
-                continue;
-            }
-            let n = rows.len();
-            total += n;
-            let grid = kind != Kind::Contributions && !s.list;
-            if kind == Kind::Contributions {
-                rows.sort_by(|a, b| s.compare(&Rank::from(*a), &Rank::from(*b)));
+        let app = self.app.clone();
+        let shown = Memo::new(move || state.with(|s| Shown::of(&app.catalog, s, grid && plain)));
+        let base = self.clone();
+        let rows = move |pick: fn(&Shown) -> &[usize], row: fn(&Ui, &Project, bool) -> Node| {
+            let ui = base.clone();
+            For::new(
+                move || shown.with(|v| pick(v).to_vec()),
+                |&i: &usize| i,
+                move |i: ReadSignal<usize>| row(&ui, &ui.app.catalog.projects[i.peek()], grid),
+            )
+        };
+        let list_style = if grid {
+            TypedStyle::new()
+                .display_grid()
+                .grid_cols(vec![GridTrack::Repeat(
+                    12,
+                    GridSingleTrack::MinMax(GridTrackUnit::Px(0.), GridTrackUnit::Fr(1.)),
+                )])
+                .gap(18.)
+                .at_with(MediaQuery::compact(), |m| m.gap(12.))
+                .align_items(FlexAlign::Stretch)
+                .width_pct(100.)
+        } else {
+            col(0.).width_pct(100.)
+        };
+        let ui = self.clone();
+        let status = Show::new(
+            move || shown.with(|v| v.status),
+            move || {
+                node(col(18.)).children((
+                    node(spread()).children((
+                        ui.small(move || {
+                            let total = shown.with(|v| v.total);
+                            format!("{total} result{}", if total == 1 { "" } else { "s" })
+                        }),
+                        Show::new(move || shown.with(|v| v.total == 0), {
+                            let ui = ui.clone();
+                            move || {
+                                ui.button("Clear search and filters", false, move || {
+                                    state.set(Search::default())
+                                })
+                            }
+                        }),
+                    )),
+                    line(c.line),
+                ))
+            },
+        );
+        let ui = self.clone();
+        let tiles = Show::new(
+            move || shown.with(|v| v.tiles),
+            move || ui.tiles(&ui.app.catalog),
+        );
+        let projects_list = list_style.clone();
+        let project_rows = rows.clone();
+        let projects = Show::new(
+            move || shown.with(|v| !v.projects.is_empty()),
+            move || {
+                node(projects_list.clone()).child(project_rows(|v| &v.projects, Ui::project_row))
+            },
+        );
+        let ui = self.clone();
+        let more = Show::new(
+            move || shown.with(|v| v.more),
+            move || {
+                node(spread().padding_top(16.)).children((
+                    ui.button("Show more projects", true, move || {
+                        state.with_mut(|v| v.limit += 12)
+                    }),
+                    ui.small(move || shown.with(|v| format!("{} of {}", v.limit, v.matched))),
+                ))
+            },
+        );
+        let ui = self.clone();
+        let client_rows = rows.clone();
+        let clients = Show::new(
+            move || shown.with(|v| !v.clients.is_empty()),
+            move || {
+                (
+                    node(col(0.).margin_top(28.)).child(ui.section_title("Client work")),
+                    node(list_style.clone()).child(client_rows(|v| &v.clients, Ui::project_row)),
+                )
+            },
+        );
+        let ui = self.clone();
+        let contributions = Show::new(
+            move || shown.with(|v| !v.contributions.is_empty()),
+            move || {
                 let sort = SORTS.map(|(key, label)| {
-                    self.button(label, key == s.order, move || {
-                        state.with_mut(|v| v.order = key.into())
-                    })
+                    ui.button(
+                        label,
+                        move || state.with(|s| s.order == key),
+                        move || state.with_mut(|v| v.order = key.into()),
+                    )
                 });
                 let bar_bg = ColorRgba::rgba(c.paper.r, c.paper.g, c.paper.b, 240);
                 let header_bar = node(
@@ -468,8 +591,8 @@ impl Ui {
                     )
                     .children((
                         node(row(8.).align_items(FlexAlign::FlexEnd)).children((
-                            self.section_title("Contributions"),
-                            Text(n.to_string()).style(
+                            ui.section_title("Contributions"),
+                            Text(move || shown.with(|v| v.contributions.len().to_string())).style(
                                 style(15., 480, c.muted)
                                     .font_family(MONO)
                                     .padding_bottom(3.),
@@ -479,78 +602,16 @@ impl Ui {
                     )),
                     line(c.ink),
                 ));
-                let contrib_rows = rows
-                    .iter()
-                    .map(|p| self.contribution_row(p))
-                    .collect::<Vec<_>>();
-                sections.push(any(node(col(0.).width_pct(100.).margin_top(28.)).children(
-                    (
-                        header_bar,
-                        node(col(0.).width_pct(100.)).children(contrib_rows),
-                    ),
-                )));
-                continue;
-            } else if kind == Kind::Clients {
-                sections.push(any(
-                    node(col(0.).margin_top(28.)).child(self.section_title("Client work"))
-                ));
-            }
-            let paged = s.limited() && kind == Kind::Projects;
-            if paged {
-                rows.truncate(s.limit)
-            }
-            if grid && terms.is_empty() && kind == Kind::Projects {
-                sections.push(any(self.tiles(&self.app.catalog)));
-                rows.retain(|p| !p.featured());
-            }
-            if !rows.is_empty() {
-                let cards = rows
-                    .iter()
-                    .map(|p| self.project_row(p, grid))
-                    .collect::<Vec<_>>();
-                let list_style = if grid {
-                    TypedStyle::new()
-                        .display_grid()
-                        .grid_cols(vec![GridTrack::Repeat(
-                            12,
-                            GridSingleTrack::MinMax(GridTrackUnit::Px(0.), GridTrackUnit::Fr(1.)),
-                        )])
-                        .gap(18.)
-                        .at_with(MediaQuery::compact(), |m| m.gap(12.))
-                        .align_items(FlexAlign::Stretch)
-                        .width_pct(100.)
-                } else {
-                    col(0.).width_pct(100.)
-                };
-                sections.push(any(node(list_style).children(cards)));
-            }
-            if paged && n > s.limit {
-                sections.push(any(node(spread().padding_top(16.)).children((
-                    self.button("Show more projects", true, move || {
-                        state.with_mut(|v| v.limit += 12)
-                    }),
-                    self.small(format!("{} of {n}", s.limit)),
-                ))))
-            }
-        }
-        let show_status = !s.query.is_empty() || s.filter != "All" || total == 0;
-        let status = show_status.then(|| {
-            node(col(18.)).children((
-                node(spread()).children((
-                    self.small(format!(
-                        "{total} result{}",
-                        if total == 1 { "" } else { "s" }
+                node(col(0.).width_pct(100.).margin_top(28.)).children((
+                    header_bar,
+                    node(col(0.).width_pct(100.)).child(rows(
+                        |v| &v.contributions,
+                        |ui, p, _| ui.contribution_row(p),
                     )),
-                    (total == 0).then(|| {
-                        self.button("Clear search and filters", false, move || {
-                            state.set(Search::default())
-                        })
-                    }),
-                )),
-                line(c.line),
-            ))
-        });
-        node(col(18.)).children((status, sections))
+                ))
+            },
+        );
+        node(col(18.)).children((status, tiles, projects, more, clients, contributions))
     }
 
     fn contribution_row(&self, p: &Project) -> Node {
@@ -569,7 +630,7 @@ impl Ui {
                 .ease_cubic_bezier(0.2, 0., 0., 1.)
                 .on_group_hover_with(move |h| h.text_color(c.blue)),
         );
-        let ext_icon = icon_inherit(
+        let ext_icon = icon_inherit_with(
             "external",
             15.,
             col(0.)
@@ -610,7 +671,7 @@ impl Ui {
                         .ease_cubic_bezier(0.2, 0., 0., 1.)
                         .on_group_hover_with(move |h| h.text_color(c.blue)),
                 );
-                let link_icon = icon_inherit(
+                let link_icon = icon_inherit_with(
                     l.icon,
                     16.,
                     col(0.)
@@ -732,7 +793,7 @@ impl Ui {
                 summary,
                 text(meta, 12., 480, c.muted),
             ));
-            let arrow = icon_inherit(
+            let arrow = icon_inherit_with(
                 arrow_name,
                 18.,
                 col(0.)
@@ -793,7 +854,7 @@ impl Ui {
                 .ease_cubic_bezier(0.2, 0., 0., 1.)
                 .on_group_hover_with(move |h| h.text_color(c.blue)),
         );
-        let arrow = icon_inherit(
+        let arrow = icon_inherit_with(
             arrow_name,
             18.,
             col(0.)

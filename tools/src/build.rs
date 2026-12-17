@@ -99,6 +99,9 @@ impl Bindings {
             .out_name("portfolio")
             .typescript(false)
             .remove_name_section(false)
+            // The library defaults to omitting the default `new URL('portfolio_bg.wasm',
+            // import.meta.url)`, which the packer rewrites to the hashed asset that `init()` loads.
+            .omit_default_module_path(false)
             .web(true)?
             .generate(bindgen_dir.path())?;
         Ok(Self { bindgen_dir })
@@ -112,7 +115,11 @@ impl Bindings {
         let packed = pack_web_bundle(&input, &opts)
             .map_err(|e| anyhow::anyhow!("nativeview-web-pack failed: {e}"))?;
         let client = format!("/{}", packed.manifest.entry.path);
-        let wasm = packed.manifest.wasm.as_ref().map(|w| format!("/{}", w.path));
+        let wasm = packed
+            .manifest
+            .wasm
+            .as_ref()
+            .map(|w| format!("/{}", w.path));
         Ok((client, wasm, packed.manifest))
     }
 

@@ -645,7 +645,10 @@ impl Ui {
     pub fn summary(&self) -> Node {
         let c = self.ink;
         let fields = self.app.activity.figures().map(|(k, v)| {
-            node(col(6.)).children((self.small(k), responsive_text(v, 28., 22., 610, c.ink)))
+            node(col(6.)).children((
+                self.small(k.to_owned()),
+                responsive_text(v, 28., 22., 610, c.ink),
+            ))
         });
         let kpi_grid = node(
             TypedStyle::new()

@@ -172,8 +172,7 @@ impl Assets {
                 fonts: Vec::new(),
             }
         });
-        WebBootPlan::from_manifest(&manifest, "/")
-            .with_adaptive_boot(AdaptiveBootPolicy::Enabled)
+        WebBootPlan::from_manifest(&manifest, "/").with_adaptive_boot(AdaptiveBootPolicy::Enabled)
     }
 
     pub fn render(&self, app: &Portfolio, route: Route) -> String {

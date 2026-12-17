@@ -13,22 +13,14 @@ use nativeview::{
         paint::GradientStop,
         tables::{BoxShadow, DebugId, Display, PointerEvents, TextAlign, WhiteSpace},
     },
-    view::{LeafNode, Show, table_fn},
+    view::{Show, table_fn},
 };
 use nativeview_clipboard::{ClipboardBackend, DirectClipboardClient};
-use nativeview_svg::SvgPicture;
 use regex::Regex;
 use std::sync::LazyLock;
 
 const MONO: &str =
     "\"Geist Mono\", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace";
-
-fn icon_inherit(id: &str, size: f32, style: TypedStyle) -> LeafNode {
-    let markup = crate::visual::icon(id, 24).into_string();
-    let picture =
-        SvgPicture::from_markup(&markup).unwrap_or_else(|e| panic!("invalid {id}: {e:?}"));
-    vector(picture, style.width_px(size).height_px(size), None)
-}
 
 fn dom_id(id: impl Into<String>) -> impl nativeview::view::Modifier + 'static {
     let id = id.into();
@@ -579,7 +571,7 @@ impl Ui {
                 .ease_cubic_bezier(0.2, 0., 0., 1.)
                 .on_group_hover_with(move |h| h.text_color(c.blue)),
         );
-        let back_icon = icon_inherit(
+        let back_icon = icon_inherit_with(
             "back",
             16.,
             col(0.)
@@ -637,7 +629,7 @@ impl Ui {
                 .ease_cubic_bezier(0.2, 0., 0., 1.)
                 .on_group_hover_with(move |h| h.text_color(c.blue)),
         );
-        let ext_icon = icon_inherit(
+        let ext_icon = icon_inherit_with(
             "external",
             16.,
             col(0.)
@@ -1225,7 +1217,7 @@ impl Ui {
             })
             .collect::<Vec<_>>();
         let top_text = if de { "Nach oben" } else { "Back to top" };
-        let up_icon = icon_inherit(
+        let up_icon = icon_inherit_with(
             "up",
             15.,
             col(0.)
@@ -1328,7 +1320,7 @@ impl Ui {
                 .ease_cubic_bezier(0.2, 0., 0., 1.)
                 .on_group_hover_with(|h| h.translate(3., 0.)),
         )
-        .child(icon_inherit(
+        .child(icon_inherit_with(
             "arrow",
             26.,
             col(0.)

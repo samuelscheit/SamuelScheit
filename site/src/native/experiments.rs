@@ -27,7 +27,8 @@ fn grid_repeat(n: u16) -> Vec<GridTrack> {
 
 impl Ui {
     pub fn fact(&self, k: &str, v: &str) -> Node {
-        node(spread().width_pct(100.)).children((self.small(k), text(v, 15., 590, self.ink.ink)))
+        node(spread().width_pct(100.))
+            .children((self.small(k.to_owned()), text(v, 15., 590, self.ink.ink)))
     }
 
     pub fn bar(&self, f: f64, color: Color) -> Node {

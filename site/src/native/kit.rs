@@ -5,7 +5,7 @@ use nativeview::{
         image::{Image, ImageSrc},
         media_fit::ImageFit,
     },
-    view::{LeafNode, table_fn},
+    view::{IntoProp, IntoTextProp, LeafNode, Prop, table_fn},
 };
 use nativeview_svg::{Svg, SvgPicture};
 #[cfg(all(feature = "native", not(feature = "web"), feature = "embedded-media"))]
@@ -128,7 +128,11 @@ pub fn any(v: impl View + 'static) -> AnyView {
     AnyView::new(v)
 }
 pub fn tap(label: &str, style: TypedStyle, v: impl View + 'static, f: impl Fn() + 'static) -> Node {
-    node(style.cursor(CursorKind::Pointer))
+    pressable(label, v, f).style(style.cursor(CursorKind::Pointer))
+}
+/// An unstyled labelled button node running `f` on press.
+fn pressable(label: &str, v: impl View + 'static, f: impl Fn() + 'static) -> Node {
+    Node::new()
         .aria(
             AriaProps::new()
                 .role(AriaRole::Button)
@@ -148,19 +152,34 @@ pub fn icon(id: &str, size: f32, c: Color) -> LeafNode {
     icon_with(id, size, c, col(0.))
 }
 pub fn icon_with(id: &str, size: f32, c: Color, style: TypedStyle) -> LeafNode {
-    let markup = crate::visual::icon(id, 24).into_string();
-    let picture =
-        SvgPicture::from_markup(&markup).unwrap_or_else(|e| panic!("invalid {id}: {e:?}"));
-    vector(picture, style.width_px(size).height_px(size), Some(c))
+    vector(
+        icon_picture(id),
+        style.width_px(size).height_px(size),
+        Some(c),
+    )
+}
+/// The parsed vector for icon `id`, parsed once per thread (rows remount the same icons).
+pub fn icon_picture(id: &str) -> SvgPicture {
+    thread_local! {
+        static ICONS: std::cell::RefCell<std::collections::HashMap<Box<str>, SvgPicture>> =
+            Default::default();
+    }
+    ICONS.with_borrow_mut(|icons| {
+        if let Some(picture) = icons.get(id) {
+            return picture.clone();
+        }
+        let markup = crate::visual::icon(id, 24).into_string();
+        let picture =
+            SvgPicture::from_markup(&markup).unwrap_or_else(|e| panic!("invalid {id}: {e:?}"));
+        icons.insert(id.into(), picture.clone());
+        picture
+    })
 }
 pub fn icon_inherit(id: &str, size: f32) -> LeafNode {
     icon_inherit_with(id, size, col(0.))
 }
 pub fn icon_inherit_with(id: &str, size: f32, style: TypedStyle) -> LeafNode {
-    let markup = crate::visual::icon(id, 24).into_string();
-    let picture =
-        SvgPicture::from_markup(&markup).unwrap_or_else(|e| panic!("invalid {id}: {e:?}"));
-    vector(picture, style.width_px(size).height_px(size), None)
+    vector(icon_picture(id), style.width_px(size).height_px(size), None)
 }
 #[cfg(all(feature = "native", not(feature = "web")))]
 pub enum Asset {
@@ -241,8 +260,8 @@ impl Ui {
     pub fn body(&self, t: impl Into<String>) -> TextView {
         Text(t.into()).style(responsive_style(18., 16., 425, self.ink.mid).line_height_ratio(1.48))
     }
-    pub fn small(&self, t: impl Into<String>) -> TextView {
-        text(t, 14., 480, self.ink.muted)
+    pub fn small<M>(&self, t: impl IntoTextProp<M>) -> TextView {
+        Text(t).style(style(14., 480, self.ink.muted))
     }
     pub fn section_title(&self, t: &str) -> TextView {
         Text(t.to_owned())
@@ -297,25 +316,40 @@ impl Ui {
                 .aria(aria)
         }
     }
-    pub fn button(&self, label: &str, active: bool, action: impl Fn() + 'static) -> Node {
+    /// A pill button; `active` (static or reactive, e.g. the selected filter) fills it with ink.
+    pub fn button<M>(
+        &self,
+        label: &str,
+        active: impl IntoProp<bool, M>,
+        action: impl Fn() + 'static,
+    ) -> Node {
         let p = self.ink;
-        let mut s = row(5.)
-            .padding_xy(15., 10.)
-            .min_height_px(38.)
-            .border_radius(30.)
-            .transition_colors()
-            .duration_ms(150);
-        if active {
-            s = s.bg(p.ink);
-        } else {
-            s = s.bg(p.surface).on_hover_with(move |h| h.bg(p.line));
-        }
-        tap(
-            label,
-            s,
-            text(label, 14., 540, if active { p.paper } else { p.mid }),
-            action,
-        )
+        let pill = move |active: bool| {
+            let s = row(5.)
+                .padding_xy(15., 10.)
+                .min_height_px(38.)
+                .border_radius(30.)
+                .transition_colors()
+                .duration_ms(150)
+                .cursor(CursorKind::Pointer);
+            if active {
+                s.bg(p.ink)
+            } else {
+                s.bg(p.surface).on_hover_with(move |h| h.bg(p.line))
+            }
+        };
+        let ink = move |active: bool| style(14., 540, if active { p.paper } else { p.mid });
+        let (pill, ink): (Prop<TypedStyle>, Prop<TypedStyle>) = match active.into_prop() {
+            Prop::Static(active) => (Prop::Static(pill(active)), Prop::Static(ink(active))),
+            active => {
+                let active = active.into_copy();
+                (
+                    Prop::Derived(Box::new(move || pill(active.get()))),
+                    Prop::Derived(Box::new(move || ink(active.get()))),
+                )
+            }
+        };
+        pressable(label, Text(label.to_owned()).style(ink), action).style(pill)
     }
     pub fn pill_link(&self, label: &str, path: &str) -> Node {
         let c = self.ink;
