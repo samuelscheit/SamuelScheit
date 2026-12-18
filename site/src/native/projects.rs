@@ -12,7 +12,7 @@ use nativeview::{
         tables::{BoxShadow, TextAlign},
     },
     ui::NativeTextInput,
-    view::{For, Match},
+    view::{For, Match, RetainPolicy},
 };
 
 const MONO: &str =
@@ -486,6 +486,7 @@ impl Ui {
                 |&i: &usize| i,
                 move |i: ReadSignal<usize>| row(&ui, &ui.app.catalog.projects[i.peek()], grid),
             )
+            .retain(RetainPolicy::new(128))
         };
         let list_style = if grid {
             TypedStyle::new()
@@ -524,19 +525,27 @@ impl Ui {
                 ))
             },
         );
-        let ui = self.clone();
-        let tiles = Show::new(
-            move || shown.with(|v| v.tiles),
-            move || ui.tiles(&ui.app.catalog),
-        );
+        let tiles = Node::new()
+            .style(move || {
+                let s = col(0.).width_pct(100.);
+                if shown.with(|v| v.tiles) {
+                    s
+                } else {
+                    s.display(Display::None)
+                }
+            })
+            .child(self.tiles(&self.app.catalog));
         let projects_list = list_style.clone();
-        let project_rows = rows.clone();
-        let projects = Show::new(
-            move || shown.with(|v| !v.projects.is_empty()),
-            move || {
-                node(projects_list.clone()).child(project_rows(|v| &v.projects, Ui::project_row))
-            },
-        );
+        let projects = Node::new()
+            .style(move || {
+                let s = projects_list.clone();
+                if shown.with(|v| !v.projects.is_empty()) {
+                    s
+                } else {
+                    s.display(Display::None)
+                }
+            })
+            .child(rows(|v| &v.projects, Ui::project_row));
         let ui = self.clone();
         let more = Show::new(
             move || shown.with(|v| v.more),
@@ -549,68 +558,73 @@ impl Ui {
                 ))
             },
         );
-        let ui = self.clone();
-        let client_rows = rows.clone();
-        let clients = Show::new(
-            move || shown.with(|v| !v.clients.is_empty()),
-            move || {
-                (
-                    node(col(0.).margin_top(28.)).child(ui.section_title("Client work")),
-                    node(list_style.clone()).child(client_rows(|v| &v.clients, Ui::project_row)),
-                )
-            },
-        );
-        let ui = self.clone();
-        let contributions = Show::new(
-            move || shown.with(|v| !v.contributions.is_empty()),
-            move || {
-                let sort = SORTS.map(|(key, label)| {
-                    ui.button(
-                        label,
-                        move || state.with(|s| s.order == key),
-                        move || state.with_mut(|v| v.order = key.into()),
-                    )
-                });
-                let bar_bg = ColorRgba::rgba(c.paper.r, c.paper.g, c.paper.b, 240);
-                let header_bar = node(
-                    col(0.)
-                        .position_sticky()
-                        .inset_top_px(0.)
-                        .z_index(3)
-                        .width_pct(100.)
-                        .bg(bar_bg)
-                        .backdrop_blur(15.),
-                )
-                .children((
-                    node(
-                        spread()
-                            .width_pct(100.)
-                            .flex_wrap(FlexWrap::Wrap)
-                            .gap(12.)
-                            .padding_y(16.),
-                    )
-                    .children((
-                        node(row(8.).align_items(FlexAlign::FlexEnd)).children((
-                            ui.section_title("Contributions"),
-                            Text(move || shown.with(|v| v.contributions.len().to_string())).style(
-                                style(15., 480, c.muted)
-                                    .font_family(MONO)
-                                    .padding_bottom(3.),
-                            ),
-                        )),
-                        node(wrap(6.)).children(Vec::from(sort)),
-                    )),
-                    line(c.ink),
-                ));
-                node(col(0.).width_pct(100.).margin_top(28.)).children((
-                    header_bar,
-                    node(col(0.).width_pct(100.)).child(rows(
-                        |v| &v.contributions,
-                        |ui, p, _| ui.contribution_row(p),
-                    )),
-                ))
-            },
-        );
+        let clients = Node::new()
+            .style(move || {
+                let s = col(18.).width_pct(100.);
+                if shown.with(|v| !v.clients.is_empty()) {
+                    s
+                } else {
+                    s.display(Display::None)
+                }
+            })
+            .children((
+                node(col(0.).margin_top(28.)).child(self.section_title("Client work")),
+                node(list_style.clone()).child(rows(|v| &v.clients, Ui::project_row)),
+            ));
+        let sort = SORTS.map(|(key, label)| {
+            self.button(
+                label,
+                move || state.with(|s| s.order == key),
+                move || state.with_mut(|v| v.order = key.into()),
+            )
+        });
+        let bar_bg = ColorRgba::rgba(c.paper.r, c.paper.g, c.paper.b, 240);
+        let header_bar = node(
+            col(0.)
+                .position_sticky()
+                .inset_top_px(0.)
+                .z_index(3)
+                .width_pct(100.)
+                .bg(bar_bg)
+                .backdrop_blur(15.),
+        )
+        .children((
+            node(
+                spread()
+                    .width_pct(100.)
+                    .flex_wrap(FlexWrap::Wrap)
+                    .gap(12.)
+                    .padding_y(16.),
+            )
+            .children((
+                node(row(8.).align_items(FlexAlign::FlexEnd)).children((
+                    self.section_title("Contributions"),
+                    Text(move || shown.with(|v| v.contributions.len().to_string())).style(
+                        style(15., 480, c.muted)
+                            .font_family(MONO)
+                            .padding_bottom(3.),
+                    ),
+                )),
+                node(wrap(6.)).children(Vec::from(sort)),
+            )),
+            line(c.ink),
+        ));
+        let contributions = Node::new()
+            .style(move || {
+                let s = col(0.).width_pct(100.).margin_top(28.);
+                if shown.with(|v| !v.contributions.is_empty()) {
+                    s
+                } else {
+                    s.display(Display::None)
+                }
+            })
+            .children((
+                header_bar,
+                node(col(0.).width_pct(100.)).child(rows(
+                    |v| &v.contributions,
+                    |ui, p, _| ui.contribution_row(p),
+                )),
+            ));
         node(col(18.)).children((status, tiles, projects, more, clients, contributions))
     }
 
