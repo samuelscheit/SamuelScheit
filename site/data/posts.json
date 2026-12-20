@@ -8,7 +8,7 @@
     "title": "Deterministic subexponential factoring for almost all semiprimes",
     "description": "An unconditional, effective L[1/2] deterministic factoring preprint, its three mathematical ideas, and a Mathlib-only Lean 4 formalization of the algebraic core.",
     "links": [
-      ["Read the paper (PDF)", "https://github.com/samuelscheit/deterministic-l12-factoring/blob/main/paper/almost_all_deterministic_l12_factoring.pdf"],
+      ["Read the paper (PDF)", "https://github.com/samuelscheit/deterministic-l12-factoring/blob/master/paper/almost_all_deterministic_l12_factoring.pdf"],
       ["Lean 4 proof & code (GitHub)", "https://github.com/samuelscheit/deterministic-l12-factoring"]
     ],
     "image": "/media/social/deterministic-l12-factoring.png"
