@@ -407,3 +407,95 @@ fn spotify_imports_technical_extended_and_account_formats_with_dedup() {
     assert_eq!(snap.windows["7"].artists["Justice"], 240);
     assert_eq!(snap.windows["7"].artists["Daft Punk"], 180);
 }
+
+#[test]
+fn spotify_dedups_subsecond_and_skewed_technical_rows_and_parses_osx_and_video() {
+    let tmp = tempdir().unwrap();
+    let cache_dir = tmp.path().join("cache");
+    fs::create_dir_all(&cache_dir).unwrap();
+
+    // Technical rows with millisecond tail (.547) and +1s rounding skew
+    let tech_file = tmp.path().join("RawCoreStream_0.json");
+    let tech_rows = json!([
+        {
+            "context_time": date_stamp("2026-12-13T00:20:04Z") + 547,
+            "message_ms_played": 353_666,
+            "message_content_uri": "spotify:track:t1",
+            "context_device_type": "mobile"
+        },
+        {
+            "context_time": date_stamp("2026-12-13T01:00:01Z") + 15,
+            "message_ms_played": 200_000,
+            "message_content_uri": "spotify:track:t2",
+            "context_device_type": "desktop"
+        }
+    ]);
+    fs::write(&tech_file, tech_rows.to_string()).unwrap();
+    let r1 = spotify::read(Some(&tech_file), &cache_dir, iso("2026-12-14"), false)
+        .unwrap()
+        .unwrap();
+    assert_eq!(r1.days[&iso("2026-12-13")].plays, 2);
+
+    // Extended export (audio + video) with :00Z timestamps and legacy "OS X 10.15.7 [x86 8]"
+    let ext_dir = tmp.path().join("Spotify Extended Streaming History");
+    fs::create_dir_all(&ext_dir).unwrap();
+    fs::write(
+        ext_dir.join("Streaming_History_Audio_2026.json"),
+        json!([
+            {
+                "ts": "2026-12-13T00:20:04Z",
+                "ms_played": 353_666,
+                "master_metadata_album_artist_name": "Icon Of Coil",
+                "master_metadata_track_name": "Shelter",
+                "spotify_track_uri": "spotify:track:t1",
+                "platform": "ios"
+            },
+            {
+                "ts": "2026-12-13T01:00:00Z",
+                "ms_played": 200_000,
+                "master_metadata_album_artist_name": "Moderat",
+                "master_metadata_track_name": "Bad Kingdom",
+                "spotify_track_uri": "spotify:track:t2",
+                "platform": "OS X 10.15.7 [x86 8]"
+            }
+        ])
+        .to_string(),
+    )
+    .unwrap();
+    fs::write(
+        ext_dir.join("Streaming_History_Video_2026.json"),
+        json!([
+            {
+                "ts": "2026-12-13T12:00:00Z",
+                "ms_played": 120_000,
+                "master_metadata_album_artist_name": "Alligatoah",
+                "master_metadata_track_name": "Die grüne Regenrinne",
+                "spotify_track_uri": "spotify:track:v1",
+                "platform": "osx"
+            }
+        ])
+        .to_string(),
+    )
+    .unwrap();
+
+    let r2 = spotify::read(Some(&ext_dir), &cache_dir, iso("2026-12-14"), false)
+        .unwrap()
+        .unwrap();
+    let day = &r2.days[&iso("2026-12-13")];
+    // Exactly 3 plays (no double-counting of t1 or t2)
+    assert_eq!(day.plays, 3);
+    assert_eq!(day.seconds, (353_666 + 200_000 + 120_000) / 1000);
+    assert_eq!(day.devices["Desktop"], 320);
+    assert_eq!(day.devices["Mobile"], 353);
+    assert_eq!(day.artists["Icon Of Coil"], 353);
+    assert_eq!(day.artists["Moderat"], 200);
+    assert_eq!(day.artists["Alligatoah"], 120);
+
+    // Re-importing technical after extended must not duplicate either
+    let tech_file_2 = tmp.path().join("RawCoreStream_1.json");
+    fs::write(&tech_file_2, tech_rows.to_string()).unwrap();
+    let r3 = spotify::read(Some(&tech_file_2), &cache_dir, iso("2026-12-14"), false)
+        .unwrap()
+        .unwrap();
+    assert_eq!(r3.days[&iso("2026-12-13")].plays, 3);
+}

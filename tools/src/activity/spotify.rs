@@ -95,7 +95,9 @@ pub fn open(file: &Path) -> Result<Connection> {
         CREATE TABLE IF NOT EXISTS spotify_meta (
             key TEXT PRIMARY KEY,
             value TEXT NOT NULL
-        );",
+        );
+        CREATE INDEX IF NOT EXISTS idx_spotify_plays_track_ts
+            ON spotify_plays (track_key, played_at_ms);",
     )?;
     Ok(db)
 }
@@ -154,7 +156,7 @@ pub fn choose(home: &Path, provided: Option<&Path>) -> Result<Option<PathBuf>> {
 
 fn normalize_device(raw: &str) -> &'static str {
     let lower = raw.to_ascii_lowercase();
-    if lower.is_empty() {
+    if lower.is_empty() || lower == "unknown" || lower == "not_applicable" {
         return "";
     }
     if lower.contains("mobile")
@@ -166,6 +168,7 @@ fn normalize_device(raw: &str) -> &'static str {
         "Mobile"
     } else if lower.contains("desktop")
         || lower.contains("osx")
+        || lower.contains("os x")
         || lower.contains("macos")
         || lower.contains("mac")
         || lower.contains("windows")
@@ -192,7 +195,8 @@ fn is_extended_history(name: &str) -> bool {
         .file_name()
         .and_then(|s| s.to_str())
         .unwrap_or_default();
-    base.starts_with("Streaming_History_Audio_") && base.ends_with(".json")
+    (base.starts_with("Streaming_History_Audio_") || base.starts_with("Streaming_History_Video_"))
+        && base.ends_with(".json")
 }
 
 fn is_account_history(name: &str) -> bool {
@@ -226,6 +230,10 @@ struct ExtendedHistoryRow {
     episode_name: Option<String>,
     episode_show_name: Option<String>,
     spotify_episode_uri: Option<String>,
+    audiobook_title: Option<String>,
+    audiobook_uri: Option<String>,
+    audiobook_chapter_uri: Option<String>,
+    audiobook_chapter_title: Option<String>,
     platform: Option<String>,
 }
 
@@ -295,14 +303,18 @@ pub fn parse_extended_history(reader: impl Read) -> Result<Vec<Play>> {
         let artist = row
             .master_metadata_album_artist_name
             .or(row.episode_show_name)
+            .or(row.audiobook_title)
             .unwrap_or_default();
         let track = row
             .master_metadata_track_name
             .or(row.episode_name)
+            .or(row.audiobook_chapter_title)
             .unwrap_or_default();
         let track_key = row
             .spotify_track_uri
             .or(row.spotify_episode_uri)
+            .or(row.audiobook_chapter_uri)
+            .or(row.audiobook_uri)
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| format!("name:{artist}/{track}"));
         let device = normalize_device(row.platform.as_deref().unwrap_or_default());
@@ -364,7 +376,7 @@ fn parse_named_reader(name: &str, reader: impl Read) -> Result<Option<Vec<Play>>
 fn export_stamp(path: &Path) -> Result<String> {
     if path.is_file() {
         return Ok(fingerprint(&serde_json::to_vec(&(
-            "spotify-v1",
+            "spotify-v2",
             cache::signature(path),
         ))?));
     }
@@ -388,21 +400,69 @@ fn export_stamp(path: &Path) -> Result<String> {
         }
     }
     sigs.sort_by(|a, b| a.0.cmp(&b.0));
-    Ok(fingerprint(&serde_json::to_vec(&("spotify-v1", sigs))?))
+    Ok(fingerprint(&serde_json::to_vec(&("spotify-v2", sigs))?))
+}
+
+const CROSS_SOURCE_DEDUP_MS: i64 = 2_000;
+
+fn source_range(tx: &rusqlite::Transaction<'_>, sql: &str) -> Result<Option<(i64, i64)>> {
+    let (min_ts, max_ts): (Option<i64>, Option<i64>) =
+        tx.query_row(sql, [], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    Ok(min_ts.zip(max_ts))
 }
 
 fn insert_plays(db: &mut Connection, plays: &[Play]) -> Result<usize> {
     let tx = db.transaction()?;
+    let has_extended = plays.iter().any(|p| p.source == "extended");
+    let has_other = plays.iter().any(|p| p.source != "extended");
+    let non_ext_range = if has_extended {
+        source_range(
+            &tx,
+            "SELECT MIN(played_at_ms), MAX(played_at_ms) FROM spotify_plays WHERE source != 'extended'",
+        )?
+    } else {
+        None
+    };
+    let ext_range = if has_other {
+        source_range(
+            &tx,
+            "SELECT MIN(played_at_ms), MAX(played_at_ms) FROM spotify_plays WHERE source = 'extended'",
+        )?
+    } else {
+        None
+    };
     let mut inserted = 0usize;
     {
+        let mut del_non_ext = tx.prepare_cached(
+            "DELETE FROM spotify_plays
+             WHERE track_key = ?1
+               AND played_at_ms BETWEEN ?2 AND ?3
+               AND source != 'extended'",
+        )?;
+        let mut has_ext_dup = tx.prepare_cached(
+            "SELECT 1 FROM spotify_plays
+             WHERE track_key = ?1
+               AND played_at_ms BETWEEN ?2 AND ?3
+               AND source = 'extended'
+             LIMIT 1",
+        )?;
         let mut stmt = tx.prepare_cached(
             "INSERT INTO spotify_plays (played_at_ms, track_key, artist, track, ms_played, device, source)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
              ON CONFLICT(played_at_ms, track_key) DO UPDATE SET
                artist = CASE WHEN excluded.artist != '' THEN excluded.artist ELSE spotify_plays.artist END,
                track = CASE WHEN excluded.track != '' THEN excluded.track ELSE spotify_plays.track END,
-               ms_played = MAX(spotify_plays.ms_played, excluded.ms_played),
-               device = CASE WHEN spotify_plays.device = '' THEN excluded.device ELSE spotify_plays.device END",
+               ms_played = CASE
+                   WHEN excluded.source = 'extended' THEN excluded.ms_played
+                   WHEN spotify_plays.source = 'extended' THEN spotify_plays.ms_played
+                   ELSE MAX(spotify_plays.ms_played, excluded.ms_played)
+               END,
+               device = CASE
+                   WHEN excluded.source = 'extended' AND excluded.device != '' THEN excluded.device
+                   WHEN spotify_plays.device = '' THEN excluded.device
+                   ELSE spotify_plays.device
+               END,
+               source = CASE WHEN excluded.source = 'extended' THEN 'extended' ELSE spotify_plays.source END",
         )?;
         let mut track_stmt = tx.prepare_cached(
             "INSERT INTO spotify_tracks (uri, artist, track, duration_ms)
@@ -412,6 +472,34 @@ fn insert_plays(db: &mut Connection, plays: &[Play]) -> Result<usize> {
                track = CASE WHEN excluded.track != '' THEN excluded.track ELSE spotify_tracks.track END",
         )?;
         for p in plays {
+            if p.source == "extended" {
+                if let Some((min_ts, max_ts)) = non_ext_range
+                    && p.played_at_ms + CROSS_SOURCE_DEDUP_MS >= min_ts
+                    && p.played_at_ms - CROSS_SOURCE_DEDUP_MS <= max_ts
+                {
+                    del_non_ext.execute(params![
+                        p.track_key,
+                        p.played_at_ms - CROSS_SOURCE_DEDUP_MS,
+                        p.played_at_ms + CROSS_SOURCE_DEDUP_MS,
+                    ])?;
+                }
+            } else if let Some((min_ts, max_ts)) = ext_range
+                && p.played_at_ms + CROSS_SOURCE_DEDUP_MS >= min_ts
+                && p.played_at_ms - CROSS_SOURCE_DEDUP_MS <= max_ts
+                && has_ext_dup
+                    .query_row(
+                        params![
+                            p.track_key,
+                            p.played_at_ms - CROSS_SOURCE_DEDUP_MS,
+                            p.played_at_ms + CROSS_SOURCE_DEDUP_MS,
+                        ],
+                        |_| Ok(()),
+                    )
+                    .optional()?
+                    .is_some()
+            {
+                continue;
+            }
             stmt.execute(params![
                 p.played_at_ms,
                 p.track_key,
@@ -444,6 +532,7 @@ pub fn import_export(db: &mut Connection, path: &Path) -> Result<usize> {
         return Ok(0);
     }
 
+    let mut parsed = 0usize;
     let mut total = 0usize;
     if path.is_file()
         && path
@@ -459,6 +548,7 @@ pub fn import_export(db: &mut Connection, path: &Path) -> Result<usize> {
             }
             let name = entry.name().to_owned();
             if let Some(plays) = parse_named_reader(&name, entry)? {
+                parsed += plays.len();
                 total += insert_plays(db, &plays)?;
             }
         }
@@ -466,6 +556,7 @@ pub fn import_export(db: &mut Connection, path: &Path) -> Result<usize> {
         let name = path.to_string_lossy();
         let file = fs::File::open(path)?;
         if let Some(plays) = parse_named_reader(&name, file)? {
+            parsed += plays.len();
             total += insert_plays(db, &plays)?;
         } else {
             anyhow::bail!("unsupported Spotify export file: {}", path.display());
@@ -479,13 +570,14 @@ pub fn import_export(db: &mut Connection, path: &Path) -> Result<usize> {
             let name = entry.path().to_string_lossy().into_owned();
             let file = fs::File::open(entry.path())?;
             if let Some(plays) = parse_named_reader(&name, file)? {
+                parsed += plays.len();
                 total += insert_plays(db, &plays)?;
             }
         }
     }
 
     ensure!(
-        total > 0,
+        parsed > 0,
         "no Spotify playback records found in {}",
         path.display()
     );

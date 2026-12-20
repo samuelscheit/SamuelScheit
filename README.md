@@ -9,7 +9,7 @@
 
 <h3>Activity</h3>
 
-<p><a href="./profile/README.md"><picture><source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="./profile/summary-mobile-dark.svg"><source media="(max-width: 600px)" srcset="./profile/summary-mobile.svg"><source media="(prefers-color-scheme: dark)" srcset="./profile/summary-dark.svg"><img src="./profile/summary.svg" alt="341B ai tokens, 25,217 sessions, 9,027 h tracked time, 14,190 github commits. Open the full activity report." width="100%"></picture></a></p>
+<p><a href="./profile/README.md"><picture><source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="./profile/summary-mobile-dark.svg"><source media="(max-width: 600px)" srcset="./profile/summary-mobile.svg"><source media="(prefers-color-scheme: dark)" srcset="./profile/summary-dark.svg"><img src="./profile/summary.svg" alt="356B ai tokens, 25,661 sessions, 9,027 h tracked time, 14,190 github commits. Open the full activity report." width="100%"></picture></a></p>
 
 <p><a href="./profile/README.md">All stats →</a></p>
 

@@ -2,7 +2,7 @@
 
 <h1>Activity</h1>
 
-<p>Snapshot through 15 Dec 2026 · <a href="https://samuelscheit.com/about/stats/">Interactive view on samuelscheit.com →</a></p>
+<p>Snapshot through 20 Dec 2026 · <a href="https://samuelscheit.com/about/stats/">Interactive view on samuelscheit.com →</a></p>
 
 <p><a href="https://commit-history.com/samuelscheit?metric=private"><picture><source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="./private-mobile-dark.svg"><source media="(max-width: 600px)" srcset="./private-mobile.svg"><source media="(prefers-color-scheme: dark)" srcset="./private-dark.svg"><img src="./private.svg" alt="18,650 private contributions from Dec 2017 through 13 Dec 2026. The last point includes the current month to date." width="100%"></picture></a></p>
 
@@ -12,9 +12,9 @@
 
 <h2>AI usage</h2>
 
-<p>Since 22 Apr 2026, local usage records show 340,521,011,384 tokens across 1,709,598 model calls. Cache reads account for 95.1% of the total.</p>
+<p>Since 22 Apr 2026, local usage records show 356,255,383,156 tokens across 1,762,225 model calls. Cache reads account for 95.2% of the total.</p>
 
-<table><thead><tr><th>Usage</th><th align="right">Tokens</th></tr></thead><tbody><tr><td>New input</td><td align="right">14,098,581,751</td></tr><tr><td>Output</td><td align="right">1,257,166,798</td></tr><tr><td>Cache writes</td><td align="right">1,419,091,066</td></tr><tr><td>Cache reads</td><td align="right">323,746,171,769</td></tr></tbody></table>
+<table><thead><tr><th>Usage</th><th align="right">Tokens</th></tr></thead><tbody><tr><td>New input</td><td align="right">14,267,968,320</td></tr><tr><td>Output</td><td align="right">1,288,288,389</td></tr><tr><td>Cache writes</td><td align="right">1,563,136,142</td></tr><tr><td>Cache reads</td><td align="right">339,135,990,305</td></tr></tbody></table>
 
 <h2>Tracked time</h2>
 
