@@ -322,7 +322,24 @@ pub fn supplement(
     base.through = today;
     Ok(base)
 }
-pub fn read(file: Option<&Path>, cache_file: &Path, today: NaiveDate) -> Result<Report> {
+fn oauth_token(data_dir: Option<&Path>) -> Option<String> {
+    if let Ok(token) = std::env::var("WAKATIME_OAUTH_TOKEN")
+        && !token.trim().is_empty()
+    {
+        return Some(token.trim().to_owned());
+    }
+    let path = data_dir?.join("wakatime-token");
+    fs::read_to_string(path)
+        .ok()
+        .map(|s| s.trim().to_owned())
+        .filter(|s| !s.is_empty())
+}
+pub fn read(
+    file: Option<&Path>,
+    cache_file: &Path,
+    data_dir: Option<&Path>,
+    today: NaiveDate,
+) -> Result<Report> {
     let mut report: Option<Report> = if cache_file.exists() {
         Some(serde_json::from_slice(&fs::read(cache_file)?)?)
     } else {
@@ -357,9 +374,7 @@ pub fn read(file: Option<&Path>, cache_file: &Path, today: NaiveDate) -> Result<
         }
     }
     let mut base = report.context("supply the WakaTime JSON dump with --wakatime")?;
-    if let Ok(token) = std::env::var("WAKATIME_OAUTH_TOKEN")
-        && !token.trim().is_empty()
-    {
+    if let Some(token) = oauth_token(data_dir) {
         let agent = ureq::Agent::config_builder()
             .max_redirects(0)
             .timeout_global(Some(Duration::from_secs(20)))

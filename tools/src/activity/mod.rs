@@ -119,7 +119,12 @@ pub fn collect(
     let ledger = ledger::load(&home, &mut db)?;
     let now = Utc::now();
     let today = now.with_timezone(&Berlin).date_naive();
-    let time = wakatime::read(export.as_deref(), &cache_dir.join("time.json"), today)?;
+    let time = wakatime::read(
+        export.as_deref(),
+        &cache_dir.join("time.json"),
+        Some(&data_dir),
+        today,
+    )?;
     let listening = spotify::read(spotify_export.as_deref(), &data_dir, today, live)?;
     let next = summary::snapshot(&ledger, &time, listening.as_ref(), now)?;
     next.validate(&site.app()?.activity.projects)?;
@@ -168,6 +173,50 @@ pub fn publish(
         json.push('\n');
         atomic(&site.data("activity"), json)
     }
+}
+pub fn collect_local(export: Option<&Path>, spotify_export: Option<&Path>) -> Result<()> {
+    let start = Instant::now();
+    let home = std::env::home_dir().context("missing home directory")?;
+    let cache_dir = cache_dir(&home)?;
+    let data_dir = data_dir(&home)?;
+    let today = Utc::now().with_timezone(&Berlin).date_naive();
+
+    let mut db = cache::open(&cache_dir.join("usage.sqlite"))?;
+    let (added, gone) = cache::index(&home, &mut db)?;
+
+    let export = wakatime::choose(&home, export)?;
+    let time_cache = cache_dir.join("time.json");
+    let waka_note = if export.is_some() || time_cache.is_file() {
+        match wakatime::read(export.as_deref(), &time_cache, Some(&data_dir), today) {
+            Ok(r) => format!(", WakaTime through {}", r.through),
+            Err(err) => {
+                eprintln!("WakaTime collect skipped: {err}");
+                String::new()
+            }
+        }
+    } else {
+        String::new()
+    };
+
+    let spotify_export = spotify::choose(&home, spotify_export)?;
+    let spotify_note = match spotify::read(spotify_export.as_deref(), &data_dir, today, false) {
+        Ok(Some(r)) => {
+            let secs: u64 = r.days.values().map(|d| d.seconds).sum();
+            let plays: u64 = r.days.values().map(|d| d.plays).sum();
+            format!(", Spotify {:.1} h ({} streams)", secs as f64 / 3600., plays)
+        }
+        Ok(None) => String::new(),
+        Err(err) => {
+            eprintln!("Spotify collect failed: {err}");
+            String::new()
+        }
+    };
+
+    eprintln!(
+        "Collected local activity: {added} changed AI logs, {gone} removed{waka_note}{spotify_note}. {:.1}s.",
+        start.elapsed().as_secs_f32()
+    );
+    Ok(())
 }
 pub fn available(provided: Option<&Path>) -> Result<bool> {
     let home = std::env::home_dir().context("missing home directory")?;

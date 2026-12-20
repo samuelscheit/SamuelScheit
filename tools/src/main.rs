@@ -12,6 +12,9 @@ use std::path::PathBuf;
 #[derive(Parser)]
 #[command(about = "Build Samuel Scheit’s NativeView portfolio and refresh public activity")]
 struct Cli {
+    /// Override the repository root (useful when running an installed binary in a clean worktree).
+    #[arg(long, global = true, env = "SCHEIT_REPO")]
+    repo: Option<PathBuf>,
     #[command(subcommand)]
     command: Action,
 }
@@ -23,6 +26,16 @@ enum Action {
         check: bool,
         #[arg(long)]
         github_only: bool,
+        /// Update data files and GitHub profile only, skipping the local WASM/preview site build.
+        #[arg(long)]
+        no_build: bool,
+        #[arg(long, env = "WAKATIME_EXPORT")]
+        wakatime: Option<PathBuf>,
+        #[arg(long, env = "SPOTIFY_EXPORT")]
+        spotify: Option<PathBuf>,
+    },
+    /// Fast local-only intake: index AI logs, supplement WakaTime cache, and sync Spotify plays.
+    Collect {
         #[arg(long, env = "WAKATIME_EXPORT")]
         wakatime: Option<PathBuf>,
         #[arg(long, env = "SPOTIFY_EXPORT")]
@@ -82,11 +95,13 @@ enum SpotifyAction {
 }
 
 fn main() -> Result<()> {
-    let site = Site::new();
-    match Cli::parse().command {
+    let cli = Cli::parse();
+    let site = Site::from_repo(cli.repo.as_deref());
+    match cli.command {
         Action::Refresh {
             check,
             github_only,
+            no_build,
             wakatime,
             spotify,
         } => {
@@ -97,7 +112,14 @@ fn main() -> Result<()> {
             if !github_only && activity::available(wakatime.as_deref())? {
                 activity::publish(&site, wakatime.as_deref(), spotify.as_deref(), false)?;
             }
-            build::generate(&site, true, false)
+            if no_build {
+                profile::export(&site, &site.app()?)
+            } else {
+                build::generate(&site, true, false)
+            }
+        }
+        Action::Collect { wakatime, spotify } => {
+            activity::collect_local(wakatime.as_deref(), spotify.as_deref())
         }
         Action::Activity {
             wakatime,

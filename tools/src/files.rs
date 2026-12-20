@@ -12,11 +12,17 @@ pub struct Site {
     pub site: PathBuf,
 }
 impl Site {
+    #[cfg(test)]
     pub fn new() -> Self {
-        let repo = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .unwrap()
-            .to_path_buf();
+        Self::from_repo(None)
+    }
+    pub fn from_repo(repo: Option<&Path>) -> Self {
+        let repo = repo.map(Path::to_path_buf).unwrap_or_else(|| {
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .parent()
+                .unwrap()
+                .to_path_buf()
+        });
         Self {
             site: repo.join("site"),
             repo,

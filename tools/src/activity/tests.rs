@@ -245,7 +245,7 @@ fn streaming_dump_only_keeps_aggregates_and_validates_whole_input() {
     assert!(!output.contains("secret") && !output.contains("blob") && !output.contains("entity"));
     fs::write(&cache, &output).unwrap();
     fs::write(&file, &input[..input.len() - 8]).unwrap();
-    assert!(wakatime::read(Some(&file), &cache, iso("2026-01-03")).is_err());
+    assert!(wakatime::read(Some(&file), &cache, None, iso("2026-01-03")).is_err());
     assert_eq!(fs::read_to_string(cache).unwrap(), output);
     let mut duplicate = values.clone();
     duplicate["days"][1]["date"] = json!("2026-01-01");

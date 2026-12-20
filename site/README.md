@@ -60,13 +60,15 @@ The [inbox](src/native/inbox) uses NativeView’s local key-value store under th
 ```sh
 cargo run --locked --release -p scheit -- refresh --check
 cargo run --locked --release -p scheit -- refresh --github-only
+cargo run --locked --release -p scheit -- refresh --no-build
 cargo run --locked --release -p scheit -- refresh
+cargo run --locked --release -p scheit -- collect
 cargo run --locked --release -p scheit -- activity --stdout
 cargo run --locked --release -p scheit -- activity --wakatime "/path/to/wakatime-export.json"
 cargo run --locked --release -p scheit -- live --open
 ```
 
-**Refresh** uses the authenticated GitHub CLI. The check mode validates responses without writing files. The GitHub-only mode updates public facts and rebuilds the preview. A full refresh also updates local activity when the source files are available. [The importer](../tools/src/github.rs) checks visibility and repository renames before replacing anything. Selected stars, primary language, archive status, authored pull-request counts and default-branch commit counts are refreshable. Editorial descriptions and project dates remain under manual control.
+**Collect** performs fast local-only intake (indexing changed AI logs, supplementing the WakaTime cache, and syncing Spotify `recently-played` into `~/.local/share/samuelscheit/activity/spotify.sqlite`) without modifying the repository or running a site build. **Refresh** uses the authenticated GitHub CLI. The check mode validates responses without writing files. The GitHub-only mode updates public facts and rebuilds the preview. `--no-build` updates data files and the GitHub profile without rebuilding the local portable site (used by `tools/scripts/activity-publish.sh` for weekly automated pushes to `main`). A full refresh also updates local activity when the source files are available. [The importer](../tools/src/github.rs) checks visibility and repository renames before replacing anything. Selected stars, primary language, archive status, authored pull-request counts and default-branch commit counts are refreshable. Editorial descriptions and project dates remain under manual control.
 
 The homepage, About and GitHub profile show four activity figures and a link. The GitHub graphs live in [Activity](preview/about/stats/index.html#github-history) and the separate profile report. The initial measure counts private contributions of all types. Commits and all calendar activity are separate series. The current incomplete month is dashed and excluded from the peak. GitHub’s own calendar dates are used.
 
