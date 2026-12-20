@@ -1431,6 +1431,7 @@ dependencies = [
  "nativeview-linking",
  "nativeview-linking-web",
  "nativeview-markdown",
+ "nativeview-math",
  "nativeview-mdx",
  "nativeview-media-fit",
  "nativeview-motion",
@@ -2023,6 +2024,7 @@ dependencies = [
  "nativeview-hash",
  "nativeview-interop",
  "nativeview-island",
+ "nativeview-math",
  "nativeview-mdx",
  "nativeview-reactive",
  "nativeview-store",
@@ -2032,6 +2034,16 @@ dependencies = [
  "nativeview-ui",
  "nativeview-view",
  "nativeview-web-html",
+]
+
+[[package]]
+name = "nativeview-math"
+version = "0.1.0"
+dependencies = [
+ "nativeview-abi",
+ "nativeview-style",
+ "nativeview-tables",
+ "nativeview-view",
 ]
 
 [[package]]

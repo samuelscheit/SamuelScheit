@@ -636,6 +636,59 @@ impl Ui {
             .at_with(MediaQuery::max_width(640), |m| m.gap(12.));
         node(grid_style).children(tiles)
     }
+    pub fn spotlight(&self, p: &Post) -> Node {
+        let c = self.ink;
+        let badge = Text(format!("NEW · {}", p.kind.to_uppercase())).style(
+            style(11.5, 600, c.blue)
+                .font_family(MONO_FONT)
+                .letter_spacing(0.4),
+        );
+        let title = Text(p.title.clone()).style(
+            responsive_style(18., 16., 580, c.ink)
+                .line_height_ratio(1.32)
+                .transition_colors()
+                .duration_ms(150)
+                .on_group_hover_with(move |h| h.text_color(c.blue)),
+        );
+        let cta = node(row(6.).flex_shrink(0.).align_items(FlexAlign::Center)).children((
+            Text("Read article".to_owned()).style(
+                style(14.5, 560, c.ink)
+                    .transition_colors()
+                    .duration_ms(150)
+                    .on_group_hover_with(move |h| h.text_color(c.blue)),
+            ),
+            node(
+                row(0.)
+                    .text_color(c.ink)
+                    .transition_all()
+                    .duration_ms(180)
+                    .ease_cubic_bezier(0.2, 0., 0., 1.)
+                    .on_group_hover_with(move |h| h.text_color(c.blue).translate(3., 0.)),
+            )
+            .child(icon_inherit("arrow", 15.)),
+        ));
+        let left = node(col(6.).min_width_px(0.)).children((badge, title));
+        let banner_style = row(20.)
+            .justify_content(FlexJustify::SpaceBetween)
+            .align_items(FlexAlign::Center)
+            .width_pct(100.)
+            .padding_xy(24., 18.)
+            .border_radius(16.)
+            .bg(c.surface)
+            .border(1., c.line)
+            .group()
+            .transition_colors()
+            .duration_ms(150)
+            .on_hover_with(move |h| h.border(1., c.blue))
+            .at_with(MediaQuery::compact(), |m| {
+                m.flex_direction(FlexDirection::Column)
+                    .align_items(FlexAlign::FlexStart)
+                    .gap(12.)
+                    .padding_xy(18., 16.)
+            });
+        self.go(&p.title, &p.path, banner_style, (left, cta))
+            .test_id(format!("spotlight-{}", p.slug))
+    }
     pub fn selected(&self, c: &Catalog) -> Node {
         node(col(20.)).children((
             self.heading("Selected projects", ("/projects/", "All projects")),

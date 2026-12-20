@@ -437,6 +437,7 @@ impl Host for Ui {
     fn section(&self, app: &Portfolio, part: &Section<'_>) -> AnyView {
         match part {
             Section::Intro => any(self.hero()),
+            Section::Spotlight(post) => any(self.spotlight(post)),
             Section::Featured => any(self.selected(&app.catalog)),
             Section::ActivitySummary => any(self.summary()),
             Section::Reading {

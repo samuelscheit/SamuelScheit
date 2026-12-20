@@ -400,8 +400,8 @@ mod tests {
             assert!(html.contains("Samuel Scheit"), "SSR body empty for {r:?}");
             assert!(!html.contains("<!-- demo:"), "{r:?}");
         }
-        assert_eq!(feed(&app.catalog).matches("<item>").count(), 14);
-        assert_eq!(sitemap(&app.catalog).matches("<url>").count(), 19);
+        assert_eq!(feed(&app.catalog).matches("<item>").count(), 15);
+        assert_eq!(sitemap(&app.catalog).matches("<url>").count(), 20);
     }
     #[test]
     fn portable_paths() {

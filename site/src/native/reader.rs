@@ -398,7 +398,7 @@ fn web_copy_and_reset(text: &str, copied: LocalSignal<bool>) {
 }
 
 #[cfg(all(feature = "browser", target_arch = "wasm32"))]
-fn mount_scroll_spy(ids: Vec<String>, active: LocalSignal<usize>) {
+fn mount_scroll_spy(ids: Vec<String>, active: SharedSignal<usize>) {
     use std::{cell::Cell, rc::Rc};
     use wasm_bindgen::{JsCast, JsValue, closure::Closure};
 
@@ -410,6 +410,9 @@ fn mount_scroll_spy(ids: Vec<String>, active: LocalSignal<usize>) {
         let Some(doc) = win_update.document() else {
             return;
         };
+        if ids.is_empty() {
+            return;
+        }
         let top = (win_update
             .inner_height()
             .ok()
@@ -431,12 +434,29 @@ fn mount_scroll_spy(ids: Vec<String>, active: LocalSignal<usize>) {
                 current = i;
             }
         }
-        if active.peek() != current {
+        // Highlight the final section when scrolled to the bottom of the scroll container.
+        if let Ok(Some(scroller)) =
+            doc.query_selector(r#"[data-nv-test-id="page-scroll"], [data-testid="page-scroll"]"#)
+            && scroller.scroll_height() > scroller.client_height()
+            && scroller.scroll_top() + scroller.client_height() >= scroller.scroll_height() - 4
+        {
+            current = ids.len() - 1;
+        }
+        if active.get() != current {
             active.set(current);
         }
     });
 
     update();
+    // Re-evaluate once after layout/hash-scroll settles on initial mount.
+    {
+        let update_init = update.clone();
+        let init_cb = Closure::once(move || {
+            update_init();
+        });
+        let _ = win.request_animation_frame(init_cb.as_ref().unchecked_ref());
+        init_cb.forget();
+    }
     let queued = Rc::new(Cell::new(false));
     let win_raf = win.clone();
     let make_handler = || {
@@ -943,7 +963,7 @@ impl Ui {
                 story_top,
                 facts,
                 self.recorded(&s.slug),
-                self.reader_body(article, "en", next_card),
+                self.reader_body(article, "en", None, next_card),
             ))
     }
 
@@ -984,6 +1004,8 @@ impl Ui {
                 c.muted,
             ),
         ));
+        let top_links = self.post_links(&p.links, 26.);
+        let bottom_links = self.post_links(&p.links, 40.);
         let header = node(
             col(0.)
                 .width_pct(100.)
@@ -995,6 +1017,7 @@ impl Ui {
             self.story_h1(&p.title),
             node(col(0.).margin_top(18.)).child(self.deck(&p.description)),
             byline,
+            top_links,
         ));
         let next_card = self.next(
             if de { "Weiterlesen" } else { "Next article" },
@@ -1009,8 +1032,67 @@ impl Ui {
                 header,
                 line(c.line),
                 self.recorded(&p.slug),
-                self.reader_body(article, lang, next_card),
+                self.reader_body(article, lang, bottom_links, next_card),
             ))
+    }
+
+    fn post_links(&self, links: &[(String, String)], margin_top: f32) -> Option<Node> {
+        if links.is_empty() {
+            return None;
+        }
+        let c = self.ink;
+        let cards = links
+            .iter()
+            .map(|(label, href)| {
+                let title = Text(label.clone()).style(
+                    style(15.5, 560, c.ink)
+                        .line_height_ratio(1.3)
+                        .transition_colors()
+                        .duration_ms(150)
+                        .on_group_hover_with(move |h| h.text_color(c.blue)),
+                );
+                let arrow = node(
+                    row(0.)
+                        .flex_shrink(0.)
+                        .text_color(c.muted)
+                        .transition_all()
+                        .duration_ms(180)
+                        .ease_cubic_bezier(0.2, 0., 0., 1.)
+                        .on_group_hover_with(move |h| h.text_color(c.blue).translate(3., 0.)),
+                )
+                .child(icon_inherit("arrow", 16.));
+                let card_style = row(14.)
+                    .justify_content(FlexJustify::SpaceBetween)
+                    .align_items(FlexAlign::Center)
+                    .width_pct(100.)
+                    .padding_xy(20., 15.)
+                    .border_radius(14.)
+                    .bg(c.surface)
+                    .border(1., c.line)
+                    .group()
+                    .transition_colors()
+                    .duration_ms(150)
+                    .on_hover_with(move |h| h.border(1., c.blue));
+                self.go(label, href, card_style, (title, arrow))
+            })
+            .collect::<Vec<_>>();
+        let cols = vec![
+            GridTrack::MinMax(GridTrackUnit::Px(0.), GridTrackUnit::Fr(1.)),
+            GridTrack::MinMax(GridTrackUnit::Px(0.), GridTrackUnit::Fr(1.)),
+        ];
+        let grid_style = TypedStyle::new()
+            .display_grid()
+            .grid_cols(cols)
+            .gap(14.)
+            .width_pct(100.)
+            .margin_top(margin_top)
+            .at_with(MediaQuery::compact(), |m| {
+                m.grid_cols(vec![GridTrack::MinMax(
+                    GridTrackUnit::Px(0.),
+                    GridTrackUnit::Fr(1.),
+                )])
+            });
+        Some(node(grid_style).children(cards))
     }
 
     fn recorded(&self, slug: &str) -> Option<Node> {
@@ -1121,7 +1203,20 @@ impl Ui {
         let dated = headings.iter().any(|h| h.stamp.is_some());
         let active = LocalSignal::new(0usize);
         #[cfg(all(feature = "browser", target_arch = "wasm32"))]
-        mount_scroll_spy(headings.iter().map(|h| h.id.clone()).collect(), active);
+        {
+            let active_shared = SharedSignal::new(0usize);
+            let active_handle = use_shared_signal(&active_shared);
+            nativeview::reactive::create_effect(move || {
+                let next = active_handle.get();
+                if active.peek() != next {
+                    active.set(next);
+                }
+            });
+            mount_scroll_spy(
+                headings.iter().map(|h| h.id.clone()).collect(),
+                active_shared,
+            );
+        }
         let heading_label = if de {
             "In diesem Beitrag"
         } else if dated {
@@ -1260,11 +1355,20 @@ impl Ui {
         ))
     }
 
-    fn reader_body(&self, article: Article<'_>, lang: &str, next_card: Node) -> Node {
+    fn reader_body(
+        &self,
+        article: Article<'_>,
+        lang: &str,
+        bottom_links: Option<Node>,
+        next_card: Node,
+    ) -> Node {
         let has_toc = article.headings.len() >= 2;
         let toc = has_toc.then(|| self.toc(&article.headings, lang == "de"));
-        let prose_col = node(col(0.).width_pct(100.).max_width_px(707.))
-            .children((self.blocks(article), next_card));
+        let prose_col = node(col(0.).width_pct(100.).max_width_px(707.)).children((
+            self.blocks(article),
+            bottom_links,
+            next_card,
+        ));
         if let Some(aside) = toc {
             node(
                 TypedStyle::new()
@@ -1610,8 +1714,19 @@ impl Ui {
 
     fn illustration(&self, path: &str, alt: &str) -> Node {
         let c = self.ink;
+        let resolved_path = if self.state.dark.get()
+            && path.starts_with("/media/factoring/")
+            && path.ends_with(".svg")
+            && !path.ends_with("-dark.svg")
+        {
+            format!("{}-dark.svg", path.trim_end_matches(".svg"))
+        } else {
+            path.to_owned()
+        };
         let bg = if path.contains("/art/") {
             c.surface
+        } else if path.starts_with("/media/factoring/") {
+            c.card
         } else {
             c.paper
         };
@@ -1625,7 +1740,7 @@ impl Ui {
             .bg(bg)
             .cursor(CursorKind::Pointer);
         let open = LocalSignal::new(false);
-        let url = path.to_owned();
+        let url = resolved_path.clone();
         let title_str = alt.to_owned();
         let trigger = tap(
             alt,
@@ -1633,7 +1748,7 @@ impl Ui {
             image(&url, &title_str, thumb_style, ImageFit::Contain),
             move || open.set(true),
         );
-        let overlay_url = path.to_owned();
+        let overlay_url = resolved_path;
         let overlay_alt = alt.to_owned();
         let lightbox = Show::new(
             move || open.get(),

@@ -89,6 +89,8 @@ pub struct Post {
     pub description: String,
     pub lang: Option<String>,
     pub image: Option<String>,
+    #[serde(default)]
+    pub links: Vec<(String, String)>,
 }
 #[derive(Deserialize, Debug, Clone)]
 pub struct Chapter {

@@ -53,7 +53,10 @@ pub fn strip_tags(s: &str) -> String {
 pub fn markdown(source: &str) -> Parser<'_> {
     Parser::new_ext(
         source,
-        Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS,
+        Options::ENABLE_TABLES
+            | Options::ENABLE_STRIKETHROUGH
+            | Options::ENABLE_TASKLISTS
+            | Options::ENABLE_MATH,
     )
 }
 pub fn parse(source: &str) -> Article<'_> {
@@ -72,7 +75,9 @@ pub fn parse(source: &str) -> Article<'_> {
                 let mut label = String::new();
                 for (child, _) in events.by_ref() {
                     match child {
-                        Event::Text(s) | Event::Code(s) => label.push_str(&s),
+                        Event::Text(s) | Event::Code(s) | Event::InlineMath(s) => {
+                            label.push_str(&s)
+                        }
                         Event::End(TagEnd::Heading(_)) => break,
                         _ => {}
                     }

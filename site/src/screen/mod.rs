@@ -50,6 +50,7 @@ impl<'a> From<&'a Post> for Reading<'a> {
 #[derive(Clone)]
 pub enum Section<'a> {
     Intro,
+    Spotlight(&'a Post),
     Featured,
     ActivitySummary,
     Archive,
@@ -161,12 +162,13 @@ impl Catalog {
                 crate::SUBTITLE,
                 vec![
                     Section::Intro,
+                    Section::Spotlight(&self.posts[0]),
                     Section::Featured,
                     Section::ActivitySummary,
                     Section::Reading {
                         heading: "Recent writing",
                         link: ("/writing/", "All writing"),
-                        items: self.articles().into_iter().take(4).collect(),
+                        items: self.posts.iter().map(Reading::from).take(4).collect(),
                     },
                 ],
             ),
@@ -273,7 +275,7 @@ mod tests {
     #[test]
     fn routes_are_complete_and_distinct() {
         let c = Catalog::embedded().unwrap();
-        assert_eq!(c.routes().count(), 19);
+        assert_eq!(c.routes().count(), 20);
         for route in c.routes() {
             let page = c.page(route);
             assert_eq!(c.route(page.path), route);

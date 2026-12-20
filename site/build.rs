@@ -37,7 +37,15 @@ fn main() {
 
     let mut brands = String::new();
     let mut images = String::new();
-    for folder in ["brand", "art", "photo", "social", "election", "skia"] {
+    for folder in [
+        "brand",
+        "art",
+        "photo",
+        "social",
+        "election",
+        "skia",
+        "factoring",
+    ] {
         println!("cargo:rerun-if-changed=media/{folder}");
         let mut files: Vec<_> = fs::read_dir(format!("media/{folder}"))
             .unwrap()

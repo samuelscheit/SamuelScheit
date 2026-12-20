@@ -19,6 +19,7 @@ ui = [
   "nativeview/ui",
   "nativeview/router",
   "nativeview/markdown",
+  "nativeview/markdown-math",
   "rich",
 ]
 web = [

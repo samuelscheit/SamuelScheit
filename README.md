@@ -17,9 +17,9 @@
 
 <ul>
 <li>Dec 2026 &nbsp; <a href="https://samuelscheit.com/projects/pi-harness/">I let my coding agent run experiments on itself</a></li>
+<li>Dec 2026 &nbsp; <a href="https://samuelscheit.com/blog/2026/deterministic-l12-factoring/">Deterministic subexponential factoring for almost all semiprimes</a></li>
 <li>Feb 2025 &nbsp; <a href="https://samuelscheit.com/blog/2025/bundestagswahl/">Fehlende Stimmen bei der Bundestagswahl 2025?</a></li>
 <li>Oct 2024 &nbsp; <a href="https://samuelscheit.com/blog/2024/react-native-skia-list/">Implementing the fastest list renderer for React Native</a></li>
-<li>Jul 2023 &nbsp; <a href="https://samuelscheit.com/blog/2023/react-native-rust/">Using Rust in React Native with jsi-rs</a></li>
 </ul>
 
 <h3>What are you building?</h3>
