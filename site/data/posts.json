@@ -10,7 +10,8 @@
     "links": [
       ["Read the paper (PDF)", "https://github.com/samuelscheit/deterministic-l12-factoring/blob/main/paper/almost_all_deterministic_l12_factoring.pdf"],
       ["Lean 4 proof & code (GitHub)", "https://github.com/samuelscheit/deterministic-l12-factoring"]
-    ]
+    ],
+    "image": "/media/social/deterministic-l12-factoring.png"
   },
   {
     "slug": "bundestagswahl",
