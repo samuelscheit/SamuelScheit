@@ -119,12 +119,8 @@ pub fn collect(
     let ledger = ledger::load(&home, &mut db)?;
     let now = Utc::now();
     let today = now.with_timezone(&Berlin).date_naive();
-    let time = wakatime::read(
-        export.as_deref(),
-        &cache_dir.join("time.json"),
-        Some(&data_dir),
-        today,
-    )?;
+    let time_file = wakatime_store(&cache_dir, &data_dir)?;
+    let time = wakatime::read(export.as_deref(), &time_file, Some(&data_dir), today)?;
     let listening = spotify::read(spotify_export.as_deref(), &data_dir, today, live)?;
     let next = summary::snapshot(&ledger, &time, listening.as_ref(), now)?;
     next.validate(&site.app()?.activity.projects)?;
@@ -174,6 +170,14 @@ pub fn publish(
         atomic(&site.data("activity"), json)
     }
 }
+fn wakatime_store(cache_dir: &Path, data_dir: &Path) -> Result<PathBuf> {
+    let target = data_dir.join("wakatime.json");
+    let legacy = cache_dir.join("time.json");
+    if !target.is_file() && legacy.is_file() {
+        atomic(&target, std::fs::read(&legacy)?)?;
+    }
+    Ok(target)
+}
 pub fn collect_local(export: Option<&Path>, spotify_export: Option<&Path>) -> Result<()> {
     let start = Instant::now();
     let home = std::env::home_dir().context("missing home directory")?;
@@ -185,9 +189,9 @@ pub fn collect_local(export: Option<&Path>, spotify_export: Option<&Path>) -> Re
     let (added, gone) = cache::index(&home, &mut db)?;
 
     let export = wakatime::choose(&home, export)?;
-    let time_cache = cache_dir.join("time.json");
-    let waka_note = if export.is_some() || time_cache.is_file() {
-        match wakatime::read(export.as_deref(), &time_cache, Some(&data_dir), today) {
+    let time_file = wakatime_store(&cache_dir, &data_dir)?;
+    let waka_note = if export.is_some() || time_file.is_file() {
+        match wakatime::read(export.as_deref(), &time_file, Some(&data_dir), today) {
             Ok(r) => format!(", WakaTime through {}", r.through),
             Err(err) => {
                 eprintln!("WakaTime collect skipped: {err}");
@@ -220,9 +224,11 @@ pub fn collect_local(export: Option<&Path>, spotify_export: Option<&Path>) -> Re
 }
 pub fn available(provided: Option<&Path>) -> Result<bool> {
     let home = std::env::home_dir().context("missing home directory")?;
+    let data_dir = data_dir(&home)?;
     Ok(provided.is_some()
         || (home.join(".pi/agent/metrics.db").is_file()
             && (wakatime::choose(&home, provided)?.is_some()
+                || data_dir.join("wakatime.json").is_file()
                 || home
                     .join(".cache/samuelscheit/activity-v2/time.json")
                     .is_file())))

@@ -31,6 +31,26 @@ struct Day {
 }
 #[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq, Eq)]
 pub struct Time(pub u64, pub Counts, pub Counts, pub Counts);
+impl Time {
+    pub fn resolve(&self) -> Self {
+        fn map_counts(src: &Counts, resolve: impl Fn(&str) -> &str) -> Counts {
+            let mut out = Counts::new();
+            for (k, &v) in src {
+                let target = resolve(k);
+                if v > 0 && !target.is_empty() {
+                    *out.entry(target.to_owned()).or_default() += v;
+                }
+            }
+            out
+        }
+        Self(
+            self.0,
+            map_counts(&self.1, |v| project(v)),
+            map_counts(&self.2, language),
+            map_counts(&self.3, category),
+        )
+    }
+}
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Report {
     pub timeout: u16,
@@ -38,6 +58,20 @@ pub struct Report {
     pub export_date: NaiveDate,
     pub days: BTreeMap<NaiveDate, Time>,
     pub stamp: String,
+    #[serde(default)]
+    pub raw: bool,
+}
+impl Report {
+    pub fn resolve(mut self) -> Self {
+        if !self.raw {
+            return self;
+        }
+        for day in self.days.values_mut() {
+            *day = day.resolve();
+        }
+        self.raw = false;
+        self
+    }
 }
 #[derive(Default, Deserialize)]
 struct Settings {
@@ -92,7 +126,7 @@ impl Timer {
         ))
     }
 }
-pub fn from_beats(mut events: Vec<Beat>, timeout: u16, writes: bool) -> Result<Time> {
+fn from_beats_raw(mut events: Vec<Beat>, timeout: u16, writes: bool) -> Result<Time> {
     if writes {
         events.retain(|b| b.is_write == Some(true))
     }
@@ -109,14 +143,26 @@ pub fn from_beats(mut events: Vec<Beat>, timeout: u16, writes: bool) -> Result<T
             continue;
         }
         timer.seconds += gap;
-        let slug = project(first.project.as_deref().unwrap_or_default());
-        let lang = language(first.language.as_deref().unwrap_or_default());
-        let kind = category(first.category.as_deref().unwrap_or_default());
-        *timer.projects.entry(slug.into()).or_default() += gap;
+        let proj = first.project.as_deref().unwrap_or_default();
+        let lang = first
+            .language
+            .as_deref()
+            .filter(|s| !s.is_empty())
+            .unwrap_or("Unassigned");
+        let kind = first
+            .category
+            .as_deref()
+            .filter(|s| !s.is_empty())
+            .unwrap_or("Other");
+        *timer.projects.entry(proj.into()).or_default() += gap;
         *timer.languages.entry(lang.into()).or_default() += gap;
         *timer.categories.entry(kind.into()).or_default() += gap;
     }
     timer.finish()
+}
+#[cfg(test)]
+pub fn from_beats(events: Vec<Beat>, timeout: u16, writes: bool) -> Result<Time> {
+    Ok(from_beats_raw(events, timeout, writes)?.resolve())
 }
 struct DayStream {
     timeout: u16,
@@ -140,7 +186,7 @@ impl<'de> Visitor<'de> for DayStream {
         let mut out = BTreeMap::new();
         while let Some(day) = seq.next_element::<Day>()? {
             let time =
-                from_beats(day.heartbeats, self.timeout, self.writes).map_err(Error::custom)?;
+                from_beats_raw(day.heartbeats, self.timeout, self.writes).map_err(Error::custom)?;
             if out.insert(day.date, time).is_some() {
                 return Err(Error::custom("duplicate day in WakaTime dump"));
             }
@@ -181,6 +227,7 @@ impl<'de> Visitor<'de> for Dump {
                         export_date: through,
                         days,
                         stamp: String::new(),
+                        raw: true,
                     });
                 }
                 "user" | "days" => return Err(Error::custom("unexpected WakaTime export order")),
@@ -277,21 +324,17 @@ impl Summary {
             seconds: self.grand_total.total_seconds,
             ..Default::default()
         };
-        fn add(
-            rows: Vec<Seconds>,
-            map: &mut BTreeMap<String, f64>,
-            resolve: impl Fn(&str) -> &str,
-        ) -> Result<()> {
+        fn add(rows: Vec<Seconds>, map: &mut BTreeMap<String, f64>, empty: &str) -> Result<()> {
             for v in rows {
                 check(v.total_seconds)?;
-                *map.entry(resolve(v.name.as_deref().unwrap_or_default()).into())
-                    .or_default() += v.total_seconds;
+                let name = v.name.as_deref().filter(|s| !s.is_empty()).unwrap_or(empty);
+                *map.entry(name.to_owned()).or_default() += v.total_seconds;
             }
             Ok(())
         }
-        add(self.projects, &mut t.projects, |v| project(v))?;
-        add(self.languages, &mut t.languages, language)?;
-        add(self.categories, &mut t.categories, category)?;
+        add(self.projects, &mut t.projects, "")?;
+        add(self.languages, &mut t.languages, "Unassigned")?;
+        add(self.categories, &mut t.categories, "Other")?;
         t.finish()
     }
 }
@@ -307,8 +350,13 @@ pub fn supplement(
         let mut updated = BTreeMap::new();
         for row in request(start, end)?.data {
             let d = row.range.date;
+            let time = if base.raw {
+                row.time()?
+            } else {
+                row.time()?.resolve()
+            };
             ensure!(
-                (start..=end).contains(&d) && updated.insert(d, row.time()?).is_none(),
+                (start..=end).contains(&d) && updated.insert(d, time).is_none(),
                 "unexpected WakaTime day"
             );
         }
@@ -347,7 +395,7 @@ pub fn read(
     };
     if let Some(path) = file {
         let stamp = super::fingerprint(&serde_json::to_vec(&(
-            cache::configuration(),
+            "wakatime-raw-v1",
             cache::signature(path),
         ))?);
         if report.as_ref().is_none_or(|r| r.stamp != stamp) {
@@ -360,13 +408,15 @@ pub fn read(
                     "older WakaTime export"
                 );
                 // Keep complete API-only days following the replacement export.
-                for (&d, v) in previous.days.range((
-                    std::ops::Bound::Excluded(next.through),
-                    std::ops::Bound::Unbounded,
-                )) {
-                    next.days.insert(d, v.clone());
+                if previous.raw {
+                    for (&d, v) in previous.days.range((
+                        std::ops::Bound::Excluded(next.through),
+                        std::ops::Bound::Unbounded,
+                    )) {
+                        next.days.insert(d, v.clone());
+                    }
+                    next.through = next.through.max(previous.through);
                 }
-                next.through = next.through.max(previous.through)
             }
             next.stamp = stamp;
             atomic(cache_file, serde_json::to_vec(&next)?)?;
@@ -399,5 +449,5 @@ pub fn read(
             eprintln!("WakaTime refresh failed. Retaining last verified time totals.")
         }
     }
-    Ok(base)
+    Ok(base.resolve())
 }

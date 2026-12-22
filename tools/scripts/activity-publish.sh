@@ -32,6 +32,12 @@ if [[ ! -x "$BIN" ]]; then
 fi
 
 echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] publish start"
+for _ in 1 2 3 4 5 6; do
+    if git -C "$REPO" fetch --quiet origin main; then
+        break
+    fi
+    sleep 10
+done
 git -C "$REPO" fetch --quiet origin main
 
 WORKTREE="$(mktemp -d "${TMPDIR:-/tmp}/scheit-publish.XXXXXX")"

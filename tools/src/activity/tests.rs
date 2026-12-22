@@ -271,6 +271,27 @@ fn oauth_replaces_last_day_and_requires_complete_contiguous_response() {
     assert_eq!(next.days[&a].0, 300);
     assert_eq!(next.days[&b].1["respond"], 300);
     assert_eq!(next.export_date, a);
+    // Persisted raw totals resolve aliases and labels dynamically on read
+    assert_eq!(next.clone().resolve().days[&b].1["respond"], 300);
+
+    // Legacy resolved reports (raw: false) preserve slugs not in their own alias list and "Other" language
+    let mut legacy = next.clone();
+    legacy.raw = false;
+    legacy
+        .days
+        .get_mut(&b)
+        .unwrap()
+        .1
+        .insert("spacebar".into(), 120);
+    legacy
+        .days
+        .get_mut(&b)
+        .unwrap()
+        .2
+        .insert("Other".into(), 60);
+    let resolved_legacy = legacy.resolve();
+    assert_eq!(resolved_legacy.days[&b].1["spacebar"], 120);
+    assert_eq!(resolved_legacy.days[&b].2["Other"], 60);
     for invalid in [
         vec![row(a)],
         vec![row(a), row(a)],
