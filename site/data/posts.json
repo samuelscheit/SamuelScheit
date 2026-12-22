@@ -4,12 +4,12 @@
     "shortDate": "Dec 2026",
     "type": "Research",
     "path": "/blog/2026/deterministic-l12-factoring/",
-    "date": "December 20, 2026",
-    "title": "Deterministic subexponential factoring for almost all semiprimes",
-    "description": "An unconditional, effective L[1/2] deterministic factoring preprint, its three mathematical ideas, and a Mathlib-only Lean 4 formalization of the algebraic core.",
+    "date": "December 22, 2026",
+    "title": "Integer factorization: new deterministic, Las Vegas, and quantum bounds",
+    "description": "A concise summary of the main breakthroughs on Las Vegas and deterministic factoring, class groups, Regev quantum factoring, Smale's 4th problem, and prime-root dynamics.",
     "links": [
-      ["Read the paper (PDF)", "https://github.com/samuelscheit/deterministic-l12-factoring/blob/master/paper/almost_all_deterministic_l12_factoring.pdf"],
-      ["Lean 4 proof & code (GitHub)", "https://github.com/samuelscheit/deterministic-l12-factoring"]
+      ["Papers & code (GitHub)", "https://github.com/samuelscheit/math"],
+      ["Lean 4 libraries", "https://github.com/samuelscheit/math/tree/master/lean"]
     ],
     "image": "/media/social/deterministic-l12-factoring.png"
   },

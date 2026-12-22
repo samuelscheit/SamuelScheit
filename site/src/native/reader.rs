@@ -1364,11 +1364,8 @@ impl Ui {
     ) -> Node {
         let has_toc = article.headings.len() >= 2;
         let toc = has_toc.then(|| self.toc(&article.headings, lang == "de"));
-        let prose_col = node(col(0.).width_pct(100.).max_width_px(707.)).children((
-            self.blocks(article),
-            bottom_links,
-            next_card,
-        ));
+        let prose_col = node(col(0.).width_pct(100.).min_width_px(0.).max_width_px(707.))
+            .children((self.blocks(article), bottom_links, next_card));
         if let Some(aside) = toc {
             node(
                 TypedStyle::new()
@@ -1384,7 +1381,7 @@ impl Ui {
                     .at_with(MediaQuery::max_width(980), |m| {
                         m.grid_cols(vec![GridTrack::MinMax(
                             GridTrackUnit::Px(0.),
-                            GridTrackUnit::Px(720.),
+                            GridTrackUnit::Fr(1.),
                         )])
                         .column_gap(0.)
                         .padding_top(36.)
@@ -1709,20 +1706,16 @@ impl Ui {
                 Block::Demo(name) => sections.push(self.demo(&name)),
             }
         }
-        node(col(14.).width_pct(100.)).children(sections)
+        node(col(14.).width_pct(100.).min_width_px(0.)).children(sections)
     }
 
     fn illustration(&self, path: &str, alt: &str) -> Node {
         let c = self.ink;
-        let resolved_path = if self.state.dark.get()
-            && path.starts_with("/media/factoring/")
+        let is_dark = self.state.dark.get();
+        let dark_path = (path.starts_with("/media/factoring/")
             && path.ends_with(".svg")
-            && !path.ends_with("-dark.svg")
-        {
-            format!("{}-dark.svg", path.trim_end_matches(".svg"))
-        } else {
-            path.to_owned()
-        };
+            && !path.ends_with("-dark.svg"))
+        .then(|| format!("{}-dark.svg", path.trim_end_matches(".svg")));
         let bg = if path.contains("/art/") {
             c.surface
         } else if path.starts_with("/media/factoring/") {
@@ -1740,21 +1733,49 @@ impl Ui {
             .bg(bg)
             .cursor(CursorKind::Pointer);
         let open = LocalSignal::new(false);
-        let url = resolved_path.clone();
         let title_str = alt.to_owned();
-        let trigger = tap(
-            alt,
-            col(0.).width_pct(100.),
-            image(&url, &title_str, thumb_style, ImageFit::Contain),
-            move || open.set(true),
-        );
-        let overlay_url = resolved_path;
+        let trigger = if let Some(ref dark_url) = dark_path {
+            let light_style = if is_dark {
+                thumb_style.clone().display(Display::None)
+            } else {
+                thumb_style.clone()
+            };
+            let dark_style = if is_dark {
+                thumb_style
+            } else {
+                thumb_style.display(Display::None)
+            };
+            tap(
+                alt,
+                col(0.).width_pct(100.),
+                node(col(0.).width_pct(100.)).children((
+                    image(path, &title_str, light_style, ImageFit::Contain),
+                    image(dark_url, &title_str, dark_style, ImageFit::Contain),
+                )),
+                move || open.set(true),
+            )
+        } else {
+            tap(
+                alt,
+                col(0.).width_pct(100.),
+                image(path, &title_str, thumb_style, ImageFit::Contain),
+                move || open.set(true),
+            )
+        };
+        let overlay_light = path.to_owned();
+        let overlay_dark = dark_path;
+        let dark_signal = self.state.dark;
         let overlay_alt = alt.to_owned();
         let lightbox = Show::new(
             move || open.get(),
             move || {
                 #[cfg(all(feature = "browser", target_arch = "wasm32"))]
                 mount_escape_close(open);
+                let overlay_url = if dark_signal.get() {
+                    overlay_dark.as_deref().unwrap_or(&overlay_light)
+                } else {
+                    &overlay_light
+                };
                 let close_btn = tap(
                     "Close image",
                     row(6.)
@@ -1768,7 +1789,7 @@ impl Ui {
                     move || open.set(false),
                 );
                 let full_img = image(
-                    &overlay_url,
+                    overlay_url,
                     &overlay_alt,
                     col(0.)
                         .width_pct(90.)
