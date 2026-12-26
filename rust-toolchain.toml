@@ -1,5 +1,6 @@
 [toolchain]
-channel = "1.98.1"
+# The toolchain NativeView pins (vendor/nativeview/rust-toolchain.toml).
+channel = "nightly-2026-12-17"
 profile = "minimal"
 components = ["rustfmt", "clippy"]
 targets = ["wasm32-unknown-unknown"]

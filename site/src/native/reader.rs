@@ -8,14 +8,14 @@ use nativeview::{
     markdown::{MarkdownCallbacks, MarkdownView},
     modules::media_fit::ImageFit,
     tables::{
-        layout_ext::{GridSingleTrack, GridTrack, GridTrackUnit},
+        layout_ext::{GridTrack, GridTrackUnit},
         media::MediaQuery,
         paint::GradientStop,
         tables::{BoxShadow, DebugId, Display, PointerEvents, TextAlign, WhiteSpace},
     },
     view::{Show, table_fn},
 };
-use nativeview_clipboard::{ClipboardBackend, DirectClipboardClient};
+use nativeview_clipboard::DirectClipboardClient;
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -526,13 +526,6 @@ fn mount_escape_close(open: LocalSignal<bool>) {
     });
 }
 
-fn grid_repeat(n: u16) -> Vec<GridTrack> {
-    vec![GridTrack::Repeat(
-        n,
-        GridSingleTrack::MinMax(GridTrackUnit::Px(0.), GridTrackUnit::Fr(1.)),
-    )]
-}
-
 fn inset_ring(color: Color) -> BoxShadow {
     BoxShadow {
         offset_x: 0.,
@@ -870,12 +863,12 @@ impl Ui {
         let grid = node(
             TypedStyle::new()
                 .display_grid()
-                .grid_cols(grid_repeat(4))
+                .grid_cols(columns(4))
                 .gap(22.)
                 .width_pct(100.)
                 .padding_y(24.)
                 .at_with(MediaQuery::max_width(750), |m| {
-                    m.grid_cols(grid_repeat(2)).gap(14.).padding_y(20.)
+                    m.grid_cols(columns(2)).gap(14.).padding_y(20.)
                 }),
         )
         .children(cells);
@@ -927,7 +920,7 @@ impl Ui {
                     .padding_top(22.)
                     .padding_bottom(38.)
                     .at_with(MediaQuery::max_width(750), |m| {
-                        m.grid_cols(grid_repeat(1))
+                        m.grid_cols(columns(1))
                             .gap(25.)
                             .padding_top(16.)
                             .padding_bottom(22.)
@@ -1176,11 +1169,11 @@ impl Ui {
                 let grid = node(
                     TypedStyle::new()
                         .display_grid()
-                        .grid_cols(grid_repeat(4))
+                        .grid_cols(columns(4))
                         .gap(18.)
                         .width_pct(100.)
                         .padding_y(12.)
-                        .at_with(MediaQuery::max_width(800), |m| m.grid_cols(grid_repeat(2))),
+                        .at_with(MediaQuery::max_width(800), |m| m.grid_cols(columns(2))),
                 )
                 .children(cells);
                 node(col(10.).padding_bottom(22.).width_pct(100.)).children((
@@ -1973,11 +1966,11 @@ impl Ui {
                 return any(node(
                     TypedStyle::new()
                         .display_grid()
-                        .grid_cols(grid_repeat(2))
+                        .grid_cols(columns(2))
                         .gap(22.)
                         .width_pct(100.)
                         .margin_y(14.)
-                        .at_with(MediaQuery::max_width(750), |m| m.grid_cols(grid_repeat(1))),
+                        .at_with(MediaQuery::max_width(750), |m| m.grid_cols(columns(1))),
                 )
                 .children(cards));
             }

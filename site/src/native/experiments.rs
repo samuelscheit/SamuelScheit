@@ -6,7 +6,7 @@ use crate::{
 use nativeview::{
     abi::Dimension,
     tables::{
-        layout_ext::{GridSingleTrack, GridTrack, GridTrackUnit},
+        layout_ext::GridTrack,
         media::MediaQuery,
         paint::GradientStop,
         tables::{PointerEvents, TextAlign},
@@ -17,13 +17,6 @@ use nativeview::{
 
 const MONO: &str =
     "\"Geist Mono\", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace";
-
-fn grid_repeat(n: u16) -> Vec<GridTrack> {
-    vec![GridTrack::Repeat(
-        n,
-        GridSingleTrack::MinMax(GridTrackUnit::Px(0.), GridTrackUnit::Fr(1.)),
-    )]
-}
 
 impl Ui {
     pub fn fact(&self, k: &str, v: &str) -> Node {
@@ -140,11 +133,11 @@ impl Ui {
                 let grid = node(
                     TypedStyle::new()
                         .display_grid()
-                        .grid_cols(grid_repeat(3))
+                        .grid_cols(columns(3))
                         .gap(22.)
                         .width_pct(100.)
                         .at_with(MediaQuery::max_width(610), |m| {
-                            m.grid_cols(grid_repeat(1)).gap(18.)
+                            m.grid_cols(columns(1)).gap(18.)
                         }),
                 )
                 .children(items);
@@ -528,7 +521,7 @@ impl Ui {
                 let scorecard = node(
                     TypedStyle::new()
                         .display_grid()
-                        .grid_cols(grid_repeat(3))
+                        .grid_cols(columns(3))
                         .gap(12.)
                         .width_pct(100.)
                         .padding(26.)
@@ -717,7 +710,7 @@ impl Ui {
                 let ts_grid = node(
                     TypedStyle::new()
                         .display_grid()
-                        .grid_cols(grid_repeat(4))
+                        .grid_cols(columns(4))
                         .gap(8.)
                         .width_pct(100.),
                 )
@@ -772,7 +765,7 @@ impl Ui {
                         let strip_grid = node(
                             TypedStyle::new()
                                 .display_grid()
-                                .grid_cols(grid_repeat(4))
+                                .grid_cols(columns(4))
                                 .gap(8.)
                                 .width_pct(100.),
                         )
@@ -837,7 +830,7 @@ impl Ui {
                         .align_items(FlexAlign::Center)
                         .width_pct(100.)
                         .at_with(MediaQuery::max_width(610), |s| {
-                            s.grid_cols(grid_repeat(1)).gap(14.)
+                            s.grid_cols(columns(1)).gap(14.)
                         }),
                 )
                 .children((figure, node(col(14.)).children(stats)));
@@ -861,12 +854,10 @@ impl Ui {
                         let grid = node(
                             TypedStyle::new()
                                 .display_grid()
-                                .grid_cols(grid_repeat(20))
+                                .grid_cols(columns(20))
                                 .gap(4.)
                                 .width_pct(100.)
-                                .at_with(MediaQuery::max_width(610), |s| {
-                                    s.grid_cols(grid_repeat(10))
-                                }),
+                                .at_with(MediaQuery::max_width(610), |s| s.grid_cols(columns(10))),
                         )
                         .children(bubbles);
                         node(col(8.).width_pct(100.)).children((

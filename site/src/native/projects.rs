@@ -6,10 +6,11 @@ use crate::{
 use nativeview::{
     modules::media_fit::ImageFit,
     reactive::{Memo, ReadSignal},
+    store::GridLine,
     tables::{
-        layout_ext::{GridSingleTrack, GridTrack, GridTrackUnit},
+        layout_ext::{GridTrack, GridTrackUnit},
         media::MediaQuery,
-        tables::{BoxShadow, TextAlign},
+        tables::{BoxShadow, TextAlign, WhiteSpace},
     },
     ui::NativeTextInput,
     view::{For, Match, RetainPolicy},
@@ -491,10 +492,7 @@ impl Ui {
         let list_style = if grid {
             TypedStyle::new()
                 .display_grid()
-                .grid_cols(vec![GridTrack::Repeat(
-                    12,
-                    GridSingleTrack::MinMax(GridTrackUnit::Px(0.), GridTrackUnit::Fr(1.)),
-                )])
+                .grid_cols(columns(12))
                 .gap(18.)
                 .at_with(MediaQuery::compact(), |m| m.gap(12.))
                 .align_items(FlexAlign::Stretch)
@@ -679,6 +677,7 @@ impl Ui {
                 let icon_color = if l.icon == "pull" { pull_color } else { c.blue };
                 let link_text = Text(text_label.clone()).style(
                     style(14., 525, c.ink)
+                        .white_space(WhiteSpace::NoWrap)
                         .line_height_ratio(1.4)
                         .transition_colors()
                         .duration_ms(150)
@@ -704,12 +703,30 @@ impl Ui {
                 )
             })
             .collect::<Vec<_>>();
-        let history_links = node(wrap(20.).align_items(FlexAlign::Center)).children(credit_links);
+        // Narrow, the history has a line of its own below the description, and the year stays right.
+        let narrow = MediaQuery::max_width(920);
+        let history_links = node(
+            wrap(20.)
+                .align_items(FlexAlign::Center)
+                .at_with(narrow, |m| {
+                    m.column_gap(18.)
+                        .row_gap(0.)
+                        .grid_column_start(GridLine::Line(2))
+                        .grid_row_start(GridLine::Line(2))
+                }),
+        )
+        .children(credit_links)
+        .test_id("credits");
 
         let year = Text(p.year.to_string()).style(
             style(14., 460, c.muted)
                 .font_family(MONO)
-                .text_align(TextAlign::Right),
+                .text_align(TextAlign::Right)
+                .at_with(narrow, |m| {
+                    m.grid_column_start(GridLine::Line(3))
+                        .grid_row_start(GridLine::Line(1))
+                        .line_height_ratio(1.67)
+                }),
         );
 
         let row_grid = node(
@@ -725,13 +742,14 @@ impl Ui {
                 .align_items(FlexAlign::Center)
                 .width_pct(100.)
                 .padding_y(22.)
-                .at_with(MediaQuery::max_width(920), |m| {
+                .at_with(narrow, |m| {
                     m.grid_cols(vec![
                         GridTrack::Px(34.),
                         GridTrack::MinMax(GridTrackUnit::Px(0.), GridTrackUnit::Fr(1.)),
                         GridTrack::Px(44.),
                     ])
-                    .gap(13.)
+                    .column_gap(13.)
+                    .row_gap(4.)
                     .align_items(FlexAlign::FlexStart)
                     .padding_y(16.)
                 }),

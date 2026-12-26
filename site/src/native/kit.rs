@@ -5,6 +5,7 @@ use nativeview::{
         image::{Image, ImageSrc},
         media_fit::ImageFit,
     },
+    tables::layout_ext::GridTrack,
     view::{IntoProp, IntoTextProp, LeafNode, Prop, table_fn},
 };
 use nativeview_svg::{Svg, SvgPicture};
@@ -86,6 +87,10 @@ pub fn spread() -> TypedStyle {
 }
 pub fn wrap(gap: f32) -> TypedStyle {
     row(gap).flex_wrap(FlexWrap::Wrap)
+}
+/// `n` equal columns that never grow past their share.
+pub fn columns(n: u16) -> Vec<GridTrack> {
+    vec![GridTrack::repeat_minmax_zero_fr(n)]
 }
 pub fn node(s: TypedStyle) -> Node {
     Node::new().style(s)
@@ -258,6 +263,7 @@ impl Ui {
     }
     pub fn title_dot(&self, desktop: f32, medium: Option<f32>, compact: f32) -> Node {
         let mut s = col(0.)
+            .position_relative()
             .width_px(desktop * 0.135)
             .height_px(desktop * 0.135)
             .border_radius(999.)

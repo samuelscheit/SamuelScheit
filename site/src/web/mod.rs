@@ -121,9 +121,9 @@ code, pre {
 "#;
 
 const NOSCRIPT_CSS: &str = r#"
-[data-nv-test-id="theme"],
-[data-nv-test-id="mobile-menu"],
-[data-nv-test-id="copy-email"] {
+[data-testid="theme"],
+[data-testid="mobile-menu"],
+[data-testid="copy-email"] {
   display: none !important;
 }
 "#;
@@ -165,6 +165,7 @@ impl Assets {
                 schema_version: ASSET_MANIFEST_SCHEMA_VERSION,
                 entry: record(&self.client),
                 chunks: Vec::new(),
+                js_fallback: None,
                 wasm: self.wasm.as_deref().map(record),
                 wasm_chunks: Default::default(),
                 assets: Default::default(),

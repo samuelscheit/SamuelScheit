@@ -9,13 +9,15 @@ The portfolio serves finished, transparent WebP illustrations in `../media/art/`
 Requires Blender 5.2 (macOS supplemental fonts: Georgia Bold, Arial Bold, Arial Black, Andale Mono) and `cwebp` (`brew install webp`):
 
 ```sh
-# Regenerate all seven 3D covers into site/media/art/
+# Regenerate every illustration into site/media/art/
 python3 site/artwork/build_art.py
 
 # Regenerate a subset or a fast preview
 python3 site/artwork/build_art.py tenorm pi-harness
 python3 site/artwork/build_art.py --size 360 --keep-png tenorm
 ```
+
+The Myrodex card hangs a loose badge on a simulated strap ([lanyard](../src/native/lanyard)). `badge` and `badge-back` render its two sides from the same model as the cover, seen straight from the front.
 
 You can also invoke Blender directly:
 

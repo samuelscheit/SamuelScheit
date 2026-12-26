@@ -7,7 +7,7 @@ use nativeview::ui::NativeSlider;
 use nativeview::{
     abi::{Dimension, InteractionEvent},
     tables::{
-        layout_ext::{GridLine, GridSingleTrack, GridTrack, GridTrackUnit},
+        layout_ext::{GridLine, GridSingleTrack, GridTrack},
         media::MediaQuery,
         tables::{
             AlignSelf, BoxShadow, Display, TextAlign, TextDecoration, UserSelect, WhiteSpace,
@@ -111,13 +111,6 @@ fn format_stats_query(s: &Options, default_year: i32) -> String {
         out.push_str(v);
     }
     out
-}
-
-fn grid_cols_n(n: u16) -> Vec<GridTrack> {
-    vec![GridTrack::Repeat(
-        n,
-        GridSingleTrack::MinMax(GridTrackUnit::Px(0.), GridTrackUnit::Fr(1.)),
-    )]
 }
 
 fn hex(c: Color) -> String {
@@ -365,7 +358,7 @@ impl Ui {
                         .gap(20.)
                         .width_pct(100.)
                         .align_items(FlexAlign::Stretch)
-                        .at_with(MediaQuery::max_width(830), |m| m.grid_cols(grid_cols_n(1)));
+                        .at_with(MediaQuery::max_width(830), |m| m.grid_cols(columns(1)));
                     any(node(bottom_grid).children((calendar, personal)))
                 } else {
                     any(calendar)
@@ -384,11 +377,11 @@ impl Ui {
     fn two_col_grid(&self) -> TypedStyle {
         TypedStyle::new()
             .display_grid()
-            .grid_cols(grid_cols_n(2))
+            .grid_cols(columns(2))
             .gap(20.)
             .width_pct(100.)
             .align_items(FlexAlign::Stretch)
-            .at_with(MediaQuery::max_width(830), |m| m.grid_cols(grid_cols_n(1)))
+            .at_with(MediaQuery::max_width(830), |m| m.grid_cols(columns(1)))
     }
 
     fn stat_card(&self, header: Node, body: impl View + 'static) -> Node {
@@ -521,12 +514,12 @@ impl Ui {
 
         let four_grid = TypedStyle::new()
             .display_grid()
-            .grid_cols(grid_cols_n(4))
+            .grid_cols(columns(4))
             .row_gap(18.)
             .column_gap(22.)
             .width_pct(100.)
             .at_with(MediaQuery::max_width(800), |m| {
-                m.grid_cols(grid_cols_n(2)).column_gap(12.)
+                m.grid_cols(columns(2)).column_gap(12.)
             });
 
         let primary_style = style(29., 550, c.ink)
@@ -1538,7 +1531,7 @@ impl Ui {
         let month_row = node(
             TypedStyle::new()
                 .display_grid()
-                .grid_cols(grid_cols_n(weeks as u16))
+                .grid_cols(columns(weeks as u16))
                 .column_gap(3.)
                 .width_pct(100.)
                 .margin_bottom(7.),
@@ -1609,8 +1602,8 @@ impl Ui {
         let heatmap_grid = node(
             TypedStyle::new()
                 .display_grid()
-                .grid_cols(grid_cols_n(weeks as u16))
-                .grid_rows(vec![GridTrack::Repeat(7, GridSingleTrack::Auto)])
+                .grid_cols(columns(weeks as u16))
+                .grid_rows(vec![GridTrack::repeat(7, GridSingleTrack::Auto)])
                 .gap(3.)
                 .width_pct(100.)
                 .user_select(UserSelect::None),

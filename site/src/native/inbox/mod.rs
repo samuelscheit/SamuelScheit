@@ -5,8 +5,8 @@ mod ui;
 use super::*;
 use anyhow::{Context, Result, bail};
 use nativeview::{app::DirectHostHandle, reactive::Signal};
-use nativeview_clipboard::{ClipboardBackend, DirectClipboardClient};
-use nativeview_filesystem::{DirectFilesystemClient, FilesystemBackend, StandardPathKind};
+use nativeview_clipboard::DirectClipboardClient;
+use nativeview_filesystem::{DirectFilesystemClient, StandardPathKind};
 use std::path::PathBuf;
 use store::{Draft, Entry, Inbox, KINDS, Kind, Removal, Version};
 
@@ -218,9 +218,7 @@ impl Desk {
         }
     }
     fn present_export(self, file: export::Attachment) -> Result<()> {
-        use nativeview::modules::share::{
-            DirectShareClient, ShareAsyncBackend, ShareOutcome, SharePayload,
-        };
+        use nativeview::modules::share::{DirectShareClient, ShareOutcome, SharePayload};
         let host = self.host.peek();
         let Some(client) = host.client::<DirectShareClient>() else {
             bail!("Your device can’t open the export sheet.")

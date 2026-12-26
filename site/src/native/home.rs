@@ -5,24 +5,18 @@ use nativeview::{
     modules::media_fit::ImageFit,
     store::GridLine,
     tables::{
-        layout_ext::{GridSingleTrack, GridTrack, GridTrackUnit},
+        layout_ext::{GridTrack, GridTrackUnit},
         media::MediaQuery,
         paint::GradientStop,
         tables::{AlignSelf, BoxShadow, TextAlign},
     },
 };
 
-fn grid_12() -> Vec<GridTrack> {
-    vec![GridTrack::Repeat(
-        12,
-        GridSingleTrack::MinMax(GridTrackUnit::Px(0.), GridTrackUnit::Fr(1.)),
-    )]
-}
-fn grid_cols_n(n: u16) -> Vec<GridTrack> {
-    vec![GridTrack::Repeat(
-        n,
-        GridSingleTrack::MinMax(GridTrackUnit::Px(0.), GridTrackUnit::Fr(1.)),
-    )]
+/// The columns a project takes in the grid.
+fn tile_place(span: u16) -> TypedStyle {
+    col(0.)
+        .grid_column_span(span)
+        .at_with(MediaQuery::max_width(640), |m| m.grid_column_span(12))
 }
 fn cover_box_shadow(color: Color, inset: bool, oy: f32, blur: f32, spread: f32) -> BoxShadow {
     BoxShadow {
@@ -214,10 +208,8 @@ impl Ui {
         )
         .children((
             Text(first.to_owned()).style(heading_style.clone()),
-            node(row(0.).align_items(FlexAlign::FlexEnd)).children((
-                Text(last.to_owned()).style(heading_style),
-                self.title_dot(84., Some(62.), 48.),
-            )),
+            node(row(0.).align_items(FlexAlign::FlexEnd))
+                .children((Text(last.to_owned()).style(heading_style), self.hero_dot())),
         ))
         .aria(
             AriaProps::new()
@@ -476,7 +468,7 @@ impl Ui {
 
         let inset_ring = ColorRgba::rgba(ink.r, ink.g, ink.b, 18);
         let tile_span: u16 = if large { 6 } else { 4 };
-        let mut bg = col(0.);
+        let mut bg = tile_place(tile_span);
         bg.merge(&bg_style);
         let bg = bg
             .height_px(h)
@@ -489,8 +481,6 @@ impl Ui {
             .overflow_clip()
             .position_relative()
             .group()
-            .grid_column_span(tile_span)
-            .at_with(MediaQuery::max_width(640), |m| m.grid_column_span(12))
             .transition_all()
             .duration_ms(220)
             .ease_cubic_bezier(0.2, 0., 0., 1.)
@@ -509,20 +499,22 @@ impl Ui {
             .duration_ms(470)
             .ease_cubic_bezier(0.22, 0.85, 0.25, 1.)
             .on_group_hover_with(move |h| {
-                if id == "myrodex" {
-                    h.rotate(5.)
-                } else if id == "spacebar" {
+                if id == "spacebar" {
                     h.translate(0., -5.).rotate(2.).scale_xy(1.045, 1.045)
                 } else {
                     h.translate(0., -5.).rotate(3.).scale_xy(1.045, 1.045)
                 }
             });
-        let artwork = image(
-            &format!("/media/art/{id}.webp"),
-            "",
-            art_hover,
-            ImageFit::Contain,
-        );
+        // The Myrodex badge is no picture: it hangs in front of the card.
+        let hangs = id == "myrodex";
+        let artwork = (!hangs).then(|| {
+            image(
+                &format!("/media/art/{id}.webp"),
+                "",
+                art_hover,
+                ImageFit::Contain,
+            )
+        });
 
         let arrow_bg = ColorRgba::rgba(ink.r, ink.g, ink.b, 20);
         let open_arrow = node(
@@ -613,13 +605,19 @@ impl Ui {
         )
         .children((node(col(8.)).children((heading, desc)), read));
 
-        self.go(
-            &format!("{} · {}", p.name, p.headline()),
-            &p.route,
-            bg,
-            (pattern_layer, artwork, open_arrow, overlay),
-        )
-        .test_id(format!("tile-{id}"))
+        let card = self
+            .go(
+                &format!("{} · {}", p.name, p.headline()),
+                &p.route,
+                bg,
+                (pattern_layer, artwork, open_arrow, overlay),
+            )
+            .test_id(format!("tile-{id}"));
+        if hangs {
+            self.with_lanyard(card, tile_place(tile_span))
+        } else {
+            card
+        }
     }
     pub fn tiles(&self, catalog: &Catalog) -> Node {
         let tiles = catalog
@@ -629,7 +627,7 @@ impl Ui {
             .collect::<Vec<_>>();
         let grid_style = TypedStyle::new()
             .display_grid()
-            .grid_cols(grid_12())
+            .grid_cols(columns(12))
             .gap(18.)
             .align_items(FlexAlign::Stretch)
             .width_pct(100.)
@@ -706,11 +704,11 @@ impl Ui {
         let kpi_grid = node(
             TypedStyle::new()
                 .display_grid()
-                .grid_cols(grid_cols_n(4))
+                .grid_cols(columns(4))
                 .gap(20.)
                 .width_pct(100.)
                 .at_with(MediaQuery::max_width(640), |m| {
-                    m.grid_cols(grid_cols_n(2)).gap(16.)
+                    m.grid_cols(columns(2)).gap(16.)
                 }),
         )
         .children(Vec::from(fields));
@@ -754,7 +752,7 @@ impl Ui {
                     ])
                 })
                 .at_with(MediaQuery::compact(), |m| {
-                    m.grid_cols(grid_cols_n(1)).padding_y(22.)
+                    m.grid_cols(columns(1)).padding_y(22.)
                 }),
         )
         .children((heading, right));
@@ -895,7 +893,7 @@ impl Ui {
                         ])
                     })
                     .at_with(MediaQuery::compact(), |m| {
-                        m.grid_cols(grid_cols_n(1)).padding_y(26.)
+                        m.grid_cols(columns(1)).padding_y(26.)
                     });
                 node(col(0.).width_pct(100.))
                     .children((line(c.line), node(section_style).children((period, body))))

@@ -20,6 +20,8 @@ pub const APPLE_APP_STORE_ID: Option<&str> = Some("6846677578");
 pub const MAIL: &str = "contact@samuelscheit.com";
 pub const SUBTITLE: &str = "Software engineer and founder based in Munich.";
 pub const AUTHOR: &str = "Samuel Scheit";
+/// The year this edition was published in.
+pub const YEAR: u32 = 2026;
 pub const HANDLE: &str = "samuelscheit";
 pub const SOCIAL: [(&str, &str, &str); 3] = [
     ("github", "GitHub", "https://github.com/samuelscheit"),

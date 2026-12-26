@@ -22,6 +22,8 @@ COVERS = [
     ("space", "spacebar", 1080),
     ("pi", "pi-harness", 810),
     ("birthday", "birthday-problem", 810),
+    ("badge", "myrodex-badge", 1160),
+    ("badge-back", "myrodex-badge-back", 1160),
 ]
 
 DEFAULT_BLENDER = "/Applications/Blender.app/Contents/MacOS/Blender"

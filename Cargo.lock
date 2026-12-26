@@ -134,6 +134,53 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "47a64a0fd06e123e9e3cf3ad01432af17dcab8185e8023edcf184fe696f9675d"
 
 [[package]]
+name = "askama"
+version = "0.16.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6024d73179f43f15ccd2b881bfea6fee7f3a46ec53f33b52210dea749ebebaa4"
+dependencies = [
+ "askama_macros",
+ "itoa",
+ "percent-encoding",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "askama_derive"
+version = "0.16.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "071ee5ebf2138e3ad180e0aacf6940c2cab5e6d8333741d9925c7bee2b153f39"
+dependencies = [
+ "askama_parser",
+ "memchr",
+ "proc-macro2",
+ "quote",
+ "rustc-hash",
+ "syn 3.0.10",
+]
+
+[[package]]
+name = "askama_macros"
+version = "0.16.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "643e1c7cbb6aec1d920332fe51a7c0d8219e273dcb8602db03f5263e4d16487b"
+dependencies = [
+ "askama_derive",
+]
+
+[[package]]
+name = "askama_parser"
+version = "0.16.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2c5ae75772275d268b03ab8bdccdd12117b6169ee23256942b34e46c9f476583"
+dependencies = [
+ "rustc-hash",
+ "unicode-ident",
+ "winnow",
+]
+
+[[package]]
 name = "atomic-waker"
 version = "1.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1293,9 +1340,9 @@ dependencies = [
 
 [[package]]
 name = "limn-hl"
-version = "0.7.0"
+version = "0.10.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c3ca9a662780eb0a3be69dfd1f02d5c87ab8edaefcdac2b536f1846d12224b86"
+checksum = "8d00fb2e9592112058c2107843cdf3e17efc9920c85a23d0d6a17ed09ed8fae6"
 
 [[package]]
 name = "linux-raw-sys"
@@ -1392,12 +1439,15 @@ dependencies = [
 
 [[package]]
 name = "nativeview"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
  "nativeview-accessibility",
  "nativeview-accessibility-web",
  "nativeview-adaptive-paint",
+ "nativeview-adaptive-paint-web",
+ "nativeview-animated-icons",
+ "nativeview-animated-icons-macros",
  "nativeview-app",
  "nativeview-backend-headless",
  "nativeview-backend-web",
@@ -1481,7 +1531,7 @@ dependencies = [
 
 [[package]]
 name = "nativeview-abi"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi-macros",
  "nativeview-codec",
@@ -1492,11 +1542,11 @@ dependencies = [
 
 [[package]]
 name = "nativeview-abi-macros"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "nativeview-accessibility"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "accesskit",
  "nativeview-abi",
@@ -1509,7 +1559,7 @@ dependencies = [
 
 [[package]]
 name = "nativeview-accessibility-web"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
  "nativeview-accessibility",
@@ -1519,7 +1569,7 @@ dependencies = [
 
 [[package]]
 name = "nativeview-adaptive-paint"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
  "nativeview-store",
@@ -1529,17 +1579,48 @@ dependencies = [
 ]
 
 [[package]]
-name = "nativeview-ai"
-version = "0.1.0"
+name = "nativeview-adaptive-paint-web"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
+ "nativeview-adaptive-paint",
+ "nativeview-backend-web",
+ "nativeview-store",
+ "nativeview-tables",
+]
+
+[[package]]
+name = "nativeview-ai"
+version = "0.2.0"
+dependencies = [
+ "nativeview-abi",
+ "nativeview-codegen",
  "nativeview-host-services",
  "nativeview-hybrid-macros",
 ]
 
 [[package]]
+name = "nativeview-animated-icons"
+version = "0.2.0"
+dependencies = [
+ "nativeview-abi",
+ "nativeview-codec",
+ "nativeview-hash",
+ "nativeview-lottie",
+ "nativeview-resources",
+ "nativeview-store",
+]
+
+[[package]]
+name = "nativeview-animated-icons-macros"
+version = "0.2.0"
+dependencies = [
+ "nativeview-animated-icons",
+]
+
+[[package]]
 name = "nativeview-app"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
  "nativeview-codec",
@@ -1552,20 +1633,35 @@ dependencies = [
 ]
 
 [[package]]
-name = "nativeview-assets"
-version = "0.1.0"
+name = "nativeview-app-scene"
+version = "0.2.0"
 dependencies = [
+ "nativeview-abi",
+ "nativeview-codegen",
+ "nativeview-host-services",
+ "nativeview-hybrid-macros",
+ "nativeview-interop",
+ "nativeview-module-build",
+]
+
+[[package]]
+name = "nativeview-assets"
+version = "0.2.0"
+dependencies = [
+ "nativeview-abi",
+ "nativeview-codec",
+ "nativeview-codegen",
  "nativeview-hash",
  "nativeview-http",
+ "nativeview-hybrid-macros",
  "nativeview-module-build",
  "nativeview-resources",
  "nativeview-store",
- "sha2 0.11.3",
 ]
 
 [[package]]
 name = "nativeview-backend-headless"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
  "nativeview-engine",
@@ -1576,7 +1672,7 @@ dependencies = [
 
 [[package]]
 name = "nativeview-backend-web"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "js-sys",
  "nativeview-abi",
@@ -1594,7 +1690,7 @@ dependencies = [
 
 [[package]]
 name = "nativeview-backend-web-runtime"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "js-sys",
  "nativeview-abi",
@@ -1614,7 +1710,7 @@ dependencies = [
 
 [[package]]
 name = "nativeview-button"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
  "nativeview-store",
@@ -1622,7 +1718,7 @@ dependencies = [
 
 [[package]]
 name = "nativeview-button-web"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
  "nativeview-backend-web",
@@ -1633,16 +1729,19 @@ dependencies = [
 
 [[package]]
 name = "nativeview-charts"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
  "nativeview-codec",
+ "nativeview-codegen",
+ "nativeview-hybrid-macros",
+ "nativeview-module-build",
  "nativeview-store",
 ]
 
 [[package]]
 name = "nativeview-checkbox"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
  "nativeview-store",
@@ -1650,7 +1749,7 @@ dependencies = [
 
 [[package]]
 name = "nativeview-checkbox-web"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
  "nativeview-backend-web",
@@ -1663,10 +1762,11 @@ dependencies = [
 
 [[package]]
 name = "nativeview-clipboard"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.23.1",
  "nativeview-abi",
+ "nativeview-codegen",
  "nativeview-host-services",
  "nativeview-hybrid-macros",
  "nativeview-module-build",
@@ -1674,14 +1774,27 @@ dependencies = [
 
 [[package]]
 name = "nativeview-codec"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi-macros",
 ]
 
 [[package]]
+name = "nativeview-codegen"
+version = "0.2.0"
+dependencies = [
+ "askama",
+ "nativeview-abi",
+ "nativeview-codec",
+ "nativeview-hash",
+ "nativeview-hybrid-spec",
+ "serde",
+ "toml",
+]
+
+[[package]]
 name = "nativeview-color-picker"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
  "nativeview-store",
@@ -1689,7 +1802,7 @@ dependencies = [
 
 [[package]]
 name = "nativeview-color-picker-web"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
  "nativeview-backend-web",
@@ -1702,15 +1815,20 @@ dependencies = [
 
 [[package]]
 name = "nativeview-context-menu"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
+ "nativeview-engine",
+ "nativeview-icons",
  "nativeview-store",
+ "nativeview-svg",
+ "nativeview-svg-macros",
+ "nativeview-tables",
 ]
 
 [[package]]
 name = "nativeview-crdt"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-codec",
  "nativeview-hash",
@@ -1718,7 +1836,7 @@ dependencies = [
 
 [[package]]
 name = "nativeview-date-picker"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
  "nativeview-store",
@@ -1726,7 +1844,7 @@ dependencies = [
 
 [[package]]
 name = "nativeview-date-picker-web"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
  "nativeview-backend-web",
@@ -1739,7 +1857,7 @@ dependencies = [
 
 [[package]]
 name = "nativeview-date-text"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-engine",
  "nativeview-store",
@@ -1747,7 +1865,7 @@ dependencies = [
 
 [[package]]
 name = "nativeview-docs"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
  "nativeview-clipboard",
@@ -1773,7 +1891,7 @@ dependencies = [
 
 [[package]]
 name = "nativeview-engine"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "libloading",
@@ -1787,9 +1905,11 @@ dependencies = [
 
 [[package]]
 name = "nativeview-filesystem"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
+ "libc",
  "nativeview-abi",
+ "nativeview-codegen",
  "nativeview-host-services",
  "nativeview-hybrid-macros",
  "nativeview-module-build",
@@ -1798,19 +1918,23 @@ dependencies = [
 
 [[package]]
 name = "nativeview-gauge"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-store",
 ]
 
 [[package]]
 name = "nativeview-gestures"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
+ "nativeview-codec",
+ "nativeview-codegen",
  "nativeview-engine",
  "nativeview-hash",
+ "nativeview-hybrid-macros",
  "nativeview-interop",
+ "nativeview-module-build",
  "nativeview-physics",
  "nativeview-reactive",
  "nativeview-store",
@@ -1819,11 +1943,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "nativeview-glass"
+version = "0.2.0"
+dependencies = [
+ "nativeview-abi",
+ "nativeview-reactive",
+ "nativeview-store",
+ "nativeview-view",
+]
+
+[[package]]
 name = "nativeview-haptics"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
  "nativeview-app",
+ "nativeview-codegen",
  "nativeview-engine",
  "nativeview-host-services",
  "nativeview-hybrid-macros",
@@ -1835,11 +1970,14 @@ dependencies = [
 
 [[package]]
 name = "nativeview-hash"
-version = "0.1.0"
+version = "0.2.0"
+dependencies = [
+ "sha2 0.11.3",
+]
 
 [[package]]
 name = "nativeview-host-services"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
  "nativeview-codec",
@@ -1848,20 +1986,27 @@ dependencies = [
 
 [[package]]
 name = "nativeview-http"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "brotli-decompressor",
+ "bytes",
  "flate2",
  "libc",
+ "minicbor",
  "nativeview-abi",
  "nativeview-codec",
+ "nativeview-codegen",
  "nativeview-hash",
  "nativeview-hybrid-macros",
+ "nativeview-module-build",
+ "nativeview-rpc",
+ "psl",
+ "sha2 0.11.3",
 ]
 
 [[package]]
 name = "nativeview-http-hyper"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bytes",
  "http",
@@ -1876,7 +2021,7 @@ dependencies = [
 
 [[package]]
 name = "nativeview-http-web"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -1888,7 +2033,7 @@ dependencies = [
 
 [[package]]
 name = "nativeview-hybrid-macros"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-hybrid-spec",
  "proc-macro2",
@@ -1897,7 +2042,7 @@ dependencies = [
 
 [[package]]
 name = "nativeview-hybrid-spec"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-hash",
  "proc-macro2",
@@ -1906,7 +2051,7 @@ dependencies = [
 
 [[package]]
 name = "nativeview-hybrid-web"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "js-sys",
  "nativeview-abi",
@@ -1915,18 +2060,27 @@ dependencies = [
 
 [[package]]
 name = "nativeview-i18n"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
+ "nativeview-abi",
+ "nativeview-abi-macros",
+ "nativeview-codec",
+ "nativeview-codegen",
+ "nativeview-hybrid-macros",
+ "nativeview-module-build",
  "wasm-bindgen",
 ]
 
 [[package]]
 name = "nativeview-icons"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
  "nativeview-codec",
+ "nativeview-codegen",
  "nativeview-hash",
+ "nativeview-hybrid-macros",
+ "nativeview-module-build",
  "nativeview-resources",
  "nativeview-store",
  "nativeview-svg",
@@ -1934,7 +2088,7 @@ dependencies = [
 
 [[package]]
 name = "nativeview-image"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.23.1",
  "flate2",
@@ -1950,7 +2104,7 @@ dependencies = [
 
 [[package]]
 name = "nativeview-image-web"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "js-sys",
  "nativeview-abi",
@@ -1966,16 +2120,15 @@ dependencies = [
 
 [[package]]
 name = "nativeview-interop"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
  "nativeview-reactive",
- "nativeview-tables",
 ]
 
 [[package]]
 name = "nativeview-island"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
  "nativeview-store",
@@ -1983,7 +2136,7 @@ dependencies = [
 
 [[package]]
 name = "nativeview-layout"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
  "nativeview-engine",
@@ -1994,9 +2147,10 @@ dependencies = [
 
 [[package]]
 name = "nativeview-linking"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
+ "nativeview-codegen",
  "nativeview-engine",
  "nativeview-host-services",
  "nativeview-hybrid-macros",
@@ -2006,7 +2160,7 @@ dependencies = [
 
 [[package]]
 name = "nativeview-linking-web"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
  "nativeview-backend-web",
@@ -2017,12 +2171,28 @@ dependencies = [
 ]
 
 [[package]]
-name = "nativeview-markdown"
-version = "0.1.0"
+name = "nativeview-lottie"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
+ "nativeview-codec",
+ "nativeview-codegen",
+ "nativeview-engine",
  "nativeview-hash",
- "nativeview-interop",
+ "nativeview-hybrid-macros",
+ "nativeview-module-build",
+ "nativeview-reactive",
+ "nativeview-store",
+ "nativeview-style",
+ "nativeview-tables",
+ "nativeview-view",
+]
+
+[[package]]
+name = "nativeview-markdown"
+version = "0.2.0"
+dependencies = [
+ "nativeview-abi",
  "nativeview-island",
  "nativeview-math",
  "nativeview-mdx",
@@ -2038,9 +2208,13 @@ dependencies = [
 
 [[package]]
 name = "nativeview-math"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
+ "nativeview-codec",
+ "nativeview-codegen",
+ "nativeview-hybrid-macros",
+ "nativeview-module-build",
  "nativeview-style",
  "nativeview-tables",
  "nativeview-view",
@@ -2048,36 +2222,57 @@ dependencies = [
 
 [[package]]
 name = "nativeview-mdx"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "limn-hl",
+ "nativeview-abi",
  "nativeview-codec",
+ "nativeview-codegen",
  "nativeview-hash",
+ "nativeview-hybrid-macros",
  "nativeview-island",
+ "nativeview-module-build",
+ "tree-sitter",
+ "tree-sitter-cpp",
+ "tree-sitter-dart",
+ "tree-sitter-kotlin-ng",
+ "tree-sitter-rust",
+ "tree-sitter-swift",
+ "tree-sitter-typescript",
 ]
 
 [[package]]
 name = "nativeview-media-fit"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
+ "nativeview-abi",
+ "nativeview-codec",
+ "nativeview-codegen",
+ "nativeview-hybrid-macros",
+ "nativeview-module-build",
  "nativeview-store",
 ]
 
 [[package]]
 name = "nativeview-module-build"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "cc",
+ "nativeview-codegen",
 ]
 
 [[package]]
 name = "nativeview-motion"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
+ "nativeview-codec",
+ "nativeview-codegen",
  "nativeview-engine",
  "nativeview-gestures",
+ "nativeview-hybrid-macros",
  "nativeview-interop",
+ "nativeview-module-build",
  "nativeview-physics",
  "nativeview-reactive",
  "nativeview-store",
@@ -2090,7 +2285,7 @@ dependencies = [
 
 [[package]]
 name = "nativeview-motion-web"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "js-sys",
  "nativeview-abi",
@@ -2106,9 +2301,10 @@ dependencies = [
 
 [[package]]
 name = "nativeview-notifications"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
+ "nativeview-codegen",
  "nativeview-host-services",
  "nativeview-hybrid-macros",
  "nativeview-module-build",
@@ -2116,7 +2312,7 @@ dependencies = [
 
 [[package]]
 name = "nativeview-paint-effects"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
  "nativeview-store",
@@ -2126,7 +2322,7 @@ dependencies = [
 
 [[package]]
 name = "nativeview-paint-effects-web"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
  "nativeview-backend-web",
@@ -2136,20 +2332,25 @@ dependencies = [
 
 [[package]]
 name = "nativeview-physics"
-version = "0.1.0"
+version = "0.2.0"
+dependencies = [
+ "nativeview-abi-macros",
+]
 
 [[package]]
 name = "nativeview-primitives"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
  "nativeview-button",
  "nativeview-checkbox",
  "nativeview-context-menu",
  "nativeview-engine",
+ "nativeview-gestures",
  "nativeview-haptics",
  "nativeview-interop",
  "nativeview-layout",
+ "nativeview-physics",
  "nativeview-reactive",
  "nativeview-store",
  "nativeview-style",
@@ -2162,7 +2363,7 @@ dependencies = [
 
 [[package]]
 name = "nativeview-progress"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
  "nativeview-engine",
@@ -2171,7 +2372,7 @@ dependencies = [
 
 [[package]]
 name = "nativeview-progress-web"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "js-sys",
  "nativeview-abi",
@@ -2183,17 +2384,22 @@ dependencies = [
 
 [[package]]
 name = "nativeview-query"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bytes",
+ "nativeview-abi",
  "nativeview-codec",
+ "nativeview-codegen",
  "nativeview-hash",
+ "nativeview-http",
+ "nativeview-hybrid-macros",
+ "nativeview-module-build",
  "nativeview-rpc",
 ]
 
 [[package]]
 name = "nativeview-query-view"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -2211,7 +2417,7 @@ dependencies = [
 
 [[package]]
 name = "nativeview-reactive"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
  "nativeview-engine",
@@ -2221,7 +2427,7 @@ dependencies = [
 
 [[package]]
 name = "nativeview-resources"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "libc",
  "nativeview-abi",
@@ -2230,15 +2436,20 @@ dependencies = [
 
 [[package]]
 name = "nativeview-router"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "js-sys",
  "nativeview-abi",
  "nativeview-app",
+ "nativeview-app-scene",
  "nativeview-codec",
+ "nativeview-codegen",
+ "nativeview-hash",
  "nativeview-host-services",
+ "nativeview-hybrid-macros",
  "nativeview-interop",
  "nativeview-linking",
+ "nativeview-module-build",
  "nativeview-notifications",
  "nativeview-physics",
  "nativeview-reactive",
@@ -2252,7 +2463,7 @@ dependencies = [
 
 [[package]]
 name = "nativeview-rpc"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bytes",
  "minicbor",
@@ -2262,7 +2473,7 @@ dependencies = [
 
 [[package]]
 name = "nativeview-scroll-physics"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-layout",
  "nativeview-physics",
@@ -2272,7 +2483,7 @@ dependencies = [
 
 [[package]]
 name = "nativeview-segmented-control"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
  "nativeview-store",
@@ -2280,7 +2491,7 @@ dependencies = [
 
 [[package]]
 name = "nativeview-segmented-control-web"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
  "nativeview-backend-web",
@@ -2293,7 +2504,7 @@ dependencies = [
 
 [[package]]
 name = "nativeview-select"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
  "nativeview-store",
@@ -2301,7 +2512,7 @@ dependencies = [
 
 [[package]]
 name = "nativeview-select-web"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
  "nativeview-backend-web",
@@ -2314,7 +2525,7 @@ dependencies = [
 
 [[package]]
 name = "nativeview-server"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bytes",
  "http",
@@ -2323,9 +2534,10 @@ dependencies = [
 
 [[package]]
 name = "nativeview-share"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
+ "nativeview-codegen",
  "nativeview-host-services",
  "nativeview-hybrid-macros",
  "nativeview-module-build",
@@ -2333,15 +2545,19 @@ dependencies = [
 
 [[package]]
 name = "nativeview-shortcuts"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
+ "nativeview-codec",
+ "nativeview-codegen",
+ "nativeview-hybrid-macros",
+ "nativeview-module-build",
  "nativeview-store",
 ]
 
 [[package]]
 name = "nativeview-slider"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
  "nativeview-store",
@@ -2349,7 +2565,7 @@ dependencies = [
 
 [[package]]
 name = "nativeview-slider-web"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
  "nativeview-backend-web",
@@ -2362,10 +2578,11 @@ dependencies = [
 
 [[package]]
 name = "nativeview-splash"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
  "nativeview-app",
+ "nativeview-codegen",
  "nativeview-engine",
  "nativeview-hash",
  "nativeview-host-services",
@@ -2378,7 +2595,7 @@ dependencies = [
 
 [[package]]
 name = "nativeview-ssr"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.23.1",
  "bytes",
@@ -2392,6 +2609,7 @@ dependencies = [
  "nativeview-query-view",
  "nativeview-reactive",
  "nativeview-store",
+ "nativeview-style",
  "nativeview-tables",
  "nativeview-view",
  "nativeview-web-delivery",
@@ -2401,7 +2619,7 @@ dependencies = [
 
 [[package]]
 name = "nativeview-stepper"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
  "nativeview-store",
@@ -2409,7 +2627,7 @@ dependencies = [
 
 [[package]]
 name = "nativeview-stepper-web"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
  "nativeview-backend-web",
@@ -2422,17 +2640,19 @@ dependencies = [
 
 [[package]]
 name = "nativeview-storage"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
  "nativeview-codec",
+ "nativeview-codegen",
  "nativeview-hash",
  "nativeview-hybrid-macros",
+ "nativeview-module-build",
 ]
 
 [[package]]
 name = "nativeview-store"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
  "nativeview-abi-macros",
@@ -2443,9 +2663,11 @@ dependencies = [
 
 [[package]]
 name = "nativeview-style"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
+ "nativeview-abi-macros",
+ "nativeview-engine",
  "nativeview-physics",
  "nativeview-store",
  "nativeview-style-macros",
@@ -2453,10 +2675,20 @@ dependencies = [
 ]
 
 [[package]]
-name = "nativeview-style-macros"
-version = "0.1.0"
+name = "nativeview-style-lower"
+version = "0.2.0"
 dependencies = [
- "nativeview-hash",
+ "nativeview-style-syntax",
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
+name = "nativeview-style-macros"
+version = "0.2.0"
+dependencies = [
+ "nativeview-style-lower",
  "nativeview-style-syntax",
  "proc-macro-crate",
  "proc-macro2",
@@ -2466,7 +2698,7 @@ dependencies = [
 
 [[package]]
 name = "nativeview-style-syntax"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
  "nativeview-hash",
@@ -2475,11 +2707,14 @@ dependencies = [
 
 [[package]]
 name = "nativeview-svg"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
  "nativeview-codec",
+ "nativeview-codegen",
  "nativeview-hash",
+ "nativeview-hybrid-macros",
+ "nativeview-module-build",
  "nativeview-resources",
  "nativeview-store",
  "roxmltree 0.20.0",
@@ -2487,7 +2722,7 @@ dependencies = [
 
 [[package]]
 name = "nativeview-svg-macros"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-store",
  "nativeview-svg",
@@ -2498,7 +2733,7 @@ dependencies = [
 
 [[package]]
 name = "nativeview-svg-web"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-backend-web",
  "nativeview-store",
@@ -2507,9 +2742,10 @@ dependencies = [
 
 [[package]]
 name = "nativeview-system-env"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
+ "nativeview-codegen",
  "nativeview-host-services",
  "nativeview-hybrid-macros",
  "nativeview-module-build",
@@ -2517,7 +2753,7 @@ dependencies = [
 
 [[package]]
 name = "nativeview-tables"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
  "nativeview-codec",
@@ -2527,7 +2763,7 @@ dependencies = [
 
 [[package]]
 name = "nativeview-text-input"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
  "nativeview-hash",
@@ -2536,8 +2772,9 @@ dependencies = [
 
 [[package]]
 name = "nativeview-text-input-web"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
+ "js-sys",
  "nativeview-abi",
  "nativeview-backend-web",
  "nativeview-store",
@@ -2549,7 +2786,7 @@ dependencies = [
 
 [[package]]
 name = "nativeview-time-picker"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
  "nativeview-store",
@@ -2557,7 +2794,7 @@ dependencies = [
 
 [[package]]
 name = "nativeview-time-picker-web"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
  "nativeview-backend-web",
@@ -2570,7 +2807,7 @@ dependencies = [
 
 [[package]]
 name = "nativeview-timer"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "js-sys",
  "nativeview-abi",
@@ -2579,7 +2816,7 @@ dependencies = [
 
 [[package]]
 name = "nativeview-toggle"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
  "nativeview-store",
@@ -2587,7 +2824,7 @@ dependencies = [
 
 [[package]]
 name = "nativeview-toggle-web"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
  "nativeview-backend-web",
@@ -2600,12 +2837,13 @@ dependencies = [
 
 [[package]]
 name = "nativeview-ui"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
  "nativeview-accessibility",
  "nativeview-adaptive-paint",
  "nativeview-ai",
+ "nativeview-animated-icons",
  "nativeview-app",
  "nativeview-button",
  "nativeview-charts",
@@ -2617,6 +2855,7 @@ dependencies = [
  "nativeview-date-text",
  "nativeview-engine",
  "nativeview-gauge",
+ "nativeview-glass",
  "nativeview-haptics",
  "nativeview-i18n",
  "nativeview-icons",
@@ -2624,6 +2863,7 @@ dependencies = [
  "nativeview-interop",
  "nativeview-layout",
  "nativeview-linking",
+ "nativeview-lottie",
  "nativeview-motion",
  "nativeview-physics",
  "nativeview-primitives",
@@ -2651,9 +2891,10 @@ dependencies = [
 
 [[package]]
 name = "nativeview-video"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
+ "nativeview-codegen",
  "nativeview-host-services",
  "nativeview-hybrid-macros",
  "nativeview-media-fit",
@@ -2663,7 +2904,7 @@ dependencies = [
 
 [[package]]
 name = "nativeview-video-web"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
  "nativeview-backend-web",
@@ -2676,11 +2917,11 @@ dependencies = [
 
 [[package]]
 name = "nativeview-view"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
+ "nativeview-abi-macros",
  "nativeview-engine",
- "nativeview-hash",
  "nativeview-interop",
  "nativeview-reactive",
  "nativeview-store",
@@ -2693,7 +2934,7 @@ dependencies = [
 
 [[package]]
 name = "nativeview-view-macros"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-hash",
  "nativeview-view-syntax",
@@ -2705,14 +2946,11 @@ dependencies = [
 
 [[package]]
 name = "nativeview-view-syntax"
-version = "0.1.0"
-dependencies = [
- "nativeview-hash",
-]
+version = "0.2.0"
 
 [[package]]
 name = "nativeview-virtual-list"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
  "nativeview-accessibility",
@@ -2725,9 +2963,10 @@ dependencies = [
 
 [[package]]
 name = "nativeview-web-auth"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
+ "nativeview-codegen",
  "nativeview-host-services",
  "nativeview-hybrid-macros",
  "nativeview-module-build",
@@ -2735,8 +2974,9 @@ dependencies = [
 
 [[package]]
 name = "nativeview-web-delivery"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
+ "nativeview-abi",
  "nativeview-codec",
  "nativeview-tables",
  "serde",
@@ -2744,7 +2984,7 @@ dependencies = [
 
 [[package]]
 name = "nativeview-web-html"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
  "nativeview-codec",
@@ -2755,7 +2995,7 @@ dependencies = [
 
 [[package]]
 name = "nativeview-web-html-web"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
  "nativeview-backend-web",
@@ -2769,11 +3009,12 @@ dependencies = [
 
 [[package]]
 name = "nativeview-web-pack"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.23.1",
  "brotli",
  "flate2",
+ "nativeview-abi",
  "nativeview-hash",
  "nativeview-web-delivery",
  "oxc",
@@ -2789,7 +3030,7 @@ dependencies = [
 
 [[package]]
 name = "nativeview-wire-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "nativeview-abi",
  "nativeview-codec",
@@ -3449,6 +3690,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "psl"
+version = "2.1.284"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c1efa97a61df3b3d545f834703de3e5557f9f3669f7795e66c7bbac012a89afe"
+dependencies = [
+ "psl-types",
+]
+
+[[package]]
+name = "psl-types"
+version = "2.0.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "33cb294fe86a74cbcf50d4445b37da762029549ebeea341421c7c70370f86cac"
+
+[[package]]
 name = "pulldown-cmark"
 version = "0.13.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3749,6 +4005,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "serde_spanned"
+version = "1.1.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9c187e0a369471c550af028cba56d4f4fa2a489ad28151ae95a4d340a2a8b782"
+dependencies = [
+ "serde_core",
+]
+
+[[package]]
 name = "sha2"
 version = "0.10.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3866,6 +4131,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
 
 [[package]]
+name = "streaming-iterator"
+version = "0.1.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2b2231b7c3057d5e4ad0156fb3dc807d900806020c5ffa3ee6ff2c8c76fb8520"
+
+[[package]]
 name = "strict-num"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3937,9 +4208,9 @@ dependencies = [
 
 [[package]]
 name = "taffy"
-version = "0.16.1"
+version = "0.17.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0540afe6467b1fe9ac55f748212d517f3ae349e77c00aaafb3e57095576c2c8b"
+checksum = "53d148f24fdaab91dc43a46c92c0f7e5723ed36d5a6b1f3c7bda93203420a574"
 dependencies = [
  "serde",
  "slotmap",
@@ -4090,6 +4361,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "toml"
+version = "1.2.3+spec-1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "26b1f26e9485c1fa43ee89fe76e9f3fb9e2e52bb227f8594b4d687496b83d073"
+dependencies = [
+ "indexmap",
+ "serde_core",
+ "serde_spanned",
+ "toml_datetime",
+ "toml_parser",
+ "toml_writer",
+ "winnow",
+]
+
+[[package]]
 name = "toml_datetime"
 version = "1.1.3+spec-1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4120,6 +4406,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "toml_writer"
+version = "1.2.0+spec-1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
+
+[[package]]
 name = "tower-service"
 version = "0.3.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4140,6 +4432,86 @@ name = "tracing-core"
 version = "0.1.37"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "35ce68ad442924d0ecb5b35745e9f6c4acff2825ebb76cfccafacef9eed5315f"
+
+[[package]]
+name = "tree-sitter"
+version = "0.25.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "78f873475d258561b06f1c595d93308a7ed124d9977cb26b148c2084a4a3cc87"
+dependencies = [
+ "cc",
+ "regex",
+ "regex-syntax",
+ "serde_json",
+ "streaming-iterator",
+ "tree-sitter-language",
+]
+
+[[package]]
+name = "tree-sitter-cpp"
+version = "0.23.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "df2196ea9d47b4ab4a31b9297eaa5a5d19a0b121dceb9f118f6790ad0ab94743"
+dependencies = [
+ "cc",
+ "tree-sitter-language",
+]
+
+[[package]]
+name = "tree-sitter-dart"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "973ff905142c61200ef0bf5e226f03a5f20a9a7d3a0ae2c4c86cdb42f98b63eb"
+dependencies = [
+ "cc",
+ "tree-sitter-language",
+]
+
+[[package]]
+name = "tree-sitter-kotlin-ng"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e800ebbda938acfbf224f4d2c34947a31994b1295ee6e819b65226c7b51b4450"
+dependencies = [
+ "cc",
+ "tree-sitter-language",
+]
+
+[[package]]
+name = "tree-sitter-language"
+version = "0.1.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d0af592be68c579aa78a16846bd19422978c3c52e438523d45ff5d1bff1f9d4a"
+
+[[package]]
+name = "tree-sitter-rust"
+version = "0.24.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "439e577dbe07423ec2582ac62c7531120dbfccfa6e5f92406f93dd271a120e45"
+dependencies = [
+ "cc",
+ "tree-sitter-language",
+]
+
+[[package]]
+name = "tree-sitter-swift"
+version = "0.7.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2688c06564afa397313e0db17d140a73e2c6a47f3884794614246167c9dd5dfd"
+dependencies = [
+ "cc",
+ "tree-sitter-language",
+]
+
+[[package]]
+name = "tree-sitter-typescript"
+version = "0.23.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6c5f76ed8d947a75cc446d5fccd8b602ebf0cde64ccf2ffa434d873d7a575eff"
+dependencies = [
+ "cc",
+ "tree-sitter-language",
+]
 
 [[package]]
 name = "try-lock"

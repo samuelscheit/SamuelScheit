@@ -1,10 +1,13 @@
 //! One NativeView route tree, rendered by NVE's native hosts and Web SSR + hydration.
+mod clock;
 mod experiments;
 mod home;
 #[cfg(feature = "inbox")]
 mod inbox;
 mod kit;
+mod lanyard;
 mod media;
+mod occasion;
 mod projects;
 mod reader;
 mod stats;
@@ -118,6 +121,7 @@ struct Navigation {
     #[cfg(all(feature = "browser", target_arch = "wasm32"))]
     menu_close_tick: StoredValue<SharedSignal<u64>>,
     dark: LocalSignal<bool>,
+    sky: occasion::Sky,
     #[cfg(feature = "inbox")]
     inbox: inbox::Desk,
     search: LocalSignal<search::Search>,
@@ -257,6 +261,7 @@ struct ShellSignals {
     #[cfg(all(feature = "browser", target_arch = "wasm32"))]
     menu_close_tick: StoredValue<SharedSignal<u64>>,
     dark: LocalSignal<bool>,
+    sky: occasion::Sky,
     #[cfg(feature = "inbox")]
     inbox: inbox::Desk,
     search: LocalSignal<search::Search>,
@@ -272,6 +277,7 @@ impl ShellSignals {
             #[cfg(all(feature = "browser", target_arch = "wasm32"))]
             menu_close_tick: self.menu_close_tick,
             dark: self.dark,
+            sky: self.sky,
             #[cfg(feature = "inbox")]
             inbox: self.inbox,
             search: self.search,
@@ -351,13 +357,14 @@ fn root_view(initial_route: Route, initial_dark: bool, web_shell: bool) -> impl 
         #[cfg(all(feature = "browser", target_arch = "wasm32"))]
         menu_close_tick: StoredValue::new(SharedSignal::new(0)),
         dark: LocalSignal::new(initial_dark),
+        sky: occasion::Sky::new(),
         #[cfg(feature = "inbox")]
         inbox: inbox::Desk::new(),
         search: LocalSignal::new(search::Search::default()),
         stats: LocalSignal::new(crate::activity::Options::new(&app.activity)),
     };
     let theme = move || {
-        nativeview::ui::ThemeConfig::new(nativeview::ui::AppBrand::Default).resolve(
+        nativeview::ui::ThemeConfig::new(nativeview::ui::Skin::Precision).resolve(
             if signals.dark.get() {
                 nativeview::ui::Appearance::DARK
             } else {
@@ -480,7 +487,14 @@ impl Host for Ui {
             .at_with(MediaQuery::medium(), |m| m.padding_x(32.))
             .at_with(MediaQuery::compact(), |m| m.gap(36.).padding_xy(20., 20.));
         let content = node(page_style).children((intro, parts, self.footer()));
-        self.window(self.navigation(page), content, "page-scroll")
+        let window = self.window(self.navigation(page), content, "page-scroll");
+        if page.route != Route::Home {
+            return window;
+        }
+        any(
+            node(col(0.).width_pct(100.).height_pct(100.).position_relative())
+                .children((window, self.sky())),
+        )
     }
 }
 impl Ui {
@@ -905,7 +919,7 @@ impl Ui {
                 move || {
                     #[cfg(feature = "native")]
                     {
-                        use nativeview_clipboard::{ClipboardBackend, DirectClipboardClient};
+                        use nativeview_clipboard::DirectClipboardClient;
                         if let Some(client) =
                             nativeview::app::use_direct_host().client::<DirectClipboardClient>()
                         {
@@ -957,6 +971,7 @@ impl Ui {
             },
         )
         .with(nativeview::ui::link_href_modifier("#top".to_owned()));
+        let year = self.state.sky.year;
         let colophon = node(
             spread()
                 .flex_wrap(FlexWrap::Wrap)
@@ -965,7 +980,8 @@ impl Ui {
                 .padding_bottom(36.),
         )
         .children((
-            responsive_text(format!("© 2026 {}", crate::AUTHOR), 14., 13., 460, c.muted),
+            Text(move || format!("© {} {}", year.get(), crate::AUTHOR))
+                .style(responsive_style(14., 13., 460, c.muted)),
             node(row(14.).at_with(MediaQuery::compact(), |m| m.gap(5.))).children((
                 social_icons,
                 rss_link,

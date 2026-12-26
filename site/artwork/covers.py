@@ -419,12 +419,20 @@ def tilt(angles):
     a.rotation_euler = tuple(radians(deg) for deg in angles)
 
 
-def myro():
-    init(7.5, eye=(1.1, -3.3, 10), focus=(0, 0.36, 0.12), world="AF85FE", power=0.39)
+def badge(front=True, strap=False):
+    """The Myrodex badge, on its strap for the cover or cut loose for the card that hangs it up."""
+    if strap:
+        init(7.5, eye=(1.1, -3.3, 10), focus=(0, 0.36, 0.12), world="AF85FE", power=0.39)
+    else:
+        # Seen straight from the front, so the page can turn it. 200 px per unit.
+        init(5.8, eye=(0, 0.2, 10), focus=(0, 0.2, 0), world="AF85FE", power=0.39)
+        scene.camera.rotation_euler = (0, 0, 0)
+        scene.render.resolution_x = round(quality * 3.9 / 5.8)
     light((-5, -2, 5), "FEDFFD", 365, 1.8, 5)
     light((5, 4, 4.8), "ECE7FF", 460, 1.25, 3)
     light((2, -4.5, 2.1), "A49BFF", 205, 3.8, 0.7)
-    light((-3, -3, -1), "BD7BFF", 300, 2.2, 3.6)
+    if strap:
+        light((-3, -3, -1), "BD7BFF", 300, 2.2, 3.6)
     scene.view_settings.view_transform = "Standard"
     scene.view_settings.look = "None"
     scene.view_settings.exposure = -0.56
@@ -434,11 +442,23 @@ def myro():
     white = mat("Ivory", "FFF6FE", 0.26, 0.09, 0, 1.47, 0.38, 0.07)
     dark = mat("Black ink", "18094A", 0.28, 0.22, 0, 1.38, 0.22)
     low = mat("Pattern", "8640EE", 0.26, 0.40)
-    band = mat("Woven", "4516C2", 0.49, 0.06)
     silver = mat("Latch", "DDDAFF", 0.215, 0.86)
     plate((0, -0.17, 0), 3.7, 4.89, 0.23, 0.33, frame, 0.089)
     plate((0, -0.17, 0.112), 3.64, 4.83, 0.08, 0.29, key, 0.037)
     edging(0.155, 3.44, 4.63, 0.19, 0.012, frame).location.y = -0.17
+    plate((0, 1.92, 0.17), 1.01, 0.185, 0.054, 0.09, dark, 0.022)
+    plate((0, 1.92, 0.20), 0.97, 0.119, 0.052, 0.059, silver, 0.018)
+    if strap:
+        plate((0, 5.12, 0.025), 0.72, 6.14, 0.11, 0.08, mat("Woven", "4516C2", 0.49, 0.06), 0.03)
+        for i in range(19):
+            x = -0.318 + i * 0.035
+            curve([(x, 2.3, 0.082), (x, 8.17, 0.082)], 0.0037, low)
+    plate((0, 2.43, 0.213), 0.57, 1.19, 0.086, 0.14, dark, 0.027)
+    plate((0, 2.49, 0.273), 0.55, 0.91, 0.075, 0.132, trim, 0.027)
+    if not front:
+        # An empty field: the page writes the visitor's details into it.
+        plate((0, -0.42, 0.149), 3.185, 3.6, 0.033, 0.16, white, 0.014)
+        return
     for i in range(19):
         ang = pi * 0.95 * (i / 18)
         pts = [
@@ -450,17 +470,6 @@ def myro():
             for x in range(36)
         ]
         curve(pts, 0.0046, low)
-    plate((0, 1.92, 0.17), 1.01, 0.185, 0.054, 0.09, dark, 0.022)
-    plate((0, 1.92, 0.20), 0.97, 0.119, 0.052, 0.059, silver, 0.018)
-    plate((0, 5.12, 0.025), 0.72, 6.14, 0.11, 0.08, band, 0.03)
-    for i in range(19):
-        curve(
-            [(-0.318 + i * 0.035, 2.3, 0.082), (-0.318 + i * 0.035, 8.17, 0.082)],
-            0.0037,
-            low,
-        )
-    plate((0, 2.43, 0.213), 0.57, 1.19, 0.086, 0.14, dark, 0.027)
-    plate((0, 2.49, 0.273), 0.55, 0.91, 0.075, 0.132, trim, 0.027)
     cylinder((0, 2.455, 0.338), 0.157, 0.081, silver, 0.026)
     cylinder((0, 2.455, 0.381), 0.10, 0.017, dark, 0.006)
     text_glyph(
@@ -493,7 +502,8 @@ def myro():
         0.0004,
         "Andale Mono",
     )
-    tilt((9, -9, -5))
+    if strap:
+        tilt((9, -9, -5))
 
 
 def space():
@@ -577,9 +587,14 @@ def respond():
     tilt((14, -11, -7))
 
 
-if "myro" in artwork:
-    myro()
-    finish("myro")
+for name, options in {
+    "myro": {"strap": True},
+    "badge": {},
+    "badge-back": {"front": False},
+}.items():
+    if name in artwork:
+        badge(**options)
+        finish(name)
 if "space" in artwork:
     space()
     finish("space")

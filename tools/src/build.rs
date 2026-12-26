@@ -129,8 +129,7 @@ impl BrowserBuild {
             entry_js,
             &JsBundleOptions {
                 minify: false,
-                wasm_rewrite: None,
-                wasm_split_chunks: Default::default(),
+                ..Default::default()
             },
         )
         .map_err(|e| anyhow::anyhow!("portable JS bundle failed: {e}"))?;

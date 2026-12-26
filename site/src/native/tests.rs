@@ -1,11 +1,14 @@
 use super::App;
 use nativeview::{
-    abi::{EventBatchBuf, FrameId, NodeId, ScrollEventInput, SurfaceId, TimestampUs},
-    engine::{NvApp, StoreBackend, Viewport},
+    abi::{
+        EventBatchBuf, FrameId, InteractionEvent, LayoutEventInput, NodeId, PointerEventInput,
+        ScrollEventInput, SurfaceId, TimestampUs,
+    },
+    engine::{NvApp, StoreBackend, TickDemand, Viewport},
     headless::HeadlessBackend,
     interop::traits::SafeAreaInsets,
     modules::{slider::SliderEventBufExt, text_input::TextInputEventBufExt},
-    tables::tables::{DebugId, Scroll, TextContent, Visibility},
+    tables::tables::{DebugId, Scroll, TextContent, Transform, Visibility},
 };
 struct Harness {
     app: App,
@@ -52,7 +55,7 @@ impl Harness {
     /// Not rendered: `display: none` (e.g. a suspended route the router keeps alive) or
     /// `visibility: hidden`, as the engine's semantic oracle resolves it.
     fn is_hidden(store: &nativeview::store::NodeStore, node: NodeId) -> bool {
-        use nativeview::tables::semantics::{SemanticStyleOracle, StaticSemanticOracle};
+        use nativeview::engine::semantics::{SemanticStyleOracle, StaticSemanticOracle};
         StaticSemanticOracle.is_display_none(store, node)
             || StaticSemanticOracle.visibility(store, node) == Visibility::Hidden
     }
@@ -94,6 +97,64 @@ impl Harness {
         self.event(|b, t| {
             b.push_press(SurfaceId::ROOT, target, t, rect.x + 2., rect.y + 2.);
         });
+    }
+    /// One mouse event on `target`, `at` of the way across the box of `within`.
+    fn mouse(&mut self, target: &str, within: &str, kind: InteractionEvent, at: (f32, f32)) {
+        let (target, r) = (
+            self.id(target),
+            self.backend.layout_of(self.id(within)).unwrap(),
+        );
+        self.event(|b, timestamp| {
+            b.push_pointer(PointerEventInput {
+                surface: SurfaceId::ROOT,
+                node: target,
+                timestamp,
+                event: kind,
+                x: r.x + at.0 * r.width,
+                y: r.y + at.1 * r.height,
+                pointer_id: 1,
+                buttons: 1,
+                pointer_type: 0,
+                primary: true,
+                flags: Default::default(),
+                norm: Some(at),
+            });
+        });
+    }
+    /// Reports the box of `id` as a host does after layout.
+    fn laid_out(&mut self, id: &str) {
+        let node = self.id(id);
+        let r = self.backend.layout_of(node).unwrap();
+        self.event(|b, timestamp| {
+            b.push_layout(LayoutEventInput {
+                surface: SurfaceId::ROOT,
+                node,
+                timestamp,
+                x: r.x,
+                y: r.y,
+                width: r.width,
+                height: r.height,
+            });
+        });
+    }
+    /// Runs frames until nothing asks for another one, and returns how many it took.
+    fn settle(&mut self) -> u32 {
+        for frame in 0..3_000 {
+            let now = self.n * 16;
+            if self.app.surface().tick_demand(now) == TickDemand::Idle {
+                return frame;
+            }
+            self.app.surface_mut().tick(now);
+            self.commit();
+        }
+        panic!("it never comes to rest");
+    }
+    fn badge(&self) -> (f32, f32, f32) {
+        let hit = self.id("myrodex-badge");
+        let store = self.app.surface().store();
+        let body = store.parent(hit).unwrap();
+        let t = store.try_row::<Transform>(body).unwrap();
+        (t.translate_x(), t.translate_y(), t.rotate_y())
     }
     fn text(&self) -> String {
         let mut out = String::new();
@@ -298,4 +359,85 @@ fn back_navigation_restores_scroll_position_even_after_eviction() {
         "dehydrated Home route must restore saved scroll_y from StateSlab on remount"
     );
     assert!(scroll_row.requested_scroll_seq() > 0);
+}
+
+#[test]
+fn the_badge_swings_in_is_dragged_and_turned() {
+    use InteractionEvent::{PointerDown, PointerMove, PointerUp};
+    for width in [390., 1080.] {
+        let mut h = Harness::new(width);
+        assert!(h.settle() > 30, "it is swinging when you arrive");
+        let (x, y, _) = h.badge();
+        assert!(x.abs() < 1. && (y - 63.).abs() < 1.5, "{x} {y}");
+
+        h.laid_out("lanyard");
+        h.mouse("myrodex-badge", "lanyard", PointerDown, (0.755, 0.6));
+        for step in 1..=20 {
+            let at = 0.6 + step as f32 * 0.1;
+            h.mouse("lanyard", "lanyard", PointerMove, (0.755, at));
+            let now = h.n * 16;
+            h.app.surface_mut().tick(now);
+        }
+        assert!(h.badge().1 > 150., "it leaves the card: {:?}", h.badge());
+        h.mouse("lanyard", "lanyard", PointerUp, (0.755, 2.6));
+        h.settle();
+        let (x, y, turned) = h.badge();
+        assert!(
+            x.abs() < 1. && (y - 63.).abs() < 1.5 && turned.abs() < 1.,
+            "{x} {y} {turned}"
+        );
+
+        // A click turns it over, and so does the keyboard.
+        h.mouse("myrodex-badge", "lanyard", PointerDown, (0.755, 0.6));
+        h.mouse("lanyard", "lanyard", PointerUp, (0.757, 0.6));
+        // The click the host reports for the same finger must not turn it back.
+        h.press("myrodex-badge");
+        h.settle();
+        assert!((h.badge().2 - 180.).abs() < 1.);
+        h.press("myrodex-badge");
+        h.settle();
+        assert!(h.badge().2.abs() < 1.);
+        h.visible("tile-myrodex");
+    }
+}
+
+#[test]
+fn a_badge_taken_from_the_hand_falls_back_without_turning() {
+    use InteractionEvent::{PointerCancel, PointerDown};
+    let mut h = Harness::new(1080.);
+    h.settle();
+    h.laid_out("lanyard");
+    h.mouse("myrodex-badge", "lanyard", PointerDown, (0.755, 0.6));
+    h.mouse("lanyard", "lanyard", PointerCancel, (0.755, 0.6));
+    h.settle();
+    assert!(h.badge().2.abs() < 1.);
+}
+
+#[test]
+fn a_contribution_has_room_for_its_history_at_every_width() {
+    let mut h = Harness::new(390.);
+    h.press("nav-projects");
+    for width in [320., 390., 620., 900., 1080., 1440.] {
+        h.resize(width);
+        let credits = h.id("credits");
+        let store = h.app.surface().store();
+        let links = store.children(credits).to_vec();
+        assert!(!links.is_empty());
+        for link in links {
+            let r = h.backend.layout_of(link).unwrap();
+            assert!(r.width > 70. && r.height < 40., "broken at {width}: {r:?}");
+            assert!(r.x + r.width <= width, "cut off at {width}: {r:?}");
+        }
+    }
+}
+
+#[test]
+fn an_ordinary_page_has_no_rocket_and_shows_the_year_it_was_published() {
+    let h = Harness::new(1080.);
+    assert!(
+        h.text()
+            .contains(&format!("© {} {}", crate::YEAR, crate::AUTHOR))
+    );
+    #[cfg(feature = "web")]
+    assert!(h.find("new-year").is_none(), "a rendered page has no date");
 }
