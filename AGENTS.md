@@ -16,3 +16,9 @@ Before designing or adding any new primitive, state store, or abstraction:
 2. **Compare**: If an existing primitive is close but not identical, explicitly analyze the similarities and differences rather than creating a parallel one-off.
 3. **Factor to the universal root**: Look for the deeper, domain-neutral abstraction that unifies both (the universal factorization), extend or compose from that single root, and replace ad-hoc/duplicated implementations with it.
 
+
+## NativeView
+
+If `vendor/nativeview` is a link, edit and test the engine in its primary checkout. Do not initialize, switch, clean or stage the linked path. Use `python3 tools/scripts/nativeview.py` to see the release pin and local SDK. Git's submodule status command rejects symlinks. The local Cargo lock under `.cargo/nativeview-local/` follows the primary checkout. Refresh with `cargo metadata --format-version 1 >/dev/null` after dependency changes. Keep the tracked lockfile matched to the published SDK for CI.
+
+For local setup use `python3 tools/scripts/nativeview.py link /path/to/primary` with an uninitialized submodule. To update the release pin after the SDK is published, fetch its origin/main and use `heavy edit vendor -- python3 tools/scripts/nativeview.py pin <commit>`. This commits only the Git link. CI uses the normal submodule and the tracked Cargo.lock. It checks the published revision independently of local edits.

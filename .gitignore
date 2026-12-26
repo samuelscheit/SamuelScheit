@@ -16,3 +16,7 @@
 pages/cv/infos.md
 *.nv-wal
 my_spotify_data*.zip
+
+# Local dependency resolution for the shared NativeView checkout
+/.cargo/nativeview-local.toml
+/.cargo/nativeview-local/
