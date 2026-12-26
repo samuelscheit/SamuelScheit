@@ -10,8 +10,9 @@ permissions:
   pages: write
   id-token: write
 
+# Another branch is built and tested, and its site is an artifact of the run. Only main is published.
 concurrency:
-  group: pages
+  group: pages-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -50,6 +51,7 @@ jobs:
           include-hidden-files: true
 
   deploy:
+    if: github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     environment:
