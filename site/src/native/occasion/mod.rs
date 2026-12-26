@@ -1,7 +1,9 @@
 //! Days on which one thing on the site is different.
+mod calendar;
 mod firework;
 
 use super::{clock::Moment, *};
+pub use calendar::{Occasion, Tradition};
 use firework::{DURATION, Firework, LANDED, night};
 use nativeview::{
     abi::Dimension,
@@ -18,26 +20,6 @@ use nativeview_svg::SvgValue;
 
 /// The smallest side of something a finger can hit.
 const TOUCH: f32 = 44.;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Occasion {
-    /// The dot after the name is a rocket that writes this year into the sky.
-    NewYear(u32),
-}
-
-impl Occasion {
-    pub fn of(day: Moment) -> Option<Self> {
-        match (day.month, day.day) {
-            (12, 31) => Some(Self::NewYear(day.year + 1)),
-            (1, 1) => Some(Self::NewYear(day.year)),
-            _ => None,
-        }
-    }
-
-    pub fn today() -> Option<Self> {
-        Moment::now().and_then(Self::of)
-    }
-}
 
 /// What the rocket has done so far, shared by the dot, the sky and the footer.
 #[derive(Clone, Copy)]
@@ -83,8 +65,11 @@ impl Ui {
             .child(KeyedRemount::new(
                 move || occasion.get(),
                 move |&today| match today {
-                    Some(Occasion::NewYear(year)) => any(ui.fuse(year, rect)),
-                    None => any(node(TypedStyle::new())),
+                    Some(Occasion {
+                        tradition: Tradition::NewYear,
+                        year,
+                    }) => any(ui.fuse(year, rect)),
+                    _ => any(node(TypedStyle::new())),
                 },
             ));
         Node::new()
@@ -211,29 +196,5 @@ impl Ui {
                     ))))
             },
         ))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn new_year_is_the_eve_and_the_day() {
-        let on = |year, month, day| {
-            Occasion::of(Moment {
-                year,
-                month,
-                day,
-                hour: 0,
-                minute: 0,
-                offset: 60,
-            })
-        };
-        assert_eq!(on(2026, 12, 31), Some(Occasion::NewYear(2027)));
-        assert_eq!(on(2027, 1, 1), Some(Occasion::NewYear(2027)));
-        for (month, day) in [(12, 30), (1, 2), (1, 31), (12, 1), (6, 15)] {
-            assert_eq!(on(2026, month, day), None, "{month}-{day}");
-        }
     }
 }

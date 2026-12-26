@@ -1,21 +1,35 @@
 //! The visitor pass on the back of the badge, filled in the moment it is turned over.
-use super::super::{clock::Moment, *};
+use super::{
+    super::{clock::Moment, memory, occasion::Occasion, *},
+    stamps::Stamps,
+};
 use nativeview::{abi::Dimension, tables::tables::WhiteSpace};
+use std::cell::OnceCell;
 
 const MONTHS: [&str; 12] = [
     "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
 ];
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Pass {
     pub at: Moment,
-    /// How often this browser has opened the site. It is stored nowhere else.
+    /// How often this browser has opened the site.
     pub visit: Option<u32>,
+    pub stamps: Stamps,
 }
 
 impl Pass {
-    pub fn now() -> Option<Self> {
-        Moment::now().map(|at| Self { at, visit: visit() })
+    /// The visitor has arrived. The badge counts that also when nobody ever looks at its back.
+    pub fn issue() {
+        arrival();
+    }
+
+    /// The pass as it is now. The stamp of today comes down the first time somebody looks.
+    pub fn now(looked: bool) -> Option<Self> {
+        let at = Moment::now()?;
+        let (visit, mut stamps) = arrival();
+        stamps.fresh &= !looked;
+        Some(Self { at, visit, stamps })
     }
 
     pub fn date(&self) -> String {
@@ -46,30 +60,33 @@ impl Pass {
 
     pub fn spoken(&self) -> String {
         let visit = self.visit.map_or(String::new(), |n| format!(", visit {n}"));
-        format!("Visitor pass, {}, {}{visit}", self.date(), self.time())
+        format!(
+            "Visitor pass, {}, {}{visit}{}",
+            self.date(),
+            self.time(),
+            self.stamps.spoken()
+        )
     }
 }
 
-#[cfg(not(all(feature = "browser", target_arch = "wasm32")))]
-pub fn visit() -> Option<u32> {
-    None
-}
-
-/// Counts this page load as one visit, however often it is asked.
-#[cfg(all(feature = "browser", target_arch = "wasm32"))]
-pub fn visit() -> Option<u32> {
-    thread_local!(static VISIT: std::cell::OnceCell<Option<u32>> = const { std::cell::OnceCell::new() });
-    VISIT.with(|v| {
-        *v.get_or_init(|| {
-            let storage = web_sys::window()?.local_storage().ok()??;
-            let before = storage.get_item("scheit.visits").ok()?;
-            let visit = before
-                .and_then(|n| n.parse::<u32>().ok())
-                .unwrap_or(0)
-                .saturating_add(1);
-            storage.set_item("scheit.visits", &visit.to_string()).ok()?;
-            Some(visit)
-        })
+/// What is only done once in a page load, however often it is asked: the visit is counted, and the
+/// badge is stamped.
+fn arrival() -> (Option<u32>, Stamps) {
+    thread_local!(static ARRIVAL: OnceCell<(Option<u32>, Stamps)> = const { OnceCell::new() });
+    ARRIVAL.with(|arrival| {
+        arrival
+            .get_or_init(|| {
+                let visits = memory::update("visits", |before| {
+                    let before = before.and_then(|n| n.parse::<u32>().ok()).unwrap_or(0);
+                    before.saturating_add(1).to_string()
+                });
+                let asked = Moment::now().is_some_and(|now| now.asked);
+                (
+                    visits.and_then(|n| n.parse().ok()),
+                    Stamps::today(Occasion::today(), asked),
+                )
+            })
+            .clone()
     })
 }
 
@@ -91,14 +108,12 @@ pub fn panel(pass: LocalSignal<Option<Pass>>) -> Node {
             .padding_top(9.)
             .padding_bottom(7.),
     )
-    .child(Show::new(
-        move || pass.with(Option::is_some),
-        move || {
-            let shown = move || {
-                pass.get()
-                    .unwrap_or_else(|| unreachable!("shown with a pass"))
+    .child(KeyedRemount::new(
+        move || pass.get(),
+        move |pass| {
+            let Some(pass) = pass else {
+                return any(node(TypedStyle::new()));
             };
-            let pass = shown();
             let rows = pass
                 .rows()
                 .into_iter()
@@ -110,7 +125,7 @@ pub fn panel(pass: LocalSignal<Option<Pass>>) -> Node {
                     ))
                 })
                 .collect::<Vec<_>>();
-            node(
+            any(node(
                 col(0.)
                     .height_pct(100.)
                     .justify_content(FlexJustify::SpaceBetween),
@@ -125,8 +140,9 @@ pub fn panel(pass: LocalSignal<Option<Pass>>) -> Node {
                             .white_space(WhiteSpace::NoWrap),
                     ),
                 )),
+                pass.stamps.view(),
                 node(col(0.)).children(rows),
-            ))
+            )))
         },
     ))
 }
@@ -137,14 +153,18 @@ mod tests {
 
     fn pass(offset: i32, visit: Option<u32>) -> Pass {
         let at = Moment {
-            year: 2026,
             month: 12,
             day: 6,
             hour: 9,
             minute: 5,
             offset,
+            ..Moment::noon(2026)
         };
-        Pass { at, visit }
+        Pass {
+            at,
+            visit,
+            stamps: Stamps::default(),
+        }
     }
 
     #[test]

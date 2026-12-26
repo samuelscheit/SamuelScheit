@@ -7,6 +7,7 @@ mod inbox;
 mod kit;
 mod lanyard;
 mod media;
+mod memory;
 mod occasion;
 mod projects;
 mod reader;
@@ -220,9 +221,7 @@ fn connect_browser(app: Rc<Portfolio>, state: Navigation) {
             let _ = root.set_attribute("data-theme", value);
             let _ = root.set_attribute("data-nv-appearance", value);
         }
-        if let Ok(Some(storage)) = win_theme.local_storage() {
-            let _ = storage.set_item("scheit.theme", value);
-        }
+        memory::update("theme", |_| value.to_owned());
     });
     let pop_shared = state.popstate_tick.with(Clone::clone);
     let pop_handle = use_shared_signal(&pop_shared);

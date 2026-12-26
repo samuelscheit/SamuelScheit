@@ -1,6 +1,7 @@
 //! The Myrodex badge hanging in its project card: drag it, throw it, or press it to turn it over.
 //! The motion is `nativeview::physics::Tether`; this module places it, draws it and feeds it input.
 mod pass;
+mod stamps;
 mod strap;
 
 use super::*;
@@ -114,7 +115,7 @@ impl Lanyard {
             size: use_node_rect(stage),
         };
         // Counted when the badge is there, not when its back is first looked at.
-        pass::visit();
+        Pass::issue();
         // It is still swinging when you arrive.
         this.nudge(-520.);
         this
@@ -134,7 +135,7 @@ impl Lanyard {
     fn turn(&self) {
         let turned = !self.tether.borrow().is_turned();
         if turned {
-            self.pass.set(Pass::now());
+            self.pass.set(Pass::now(self.pass.with(Option::is_some)));
         }
         self.change(|t| t.turn(turned));
         if calm() {

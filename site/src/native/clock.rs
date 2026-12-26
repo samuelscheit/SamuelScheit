@@ -10,9 +10,25 @@ pub struct Moment {
     pub minute: u32,
     /// Minutes east of UTC.
     pub offset: i32,
+    /// The day is from the address, and not today.
+    pub asked: bool,
 }
 
 impl Moment {
+    /// New Year's Day of `year` in Munich, for tests to change.
+    #[cfg(test)]
+    pub fn noon(year: u32) -> Self {
+        Self {
+            year,
+            month: 1,
+            day: 1,
+            hour: 12,
+            minute: 0,
+            offset: 60,
+            asked: false,
+        }
+    }
+
     /// Now, where the visitor is. `?date=2026-12-31` shows the page as on that day.
     #[cfg(all(feature = "browser", target_arch = "wasm32"))]
     pub fn now() -> Option<Self> {
@@ -24,6 +40,7 @@ impl Moment {
             hour: now.get_hours(),
             minute: now.get_minutes(),
             offset: -(now.get_timezone_offset() as i32),
+            asked: false,
         };
         let asked = web_sys::window()
             .and_then(|w| w.location().search().ok())
@@ -32,6 +49,7 @@ impl Moment {
             year,
             month,
             day,
+            asked: true,
             ..moment
         }))
     }
@@ -47,6 +65,7 @@ impl Moment {
             hour: now.hour(),
             minute: now.minute(),
             offset: now.offset().local_minus_utc() / 60,
+            asked: false,
         })
     }
 
