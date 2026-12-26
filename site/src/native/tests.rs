@@ -1,8 +1,11 @@
-use super::App;
+use super::{
+    App,
+    clock::{Moment, TODAY},
+};
 use nativeview::{
     abi::{
-        EventBatchBuf, FrameId, InteractionEvent, LayoutEventInput, NodeId, PointerEventInput,
-        ScrollEventInput, SurfaceId, TimestampUs,
+        EventBatchBuf, FrameId, InteractionEvent, KeyEventInput, LayoutEventInput, NodeId,
+        PointerEventInput, ScrollEventInput, SurfaceId, TimestampUs,
     },
     engine::{NvApp, StoreBackend, TickDemand, Viewport},
     headless::HeadlessBackend,
@@ -53,11 +56,14 @@ impl Harness {
             .unwrap();
     }
     /// Not rendered: `display: none` (e.g. a suspended route the router keeps alive) or
-    /// `visibility: hidden`, as the engine's semantic oracle resolves it.
+    /// `visibility: hidden`, as the engine's semantic oracle resolves it. Also what is fading out,
+    /// as no host is here to play that to its end.
     fn is_hidden(store: &nativeview::store::NodeStore, node: NodeId) -> bool {
         use nativeview::engine::semantics::{SemanticStyleOracle, StaticSemanticOracle};
         StaticSemanticOracle.is_display_none(store, node)
             || StaticSemanticOracle.visibility(store, node) == Visibility::Hidden
+            || nativeview::modules::motion::read_presence_motion(store, node)
+                .is_some_and(|motion| motion.exiting.is_some())
     }
     fn find(&self, key: &str) -> Option<NodeId> {
         let store = self.app.surface().store();
@@ -97,6 +103,11 @@ impl Harness {
         self.event(|b, t| {
             b.push_press(SurfaceId::ROOT, target, t, rect.x + 2., rect.y + 2.);
         });
+    }
+    /// A key pressed on the page and not in anything on it.
+    fn key(&mut self, key: &str) {
+        let root = self.app.surface().store().children(NodeId::ROOT)[0];
+        self.event(|b, t| b.push_key_down(KeyEventInput::new(SurfaceId::ROOT, root, t, key)));
     }
     /// One mouse event on `target`, `at` of the way across the box of `within`.
     fn mouse(&mut self, target: &str, within: &str, kind: InteractionEvent, at: (f32, f32)) {
@@ -148,6 +159,13 @@ impl Harness {
             self.commit();
         }
         panic!("it never comes to rest");
+    }
+    /// Runs the frames of `seconds`, for a page on which something always moves.
+    fn run(&mut self, seconds: f32) {
+        for _ in 0..(seconds * 62.5) as u32 {
+            self.app.surface_mut().tick(self.n * 16);
+            self.commit();
+        }
     }
     fn badge(&self) -> (f32, f32, f32) {
         let hit = self.id("myrodex-badge");
@@ -440,4 +458,52 @@ fn an_ordinary_page_has_no_rocket_and_shows_the_year_it_was_published() {
     );
     #[cfg(feature = "web")]
     assert!(h.find("new-year").is_none(), "a rendered page has no date");
+}
+
+#[test]
+fn lead_is_poured_on_new_years_day_and_put_away_again() {
+    TODAY.set(Some(Moment::noon(2027)));
+    for width in [390., 1080.] {
+        let mut h = Harness::new(width);
+        h.run(3.);
+        let page = h.text();
+        assert!(h.find("lead").is_none() && h.find("fortune").is_none());
+        for escape in [false, true] {
+            h.press("new-year");
+            h.visible("lead");
+            h.visible("fortune");
+            let lead = h.backend.layout_of(h.id("lead")).unwrap();
+            assert!(lead.x >= 0. && lead.x + lead.width <= width, "{lead:?}");
+            assert!(h.text().len() > page.len());
+            h.run(3.);
+            if escape {
+                h.key("a");
+                h.visible("lead");
+                h.key("Escape");
+            } else {
+                h.press("lead-close");
+            }
+            h.run(1.);
+            assert!(h.find("lead").is_none() && h.find("lead-close").is_none());
+            assert_eq!(h.text(), page);
+        }
+    }
+}
+
+#[test]
+fn the_rocket_flies_on_new_years_eve_and_brings_the_year() {
+    TODAY.set(Some(Moment {
+        month: 12,
+        day: 31,
+        ..Moment::noon(2026)
+    }));
+    let mut h = Harness::new(1080.);
+    h.run(0.1);
+    let copyright = |year| format!("© {year} {}", crate::AUTHOR);
+    assert!(h.text().contains(&copyright(crate::YEAR.max(2026))));
+    h.press("new-year");
+    assert!(h.find("lead").is_none());
+    assert!(h.text().contains(&copyright(2027)));
+    h.run(5.2);
+    assert!(h.find("new-year").is_some(), "it can be lit again");
 }

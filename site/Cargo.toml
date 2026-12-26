@@ -15,6 +15,8 @@ ui = [
   "dep:nativeview-svg",
   "dep:nativeview-paint-effects",
   "dep:nativeview-svg-macros",
+  "dep:nativeview-shader",
+  "dep:nativeview-shader-macros",
   "dep:nativeview-clipboard",
   "nativeview/ui",
   "nativeview/router",
@@ -27,6 +29,7 @@ web = [
   "nativeview/web",
   "nativeview/ssr",
   "dep:nativeview-video-web",
+  "dep:nativeview-shader-web",
   "dep:nativeview-web-delivery",
 ]
 native = [
@@ -47,6 +50,7 @@ browser = [
   "nativeview/web-dom",
   "nativeview/web-hydrate",
   "dep:nativeview-video-web",
+  "dep:nativeview-shader-web",
   "dep:wasm-bindgen",
   "dep:js-sys",
   "dep:web-sys",
@@ -60,6 +64,9 @@ nativeview-style = { path = "../vendor/nativeview/packages/core/style", features
 nativeview-reactive = { path = "../vendor/nativeview/packages/core/reactive" }
 nativeview-video = { path = "../vendor/nativeview/packages/modules/video", optional = true }
 nativeview-video-web = { path = "../vendor/nativeview/packages/modules/video/web", optional = true }
+nativeview-shader = { path = "../vendor/nativeview/packages/modules/shader", features = ["view"], optional = true }
+nativeview-shader-macros = { path = "../vendor/nativeview/packages/modules/shader/macros", optional = true }
+nativeview-shader-web = { path = "../vendor/nativeview/packages/modules/shader/web", optional = true }
 nativeview-web-delivery = { path = "../vendor/nativeview/packages/framework/web-delivery", optional = true }
 url = { version = "2", optional = true }
 tempfile = { workspace = true, optional = true }

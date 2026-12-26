@@ -14,6 +14,12 @@ pub struct Moment {
     pub asked: bool,
 }
 
+#[cfg(test)]
+thread_local! {
+    /// The day it is for a test. Without one there is no visitor.
+    pub static TODAY: std::cell::Cell<Option<Moment>> = const { std::cell::Cell::new(None) };
+}
+
 impl Moment {
     /// New Year's Day of `year` in Munich, for tests to change.
     #[cfg(test)]
@@ -75,6 +81,9 @@ impl Moment {
         all(feature = "native", not(feature = "web"), not(target_arch = "wasm32"))
     )))]
     pub fn now() -> Option<Self> {
+        #[cfg(test)]
+        return TODAY.get();
+        #[cfg(not(test))]
         None
     }
 }

@@ -25,7 +25,7 @@ invocation_url = "https://samuelscheit.com/"
 no_default_features = true
 features = ["native-clip"]
 profile = "clip"
-modules = ["svg", "image", "video", "text-input", "button", "splash"]
+modules = ["svg", "image", "video", "shader", "text-input", "button", "splash"]
 
 [web]
 root = "dist"

@@ -501,31 +501,6 @@ fn mount_scroll_spy(ids: Vec<String>, active: SharedSignal<usize>) {
     });
 }
 
-#[cfg(all(feature = "browser", target_arch = "wasm32"))]
-fn mount_escape_close(open: LocalSignal<bool>) {
-    use wasm_bindgen::{JsCast, JsValue, closure::Closure};
-    let Some(win) = web_sys::window() else {
-        return;
-    };
-    let cb = Closure::wrap(Box::new(move |e: web_sys::Event| {
-        let key = js_sys::Reflect::get(&e, &JsValue::from_str("key"))
-            .ok()
-            .and_then(|v| v.as_string())
-            .unwrap_or_default();
-        if key == "Escape" {
-            e.prevent_default();
-            open.set(false);
-        }
-    }) as Box<dyn FnMut(web_sys::Event)>);
-    let _ = win.add_event_listener_with_callback("keydown", cb.as_ref().unchecked_ref());
-    let win_cleanup = win;
-    nativeview::reactive::on_cleanup(move || {
-        let _ =
-            win_cleanup.remove_event_listener_with_callback("keydown", cb.as_ref().unchecked_ref());
-        drop(cb);
-    });
-}
-
 fn inset_ring(color: Color) -> BoxShadow {
     BoxShadow {
         offset_x: 0.,
@@ -1762,8 +1737,6 @@ impl Ui {
         let lightbox = Show::new(
             move || open.get(),
             move || {
-                #[cfg(all(feature = "browser", target_arch = "wasm32"))]
-                mount_escape_close(open);
                 let overlay_url = if dark_signal.get() {
                     overlay_dark.as_deref().unwrap_or(&overlay_light)
                 } else {
@@ -1792,28 +1765,31 @@ impl Ui {
                         .cursor(CursorKind::Pointer),
                     ImageFit::Contain,
                 );
-                node(
-                    col(14.)
-                        .position_fixed()
-                        .inset_top_px(0.)
-                        .inset_right_px(0.)
-                        .inset_bottom_px(0.)
-                        .inset_left_px(0.)
-                        .z_index(100)
-                        .bg(rgba(0x08090c, 204))
-                        .backdrop_blur(8.)
-                        .align_items(FlexAlign::Center)
-                        .justify_content(FlexJustify::Center)
-                        .padding(24.)
-                        .cursor(CursorKind::Pointer),
+                on_escape(
+                    node(
+                        col(14.)
+                            .position_fixed()
+                            .inset_top_px(0.)
+                            .inset_right_px(0.)
+                            .inset_bottom_px(0.)
+                            .inset_left_px(0.)
+                            .z_index(100)
+                            .bg(rgba(0x08090c, 204))
+                            .backdrop_blur(8.)
+                            .align_items(FlexAlign::Center)
+                            .justify_content(FlexJustify::Center)
+                            .padding(24.)
+                            .cursor(CursorKind::Pointer),
+                    )
+                    .aria(
+                        AriaProps::new()
+                            .role(AriaRole::Dialog)
+                            .label("Image detail"),
+                    )
+                    .on_press(move |_| open.set(false))
+                    .children((close_btn, full_img)),
+                    move || open.set(false),
                 )
-                .aria(
-                    AriaProps::new()
-                        .role(AriaRole::Dialog)
-                        .label("Image detail"),
-                )
-                .on_press(move |_| open.set(false))
-                .children((close_btn, full_img))
             },
         );
         node(col(0.).width_pct(100.)).children((trigger, lightbox))

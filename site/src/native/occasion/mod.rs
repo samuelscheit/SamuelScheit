@@ -1,10 +1,12 @@
 //! Days on which one thing on the site is different.
 mod calendar;
 mod firework;
+mod lead;
 
 use super::{clock::Moment, *};
 pub use calendar::{Occasion, Tradition};
-use firework::{DURATION, Firework, LANDED, night};
+use firework::{DURATION, Firework, LANDED, nightfall};
+use lead::Pour;
 use nativeview::{
     abi::Dimension,
     interop::traits::{ContainerSize, ReducedMotion, use_trait},
@@ -21,11 +23,59 @@ use nativeview_svg::SvgValue;
 /// The smallest side of something a finger can hit.
 const TOUCH: f32 = 44.;
 
-/// What the rocket has done so far, shared by the dot, the sky and the footer.
+/// What the dot does when it is pressed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Act {
+    /// It flies up on New Year's Eve and writes the year into the sky.
+    Rocket(u32),
+    /// It melts on New Year's Day and says what the year brings.
+    Lead(Moment),
+}
+
+impl Act {
+    fn on(day: Moment) -> Option<Self> {
+        match Occasion::of(day)? {
+            Occasion {
+                tradition: Tradition::NewYear,
+                year,
+            } if year > day.year => Some(Self::Rocket(year)),
+            Occasion {
+                tradition: Tradition::NewYear,
+                ..
+            } => Some(Self::Lead(day)),
+            _ => None,
+        }
+    }
+
+    fn label(self) -> String {
+        match self {
+            Self::Rocket(year) => format!("Light the rocket for {year}"),
+            Self::Lead(day) => format!("Pour the lead for {}", day.year),
+        }
+    }
+}
+
+/// The dark that covers the page, from 0 to 1.
+fn night(amount: f32) -> Color {
+    Color::rgba(9, 11, 20, (amount * 226.) as u8)
+}
+
+/// Covers the whole of what it is in.
+fn layer() -> TypedStyle {
+    TypedStyle::new()
+        .position_absolute()
+        .inset_top_px(0.)
+        .inset_left_px(0.)
+        .width_pct(100.)
+        .height_pct(100.)
+}
+
+/// What the dot has done so far, shared by the dot, the sky and the footer.
 #[derive(Clone, Copy)]
 pub struct Sky {
     firework: LocalSignal<Option<Firework>>,
     time: LocalSignal<f32>,
+    lead: LocalSignal<Option<Pour>>,
     /// The year the footer shows.
     pub year: LocalSignal<u32>,
 }
@@ -35,12 +85,19 @@ impl Sky {
         Self {
             firework: LocalSignal::new(None),
             time: LocalSignal::new(0.),
+            lead: LocalSignal::new(None),
             year: LocalSignal::new(crate::YEAR),
         }
     }
 
     fn is_empty(self) -> bool {
-        self.firework.with(Option::is_none)
+        self.firework.with(Option::is_none) && self.lead.with(Option::is_none)
+    }
+
+    /// Whether the dot is somewhere else.
+    fn dot_is_away(self) -> bool {
+        self.lead.with(Option::is_some)
+            || self.firework.with(Option::is_some) && self.time.get() < LANDED
     }
 }
 
@@ -50,12 +107,12 @@ impl Ui {
         let ui = self.clone();
         let sky = self.state.sky;
         // The rendered page has no date: the visitor's own day is known once the page runs.
-        let occasion = LocalSignal::new(None);
+        let act = LocalSignal::new(None);
         nativeview::reactive::on_post_mount(move || {
             if let Some(now) = Moment::now() {
                 sky.year.set_if_changed(sky.year.peek().max(now.year));
+                act.set(Act::on(now));
             }
-            occasion.set(Occasion::today());
         });
         let place = use_node_ref();
         let rect = use_node_rect(place);
@@ -63,27 +120,21 @@ impl Ui {
             .title_dot(84., Some(62.), 48.)
             .node_ref(place)
             .child(KeyedRemount::new(
-                move || occasion.get(),
+                move || act.get(),
                 move |&today| match today {
-                    Some(Occasion {
-                        tradition: Tradition::NewYear,
-                        year,
-                    }) => any(ui.fuse(year, rect)),
-                    _ => any(node(TypedStyle::new())),
+                    Some(act) => any(ui.fuse(act, rect)),
+                    None => any(node(TypedStyle::new())),
                 },
             ));
         Node::new()
-            .style(move || {
-                let away = !sky.is_empty() && sky.time.get() < LANDED;
-                col(0.).opacity(if away { 0. } else { 1. })
-            })
+            .style(move || col(0.).opacity(if sky.dot_is_away() { 0. } else { 1. }))
             .child(dot)
     }
 
-    /// A glow around the dot that asks for a click, and the button that lights it.
+    /// A glow around the dot that asks for a click, and the button for it.
     fn fuse(
         &self,
-        year: u32,
+        act: Act,
         rect: nativeview::reactive::ReadSignal<Option<nativeview::engine::LayoutRect>>,
     ) -> Node {
         let sky = self.state.sky;
@@ -98,12 +149,7 @@ impl Ui {
         );
         let glow = Node::new().style(move || {
             let p = if sky.is_empty() { pulse.get() } else { 0. };
-            TypedStyle::new()
-                .position_absolute()
-                .inset_left_px(0.)
-                .inset_top_px(0.)
-                .width_pct(100.)
-                .height_pct(100.)
+            layer()
                 .border_radius(999.)
                 .opacity(if sky.is_empty() { 1. } else { 0. })
                 .box_shadows([nativeview::tables::tables::BoxShadow {
@@ -127,11 +173,7 @@ impl Ui {
                     .height_px(TOUCH)
                     .cursor(CursorKind::Pointer),
             )
-            .aria(
-                AriaProps::new()
-                    .role(AriaRole::Button)
-                    .label(format!("Light the rocket for {year}")),
-            )
+            .aria(AriaProps::new().role(AriaRole::Button).label(act.label()))
             .on_press(move |cx| {
                 if !untrack(|| sky.is_empty()) {
                     return;
@@ -142,15 +184,20 @@ impl Ui {
                     Some(r) => ((r.x + r.width / 2., r.y + r.height / 2.), r.width / 2.),
                     None => (press, 5.),
                 };
-                sky.time.set(0.);
-                sky.firework.set(Some(Firework {
-                    from,
-                    sky: (size.width, size.height),
-                    radius,
-                    year,
-                    calm: untrack(use_trait::<ReducedMotion>),
-                }));
-                sky.year.set(year);
+                match act {
+                    Act::Rocket(year) => {
+                        sky.time.set(0.);
+                        sky.firework.set(Some(Firework {
+                            from,
+                            sky: (size.width, size.height),
+                            radius,
+                            year,
+                            calm: untrack(use_trait::<ReducedMotion>),
+                        }));
+                        sky.year.set(year);
+                    }
+                    Act::Lead(day) => sky.lead.set(Some(Pour::new((from.0, from.1, radius), day))),
+                }
             })
             .test_id("new-year");
         node(TypedStyle::new()).children((glow, light))
@@ -168,25 +215,17 @@ impl Ui {
             t < DURATION
         });
         nativeview::reactive::create_effect(move || {
-            if !sky.is_empty() {
+            if sky.firework.with(Option::is_some) {
                 frames.start();
             }
         });
-        let layer = || {
-            TypedStyle::new()
-                .position_absolute()
-                .inset_top_px(0.)
-                .inset_left_px(0.)
-                .width_pct(100.)
-                .height_pct(100.)
-                .pointer_events(PointerEvents::None)
-        };
+        let layer = || layer().pointer_events(PointerEvents::None);
         node(layer().z_index(20)).child(Show::new(
-            move || !sky.is_empty(),
+            move || sky.firework.with(Option::is_some),
             move || {
                 LeafNode::new()
                     .aria(AriaProps::new().hidden(true))
-                    .style(move || layer().bg(night(sky.time.get())))
+                    .style(move || layer().bg(nightfall(sky.time.get())))
                     .with(table_value::<SvgValue, _>(Prop::Derived(Box::new(
                         move || SvgValue {
                             picture: sky.firework.get().and_then(|f| f.picture(sky.time.get())),
@@ -196,5 +235,29 @@ impl Ui {
                     ))))
             },
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_rocket_is_for_the_eve_and_the_lead_for_the_day() {
+        let day = Moment::noon(2027);
+        let on = |year, month, day| {
+            Act::on(Moment {
+                month,
+                day,
+                ..Moment::noon(year)
+            })
+        };
+        assert_eq!(on(2026, 12, 31), Some(Act::Rocket(2027)));
+        assert_eq!(on(2027, 1, 1), Some(Act::Lead(day)));
+        for (month, day) in [(12, 30), (1, 2), (3, 14), (10, 31)] {
+            assert_eq!(on(2027, month, day), None, "{month}-{day}");
+        }
+        assert_eq!(Act::Rocket(2027).label(), "Light the rocket for 2027");
+        assert_eq!(Act::Lead(day).label(), "Pour the lead for 2027");
     }
 }

@@ -1,6 +1,9 @@
 //! The New Year's rocket as a function of time: the dot shoots up and bursts, its sparks gather into
 //! the new year, hold, and rain down.
-use super::super::kit::{Color, rgb};
+use super::{
+    super::kit::{Color, rgb},
+    night,
+};
 use nativeview_svg::{Paint, SvgPicture, VectorPathCmd, VectorShape};
 
 type Point = (f32, f32);
@@ -57,9 +60,8 @@ fn smooth(t: f32) -> f32 {
 }
 
 /// Night falls over the page while the rocket flies, or its sparks are lost between the words.
-pub fn night(t: f32) -> Color {
-    let dark = smooth(t / BURST) * smooth((DURATION - t) / (DURATION - FALL));
-    Color::rgba(9, 11, 20, (dark * 226.) as u8)
+pub fn nightfall(t: f32) -> Color {
+    night(smooth(t / BURST) * smooth((DURATION - t) / (DURATION - FALL)))
 }
 
 fn between(a: Point, b: Point, t: f32) -> Point {
@@ -275,9 +277,9 @@ mod tests {
 
     #[test]
     fn night_covers_the_year_and_leaves_nothing_behind() {
-        assert_eq!((night(0.).a, night(DURATION).a), (0, 0));
-        assert_eq!((night(WRITTEN).a, night(FALL).a), (226, 226));
-        assert_eq!((night(-1.).a, night(99.).a), (0, 0));
+        assert_eq!((nightfall(0.).a, nightfall(DURATION).a), (0, 0));
+        assert_eq!((nightfall(WRITTEN).a, nightfall(FALL).a), (226, 226));
+        assert_eq!((nightfall(-1.).a, nightfall(99.).a), (0, 0));
     }
 
     #[test]

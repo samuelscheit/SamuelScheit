@@ -38,6 +38,7 @@ use std::rc::Rc;
 pub fn register_web_systems(registry: &mut nativeview::web::WebTableRegistry) {
     nativeview::web::register_default_web_systems(registry);
     nativeview_video_web::register_video_web_tables(registry);
+    registry.register(nativeview_shader_web::ShaderWebSystem::new());
 }
 
 #[cfg(feature = "web")]
@@ -119,8 +120,6 @@ struct Navigation {
     #[cfg(all(feature = "browser", target_arch = "wasm32"))]
     popstate_tick: StoredValue<SharedSignal<u64>>,
     menu_open: LocalSignal<bool>,
-    #[cfg(all(feature = "browser", target_arch = "wasm32"))]
-    menu_close_tick: StoredValue<SharedSignal<u64>>,
     dark: LocalSignal<bool>,
     sky: occasion::Sky,
     #[cfg(feature = "inbox")]
@@ -236,29 +235,12 @@ fn connect_browser(app: Rc<Portfolio>, state: Navigation) {
     }) as Box<dyn FnMut(web_sys::Event)>);
     let _ = win.add_event_listener_with_callback("popstate", cb.as_ref().unchecked_ref());
     cb.forget();
-    let close_shared = state.menu_close_tick.with(Clone::clone);
-    let close_handle = use_shared_signal(&close_shared);
-    nativeview::reactive::create_effect(move || {
-        if close_handle.get() > 0 {
-            state.menu_open.set(false);
-        }
-    });
-    let esc_cb = Closure::wrap(Box::new(move |e: web_sys::KeyboardEvent| {
-        if e.key() == "Escape" {
-            let next = close_shared.get().wrapping_add(1);
-            close_shared.set(next);
-        }
-    }) as Box<dyn FnMut(web_sys::KeyboardEvent)>);
-    let _ = win.add_event_listener_with_callback("keydown", esc_cb.as_ref().unchecked_ref());
-    esc_cb.forget();
 }
 #[derive(Clone, Copy)]
 struct ShellSignals {
     #[cfg(all(feature = "browser", target_arch = "wasm32"))]
     popstate_tick: StoredValue<SharedSignal<u64>>,
     menu_open: LocalSignal<bool>,
-    #[cfg(all(feature = "browser", target_arch = "wasm32"))]
-    menu_close_tick: StoredValue<SharedSignal<u64>>,
     dark: LocalSignal<bool>,
     sky: occasion::Sky,
     #[cfg(feature = "inbox")]
@@ -273,8 +255,6 @@ impl ShellSignals {
             #[cfg(all(feature = "browser", target_arch = "wasm32"))]
             popstate_tick: self.popstate_tick,
             menu_open: self.menu_open,
-            #[cfg(all(feature = "browser", target_arch = "wasm32"))]
-            menu_close_tick: self.menu_close_tick,
             dark: self.dark,
             sky: self.sky,
             #[cfg(feature = "inbox")]
@@ -353,8 +333,6 @@ fn root_view(initial_route: Route, initial_dark: bool, web_shell: bool) -> impl 
         #[cfg(all(feature = "browser", target_arch = "wasm32"))]
         popstate_tick: StoredValue::new(SharedSignal::new(0)),
         menu_open: LocalSignal::new(false),
-        #[cfg(all(feature = "browser", target_arch = "wasm32"))]
-        menu_close_tick: StoredValue::new(SharedSignal::new(0)),
         dark: LocalSignal::new(initial_dark),
         sky: occasion::Sky::new(),
         #[cfg(feature = "inbox")]
@@ -491,8 +469,11 @@ impl Host for Ui {
             return window;
         }
         any(
-            node(col(0.).width_pct(100.).height_pct(100.).position_relative())
-                .children((window, self.sky())),
+            node(col(0.).width_pct(100.).height_pct(100.).position_relative()).children((
+                window,
+                self.sky(),
+                self.lead(),
+            )),
         )
     }
 }
@@ -791,7 +772,7 @@ impl Ui {
                             }
                         })
                         .collect::<Vec<_>>();
-                    node(
+                    let menu = node(
                         col(0.)
                             .width_pct(100.)
                             .padding_x(18.)
@@ -816,7 +797,8 @@ impl Ui {
                                 }]),
                         )
                         .children(items),
-                    )
+                    );
+                    on_escape(menu, move || state.menu_open.set(false))
                 },
             )
         });

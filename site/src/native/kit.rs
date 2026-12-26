@@ -1,6 +1,7 @@
 //! Native typography, targets and media used by the reader and the work catalog.
 use super::*;
 use nativeview::{
+    abi::InteractionEvent,
     modules::{
         image::{Image, ImageSrc},
         media_fit::ImageFit,
@@ -131,6 +132,16 @@ pub fn responsive_text(
 }
 pub fn any(v: impl View + 'static) -> AnyView {
     AnyView::new(v)
+}
+/// `view`, which runs `f` when Escape is pressed anywhere in the window.
+pub fn on_escape(view: Node, f: impl Fn() + 'static) -> Node {
+    view.global_key_target(true)
+        .on_key(InteractionEvent::KeyDown, move |cx| {
+            if cx.event().key() == "Escape" {
+                cx.prevent_default();
+                f();
+            }
+        })
 }
 pub fn tap(label: &str, style: TypedStyle, v: impl View + 'static, f: impl Fn() + 'static) -> Node {
     pressable(label, v, f).style(style.cursor(CursorKind::Pointer))
