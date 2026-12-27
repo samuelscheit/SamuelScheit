@@ -456,8 +456,35 @@ fn an_ordinary_page_has_no_rocket_and_shows_the_year_it_was_published() {
         h.text()
             .contains(&format!("© {} {}", crate::YEAR, crate::AUTHOR))
     );
-    #[cfg(feature = "web")]
-    assert!(h.find("new-year").is_none(), "a rendered page has no date");
+    assert!(
+        h.find("new-year").is_none(),
+        "a page without a date has no celebration"
+    );
+}
+
+#[cfg(all(feature = "native", not(feature = "web"), feature = "embedded-media"))]
+#[test]
+fn factoring_diagrams_compile_with_text_outlines() {
+    for (path, w, h) in [
+        ("/media/factoring/00-prime-ruler.svg", 820., 230.),
+        ("/media/factoring/00-prime-ruler-dark.svg", 820., 230.),
+        ("/media/factoring/01-complexity-reductions.svg", 960., 424.),
+        (
+            "/media/factoring/01-complexity-reductions-dark.svg",
+            960.,
+            424.,
+        ),
+    ] {
+        let Some(super::kit::Asset::Vector(pic)) = super::kit::asset(path) else {
+            panic!("missing baked vector {path}");
+        };
+        assert_eq!(pic.view_box, (0., 0., w, h), "{path}");
+        assert!(
+            pic.shape_count() >= 40,
+            "{path} should include outlined text glyphs, got {} shapes",
+            pic.shape_count()
+        );
+    }
 }
 
 #[test]

@@ -35,8 +35,13 @@ impl Moment {
         }
     }
 
+    #[cfg(test)]
+    pub fn now() -> Option<Self> {
+        TODAY.get()
+    }
+
     /// Now, where the visitor is. `?date=2026-12-31` shows the page as on that day.
-    #[cfg(all(feature = "browser", target_arch = "wasm32"))]
+    #[cfg(all(not(test), feature = "browser", target_arch = "wasm32"))]
     pub fn now() -> Option<Self> {
         let now = js_sys::Date::new_0();
         let moment = Self {
@@ -60,7 +65,12 @@ impl Moment {
         }))
     }
 
-    #[cfg(all(feature = "native", not(feature = "web"), not(target_arch = "wasm32")))]
+    #[cfg(all(
+        not(test),
+        feature = "native",
+        not(feature = "web"),
+        not(target_arch = "wasm32")
+    ))]
     pub fn now() -> Option<Self> {
         use chrono::{Datelike, Timelike};
         let now = chrono::Local::now();
@@ -76,14 +86,14 @@ impl Moment {
     }
 
     /// A page that is only rendered has no visitor, and must not show the day it was built on.
-    #[cfg(not(any(
-        all(feature = "browser", target_arch = "wasm32"),
-        all(feature = "native", not(feature = "web"), not(target_arch = "wasm32"))
-    )))]
+    #[cfg(all(
+        not(test),
+        not(any(
+            all(feature = "browser", target_arch = "wasm32"),
+            all(feature = "native", not(feature = "web"), not(target_arch = "wasm32"))
+        ))
+    ))]
     pub fn now() -> Option<Self> {
-        #[cfg(test)]
-        return TODAY.get();
-        #[cfg(not(test))]
         None
     }
 }

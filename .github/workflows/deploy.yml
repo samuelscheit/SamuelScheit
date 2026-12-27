@@ -38,8 +38,11 @@ jobs:
       - name: Verify the shared app and publisher
         run: |
           cargo fmt --check -p portfolio -p scheit
+          cargo test --locked -p portfolio
           cargo test --locked -p portfolio --features web,native
           cargo test --locked -p scheit
+          cargo clippy --locked -p portfolio --all-targets --no-deps -- -D warnings
+          cargo clippy --locked -p portfolio --no-default-features --features native-clip --all-targets --no-deps -- -D warnings
           cargo clippy --locked -p portfolio --features web,native --all-targets --no-deps -- -D warnings
           cargo clippy --locked -p scheit --all-targets --no-deps -- -D warnings
           cargo clippy --locked -p portfolio --no-default-features --features browser --target wasm32-unknown-unknown --no-deps -- -D warnings

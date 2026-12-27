@@ -22,9 +22,7 @@ mod native_player {
             host: &DirectHostHandle,
             clip: &'static crate::article::Clip,
         ) -> Result<Self> {
-            use nativeview_filesystem::{
-                DirectFilesystemClient, FilesystemBackend, StandardPathKind,
-            };
+            use nativeview_filesystem::{DirectFilesystemClient, StandardPathKind};
             use std::io::Write;
             let client = host
                 .client::<DirectVideoClient>()

@@ -42,3 +42,16 @@ family = "Geist Mono"
 path = "fonts/mono.woff2"
 weight = "100 900"
 display = "optional"
+
+# Characters of the diagrams that the two files above do not have. Only the native app draws them.
+[[web.fonts]]
+family = "Geist"
+path = "fonts/geist-symbols.woff2"
+weight = "100 900"
+unicode_range = "U+2070-2089, U+2190-2193"
+
+[[web.fonts]]
+family = "Noto Sans"
+path = "fonts/greek.woff2"
+weight = "100 900"
+unicode_range = "U+370-3FF, U+1D43-1D4D, U+207A-209C"

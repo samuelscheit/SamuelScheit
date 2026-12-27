@@ -93,8 +93,11 @@ The [exporter](../tools/src/profile) writes the repository’s [profile README](
 
 ```sh
 cargo fmt --check -p portfolio -p scheit
+cargo test --locked -p portfolio
 cargo test --locked -p portfolio --features web,native
 cargo test --locked -p scheit
+cargo clippy --locked -p portfolio --all-targets --no-deps -- -D warnings
+cargo clippy --locked -p portfolio --no-default-features --features native-clip --all-targets --no-deps -- -D warnings
 cargo clippy --locked -p portfolio --features web,native --all-targets --no-deps -- -D warnings
 cargo clippy --locked -p scheit --all-targets --no-deps -- -D warnings
 cargo clippy --locked -p portfolio --no-default-features --features browser --target wasm32-unknown-unknown --no-deps -- -D warnings
@@ -102,4 +105,4 @@ cargo clippy --locked -p portfolio --no-default-features --features browser --ta
 
 The tests cover native events, navigation, safe areas, input, sliders, public route generation, aggregate validation, the GitHub query ranges, deduplication, malformed data, incomplete imports, SVG links and approval by draft revision.
 
-Geist and Geist Mono are bundled with the [Geist](fonts/geist-license.txt) and [Mono](fonts/mono-license.txt) licenses. Supporting vectors include [Lucide](data/lucide-license.txt) and [Simple Icons](data/simple-icons-license.md). The slate portrait and project imagery come from Samuel’s supplied media, original illustrations and public project assets.
+Geist and Geist Mono are bundled with the [Geist](fonts/geist-license.txt) and [Mono](fonts/mono-license.txt) licenses. The native app draws the text of the diagrams with them; `geist-symbols.woff2` and a small part of [Noto Sans](fonts/greek-license.txt) supply the arrows, Greek letters and raised characters that the two web files leave out. Supporting vectors include [Lucide](data/lucide-license.txt) and [Simple Icons](data/simple-icons-license.md). The slate portrait and project imagery come from Samuel’s supplied media, original illustrations and public project assets.
