@@ -400,6 +400,21 @@ if "tenorm" in artwork:
     finish("tenorm")
 
 
+def _nvmark_specs(scale=0.945):
+    """World-space `(x, y, w, h, is_top_row)` tuples for NativeView's 1-2-3 porcelain grid."""
+    specs = []
+    for num in range(1, 4):
+        gap = 0.225 * scale
+        w = 2.85 * scale
+        ww = (w - (num - 1) * gap) / num
+        hh = 0.685 * scale
+        y = (2 - num) * 0.94 * scale
+        for i in range(num):
+            x = (i - 0.5 * (num - 1)) * (ww + gap)
+            specs.append((x, y, ww, hh, num == 1))
+    return specs
+
+
 def _native_layer(which):
     init(6.46, eye=(5.3, -8.9, 7.8), focus=(0, 0, 0.03), world="A2BAFF", power=0.43)
     scene.cycles.film_transparent_glass = True
@@ -407,12 +422,17 @@ def _native_layer(which):
     electric = mat("Electric cobalt", "153EFF", 0.18, 0.38, 0, 1.45, 0.58, 0.12)
     dark = mat("Indigo", "111352", 0.22, 0.68, 0, 1.55, 0.4)
     deep = mat("Ultramarine", "2736CE", 0.16, 0.56, 0, 1.51, 0.65)
+    socket_deep = mat("Sapphire socket", "16269E", 0.24, 0.48, 0, 1.50, 0.45)
     sky = mat("Periwinkle", "738DFF", 0.16, 0.5, 0, 1.55, 0.55)
     frost = mat("Frost", "DAEDFF", 0.19, 0.12, 0, 1.47, 0.38)
     glass = mat("Glass", "A8CAFF", 0.11, 0.13, 0.72, 1.46, 0.65)
     glass2 = mat("Blue glass", "4A70FF", 0.1, 0.18, 0.42, 1.5, 0.65)
     rim = mat("Ceramic", "F3F4FF", 0.22, 0.25, 0, 1.5, 0.43)
     lightbar = mat("Lightbar", "BDDAFF", 0.15, 0.18, 0, 1.3, 0.7, 0.48)
+
+    scale = 0.945
+    specs = _nvmark_specs(scale)
+
     if which == "bottom":
         plate((0, 0, -1.02), 4.1, 4.1, 0.34, 0.81, dark, 0.145)
         edging(-1.07, 4.096, 4.096, 0.805, 0.014, sky)
@@ -422,22 +442,69 @@ def _native_layer(which):
         plate((0, 0, -0.10), 4.095, 4.095, 0.24, 0.805, glass, 0.095)
         edging(-0.113, 4.095, 4.095, 0.805, 0.012, lightbar)
         edging(0.022, 3.87, 3.87, 0.69, 0.012, frost)
-    elif which == "top":
-        plate((0, 0, 0.77), 4.08, 4.08, 0.32, 0.80, glass2, 0.129)
-        plate((0, 0, 0.87), 3.975, 3.975, 0.12, 0.74, electric, 0.055)
-        edging(0.888, 3.99, 3.99, 0.75, 0.012, sky)
-        nvmark(1.007, lightbar, rim, 0.945)
+    elif which == "top-deck" or which.startswith("blk-"):
+        deck_objs = [
+            plate((0, 0, 0.77), 4.08, 4.08, 0.32, 0.80, glass2, 0.129),
+            plate((0, 0, 0.87), 3.975, 3.975, 0.12, 0.74, electric, 0.055),
+            edging(0.888, 3.99, 3.99, 0.75, 0.012, sky),
+        ]
+        socket_objs = []
+        blk_objs = []
+        for x, y, ww, hh, is_top in specs:
+            socket_objs.append(
+                plate((x, y, 0.931), ww + 0.04, hh + 0.04, 0.010, 0.21 * scale, socket_deep, 0.004)
+            )
+            blk_objs.append(
+                plate(
+                    (x, y, 1.007),
+                    ww,
+                    hh,
+                    0.18 * scale,
+                    0.20 * scale,
+                    lightbar if is_top else rim,
+                    0.062 * scale,
+                )
+            )
+        if which == "top-deck":
+            # Keep ceramic glossy reflections around socket rims without pitch-black occlusion inside.
+            for ob in blk_objs:
+                ob.visible_camera = False
+                ob.visible_shadow = False
+                ob.visible_diffuse = False
+        else:
+            target_idx = int(which.split("-")[1])
+            for ob in deck_objs + socket_objs:
+                ob.visible_camera = False
+            for idx, ob in enumerate(blk_objs):
+                ob.visible_camera = idx == target_idx
+
     light((2.3, -3, -1.7), "4D63FF", 340, 3, 0.8)
     light((-2, 2, 4.2), "FFE5FD", 180, 1.2, 5.4)
     p0 = project_pt((0, 0, 0))
-    p1 = project_pt((0, 0, 1))
+    px = project_pt((1, 0, 0))
+    py = project_pt((0, 1, 0))
+    pz = project_pt((0, 0, 1))
     return {
-        "z_unit": [round(p1[0] - p0[0], 5), round(p1[1] - p0[1], 5)],
         "center": p0,
+        "top_origin": project_pt((0, 0, 1.007)),
+        "deck_origin": project_pt((0, 0, 0.93)),
+        "mid_origin": project_pt((0, 0, -0.10)),
+        "bot_origin": project_pt((0, 0, -0.856)),
+        "x_unit": [round(px[0] - p0[0], 5), round(px[1] - p0[1], 5)],
+        "y_unit": [round(py[0] - p0[0], 5), round(py[1] - p0[1], 5)],
+        "z_unit": [round(pz[0] - p0[0], 5), round(pz[1] - p0[1], 5)],
+        "blocks": [
+            {
+                "world": [round(x, 5), round(y, 5), round(ww, 5), round(hh, 5)],
+                "top_uv": project_pt((x, y, 1.007)),
+                "bot_uv": project_pt((x, y, -0.856)),
+            }
+            for x, y, ww, hh, _ in specs
+        ],
     }
 
 
-for part in ("bottom", "mid", "top"):
+for part in ("bottom", "mid", "top-deck", "blk-0", "blk-1", "blk-2", "blk-3", "blk-4", "blk-5"):
     key = f"nv-{part}"
     if key in artwork:
         meta = _native_layer(part)

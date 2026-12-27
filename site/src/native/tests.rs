@@ -640,85 +640,98 @@ fn spacebar_keys_press_react_to_keyboard_and_toggle_sound() {
 }
 
 #[test]
-fn nativeview_glass_stack_explodes_and_syncs_all_four_platform_buttons() {
-    use InteractionEvent::{PointerDown, PointerMove, PointerUp};
+fn nativeview_polarizing_lens_slides_across_quadrants_toggles_blocks_and_pulses_without_chrome() {
+    use InteractionEvent::{PointerCancel, PointerDown, PointerMove, PointerUp};
     for width in [390., 1080.] {
         let mut h = Harness::new(width);
         h.settle();
+        let stage_wrap = h
+            .app
+            .surface()
+            .store()
+            .parent(h.id("nativeview-toy"))
+            .unwrap();
+        h.laid_out_node(stage_wrap);
         h.visible("nativeview-toy");
-        h.visible("nativeview-stack");
-        assert_eq!(
-            h.aria_pressed("nativeview-stack"),
-            Some(AriaTriState::False)
-        );
-        // Platform buttons must be hidden from focus/AT while glass layers are stacked.
-        for id in [
+        h.visible("nativeview-lens");
+        for idx in 0..6 {
+            h.visible(&format!("nv-block-{idx}"));
+            assert_eq!(
+                h.aria_pressed(&format!("nv-block-{idx}")),
+                Some(AriaTriState::False)
+            );
+        }
+        // Zero HTML platform chrome and zero mounted shaders at calm museum rest.
+        for legacy in [
             "nv-btn-ios",
             "nv-btn-android",
             "nv-btn-windows",
             "nv-btn-web",
+            "nv-pulse-fx",
+            "nv-lens-fx",
         ] {
-            assert!(h.find(id).is_none(), "{id} must be hidden when stacked");
+            assert!(h.find(legacy).is_none(), "{legacy} must not exist at rest");
         }
+        assert_eq!(h.aria_pressed("nativeview-lens"), Some(AriaTriState::False));
 
-        // Drag upward to explode the 3 glass strata.
+        // Drag crystal lens toward NE (Material 3 quadrant).
         h.mouse(
-            "nativeview-stack",
+            "nativeview-lens",
             "nativeview-toy",
             PointerDown,
-            (0.5, 0.65),
+            (0.50, 0.45),
         );
-        for step in 1..=8 {
-            let y = 0.65 - step as f32 * 0.08;
-            h.mouse("nativeview-stack", "nativeview-toy", PointerMove, (0.5, y));
+        for step in 1..=6 {
+            let x = 0.50 + step as f32 * 0.03;
+            let y = 0.45 - step as f32 * 0.02;
+            h.mouse("nativeview-lens", "nativeview-toy", PointerMove, (x, y));
             h.app.surface_mut().tick(h.n * 16);
             h.commit();
         }
-        h.mouse("nativeview-stack", "nativeview-toy", PointerUp, (0.5, 0.01));
-        // Browser follow-up click right after pointerup must not collapse the exploded stack.
-        h.press("nativeview-stack");
+        h.mouse("nativeview-lens", "nativeview-toy", PointerUp, (0.68, 0.33));
+        // Synthetic click right after pointerup must not double-cycle.
+        h.press("nativeview-lens");
         h.settle();
-        assert_eq!(h.aria_pressed("nativeview-stack"), Some(AriaTriState::True));
-
-        let buttons = [
-            "nv-btn-ios",
-            "nv-btn-android",
-            "nv-btn-windows",
-            "nv-btn-web",
-        ];
-        for id in buttons {
-            h.visible(id);
-            assert!(h.opacity(id) > 0.9, "{id} should be visible when exploded");
-            assert_eq!(h.aria_pressed(id), Some(AriaTriState::False));
-        }
-
-        // Clicking one platform button toggles all four without collapsing the stack.
-        h.press("nv-btn-ios");
-        h.settle();
-        assert_eq!(h.aria_pressed("nativeview-stack"), Some(AriaTriState::True));
-        for id in buttons {
-            assert_eq!(
-                h.aria_pressed(id),
-                Some(AriaTriState::True),
-                "{id} must toggle in lockstep"
-            );
-        }
-        h.press("nv-btn-web");
-        h.settle();
-        for id in buttons {
-            assert_eq!(h.aria_pressed(id), Some(AriaTriState::False));
-        }
-
-        // Pressing the stack closes it cleanly back to rest.
-        h.press("nativeview-stack");
-        h.settle();
-        assert_eq!(
-            h.aria_pressed("nativeview-stack"),
-            Some(AriaTriState::False)
+        assert_eq!(h.aria_pressed("nativeview-lens"), Some(AriaTriState::True));
+        h.visible("nv-lens-fx");
+        assert!(
+            h.find("nv-pulse-fx").is_none(),
+            "pulse shader stays unmounted until a block is tapped"
         );
-        for id in buttons {
-            assert!(h.find(id).is_none(), "{id} must hide again after closing");
+
+        // PointerCancel mid-drag on a block releases cleanly without sticking.
+        h.mouse("nv-block-1", "nativeview-toy", PointerDown, (0.40, 0.35));
+        h.mouse("nv-block-1", "nativeview-toy", PointerMove, (0.48, 0.35));
+        h.mouse("nv-block-1", "nativeview-toy", PointerCancel, (0.48, 0.35));
+        h.settle();
+
+        // Tapping block 2 toggles it in lockstep AND fires the isolated vertical indigo pulse.
+        h.press("nv-block-2");
+        assert_eq!(h.aria_pressed("nv-block-2"), Some(AriaTriState::True));
+        assert_eq!(h.aria_pressed("nv-block-1"), Some(AriaTriState::False));
+        h.visible("nv-pulse-fx");
+        h.settle();
+        assert!(
+            h.find("nv-pulse-fx").is_none(),
+            "pulse shader unmounts once vertical signal finishes"
+        );
+
+        // Tapping block 2 again toggles it back off.
+        h.press("nv-block-2");
+        h.settle();
+        assert_eq!(h.aria_pressed("nv-block-2"), Some(AriaTriState::False));
+
+        // Cycling the lens via keyboard steps cleanly through remaining platforms back to rest.
+        for _ in 0..8 {
+            if h.aria_pressed("nativeview-lens") == Some(AriaTriState::False) {
+                break;
+            }
+            h.press("nativeview-lens");
+            h.settle();
         }
+        assert_eq!(h.aria_pressed("nativeview-lens"), Some(AriaTriState::False));
+        assert!(h.find("nv-lens-fx").is_none());
+        assert!(h.find("nv-pulse-fx").is_none());
         h.visible("tile-nativeview");
     }
 }

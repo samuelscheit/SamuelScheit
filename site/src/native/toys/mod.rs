@@ -101,14 +101,6 @@ impl Part {
     }
 }
 
-/// Active pointer gesture tracked by a toy stage.
-#[derive(Clone, Copy, Debug)]
-pub struct DragHand {
-    pub pointer: u32,
-    pub start: (f32, f32),
-    pub dragged: bool,
-}
-
 /// Surface-space logical pixel coordinates of a pointer event.
 ///
 /// Consistent across `PointerDown` (on a child hit target) and captured `PointerMove`/`PointerUp`
