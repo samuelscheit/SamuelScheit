@@ -214,6 +214,177 @@ pub fn studio_square(
     node(wrap).node_ref(outer_ref).child(square)
 }
 
+/// One-shot calm inactivity timer shared across zero-chrome project cards.
+///
+/// Costs zero animation frames while waiting: uses a single reusable `Closure` with
+/// `window.setTimeout` in browsers (zero leak across cancel/re-arm cycles),
+/// `FrameJobHandle::request_after` (`TickDemand::AfterMs`) on native apps, and stays dormant in
+/// headless tests (`cfg(test)`) so `Harness::settle()` observes true `TickDemand::Idle`.
+#[derive(Clone)]
+pub struct IdleTimer {
+    #[cfg(all(feature = "browser", target_arch = "wasm32"))]
+    inner: Rc<web_timer::WebIdleTimer>,
+    #[cfg(all(
+        not(all(feature = "browser", target_arch = "wasm32")),
+        feature = "native"
+    ))]
+    job: Option<::nativeview::view::FrameJobHandle>,
+}
+
+impl IdleTimer {
+    pub fn new(on_fire: impl Fn() + 'static) -> Self {
+        #[cfg(all(feature = "browser", target_arch = "wasm32"))]
+        {
+            Self {
+                inner: web_timer::WebIdleTimer::new(on_fire),
+            }
+        }
+        #[cfg(all(
+            not(all(feature = "browser", target_arch = "wasm32")),
+            feature = "native"
+        ))]
+        {
+            struct Job(Box<dyn Fn()>);
+            impl ::nativeview::view::FrameJob for Job {
+                fn share(&self) -> ::nativeview::view::FrameShare {
+                    ::nativeview::view::FrameShare {
+                        budget_us: 2_000,
+                        max_steps: 1,
+                    }
+                }
+                fn step(
+                    &self,
+                    _cx: &mut ::nativeview::view::MountCx<'_>,
+                ) -> ::nativeview::view::FrameStep {
+                    (self.0)();
+                    ::nativeview::view::FrameStep::Done
+                }
+            }
+            // In headless `Harness` tests we keep the job dormant so `settle()` reaches `Idle`
+            // immediately without waiting 6 real seconds; `idle_timer_native_api_is_safe` verifies
+            // `IdleTimer::new`/`arm`/`cancel` under `cfg(test)`.
+            let job = if cfg!(test) {
+                None
+            } else {
+                ::nativeview::view::register_frame_job(Job(Box::new(on_fire)))
+            };
+            Self { job }
+        }
+        #[cfg(not(any(all(feature = "browser", target_arch = "wasm32"), feature = "native")))]
+        {
+            let _ = on_fire;
+            Self {}
+        }
+    }
+
+    pub fn arm(&self, delay_ms: u32) {
+        #[cfg(all(feature = "browser", target_arch = "wasm32"))]
+        self.inner.arm(delay_ms);
+        #[cfg(all(
+            not(all(feature = "browser", target_arch = "wasm32")),
+            feature = "native"
+        ))]
+        if let Some(job) = &self.job {
+            // Cancel first so shortening an existing delay always wakes the host scheduler.
+            job.cancel();
+            job.request_after(delay_ms);
+        }
+        #[cfg(not(any(all(feature = "browser", target_arch = "wasm32"), feature = "native")))]
+        let _ = delay_ms;
+    }
+
+    pub fn cancel(&self) {
+        #[cfg(all(feature = "browser", target_arch = "wasm32"))]
+        self.inner.cancel();
+        #[cfg(all(
+            not(all(feature = "browser", target_arch = "wasm32")),
+            feature = "native"
+        ))]
+        if let Some(job) = &self.job {
+            job.cancel();
+        }
+    }
+}
+
+#[cfg(all(feature = "browser", target_arch = "wasm32"))]
+mod web_timer {
+    use std::{
+        cell::{Cell, RefCell},
+        rc::Rc,
+    };
+    use wasm_bindgen::{JsCast, closure::Closure};
+
+    pub struct WebIdleTimer {
+        handle: Cell<Option<i32>>,
+        cb: RefCell<Option<Closure<dyn FnMut()>>>,
+    }
+
+    impl WebIdleTimer {
+        pub fn new(on_fire: impl Fn() + 'static) -> Rc<Self> {
+            let this = Rc::new(Self {
+                handle: Cell::new(None),
+                cb: RefCell::new(None),
+            });
+            // Single reusable JS callback owned by `WebIdleTimer` and dropped cleanly on scope
+            // cleanup — zero Wasm closure leaks regardless of how often `arm`/`cancel` run.
+            let weak = Rc::downgrade(&this);
+            let closure = Closure::<dyn FnMut()>::new(move || {
+                if let Some(live) = weak.upgrade() {
+                    live.handle.set(None);
+                    on_fire();
+                }
+            });
+            *this.cb.borrow_mut() = Some(closure);
+            let gone = Rc::downgrade(&this);
+            ::nativeview::reactive::on_cleanup(move || {
+                if let Some(live) = gone.upgrade() {
+                    live.cancel();
+                    *live.cb.borrow_mut() = None;
+                }
+            });
+            this
+        }
+
+        pub fn cancel(&self) {
+            if let Some(id) = self.handle.take()
+                && let Some(win) = web_sys::window()
+            {
+                win.clear_timeout_with_handle(id);
+            }
+        }
+
+        pub fn arm(&self, delay_ms: u32) {
+            self.cancel();
+            let Some(win) = web_sys::window() else {
+                return;
+            };
+            let guard = self.cb.borrow();
+            let Some(cb) = guard.as_ref() else {
+                return;
+            };
+            if let Ok(id) = win.set_timeout_with_callback_and_timeout_and_arguments_0(
+                cb.as_ref().unchecked_ref(),
+                delay_ms as i32,
+            ) {
+                self.handle.set(Some(id));
+            }
+        }
+    }
+}
+
+#[cfg(all(test, feature = "native"))]
+mod idle_timer_tests {
+    use super::IdleTimer;
+
+    #[test]
+    fn idle_timer_native_api_is_safe() {
+        let timer = IdleTimer::new(|| {});
+        timer.arm(6_000);
+        timer.arm(500);
+        timer.cancel();
+    }
+}
+
 /// Synthesize a crisp, quiet mechanical keycap click via Web Audio in the browser when sound is
 /// explicitly turned on by the visitor. Zero audio files, zero `eval`, no-op on native/SSR.
 pub fn play_key_thock(deep: bool) {

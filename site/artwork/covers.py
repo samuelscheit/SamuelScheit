@@ -455,22 +455,41 @@ def _tenorm_radius(z):
     return stops[-1][1]
 
 
-def _fluted_drum(name, z_lo, z_hi, material):
-    """Build a solid, closed tapered fluted stone drum with subtle chamfered top/bottom rims."""
+def _fluted_drum(
+    name,
+    z_lo,
+    z_hi,
+    material,
+    carved_mat,
+    mortise_mat,
+    bronze_mat,
+    inlay_mat,
+    inscription=None,
+    capital_socket=False,
+):
+    """Build a solid tapered fluted Greek dry-masonry drum with carved anathyrosis top bed,
+    central bronze empolion dowel pin, and recessed BGB statute inlay (100% hidden below z_hi)."""
     flutes = 24
     n = flutes * 16
-    chamfer = 0.032
-    inset = 0.036
+    chamfer = 0.008
+    inset = 0.005
+    r_top = _tenorm_radius(z_hi) - inset
+    r_anath = r_top * 0.78
+    r_bed = r_top * 0.72
+    z_bed = z_hi - 0.058
+
     z_rings = [
-        (z_lo, _tenorm_radius(z_lo) - inset),
-        (z_lo + chamfer, _tenorm_radius(z_lo + chamfer)),
-        (z_lo + (z_hi - z_lo) * 0.5, _tenorm_radius((z_lo + z_hi) * 0.5)),
-        (z_hi - chamfer, _tenorm_radius(z_hi - chamfer)),
-        (z_hi, _tenorm_radius(z_hi) - inset),
+        (z_lo, _tenorm_radius(z_lo) - inset, 0.96),
+        (z_lo + chamfer, _tenorm_radius(z_lo + chamfer), 1.0),
+        (z_lo + (z_hi - z_lo) * 0.5, _tenorm_radius((z_lo + z_hi) * 0.5), 1.0),
+        (z_hi - chamfer, _tenorm_radius(z_hi - chamfer), 1.0),
+        (z_hi, r_top, 0.96),
     ]
     vs = []
     fs = []
-    for i, (z, r) in enumerate(z_rings):
+    mat_indices = []  # 0 = glazed vermilion exterior, 1 = raw matte carved stone bed
+
+    for i, (z, r, flute_scale) in enumerate(z_rings):
         for j in range(n):
             a = 2 * pi * j / n
             u = j % 16 / 16
@@ -479,7 +498,6 @@ def _fluted_drum(name, z_lo, z_hi, material):
                 if u < 0.1 or u > 0.9
                 else (0.5 - 0.5 * cos(2 * pi * (u - 0.1) / 0.8)) ** 0.595
             )
-            flute_scale = 0.72 if i in (0, len(z_rings) - 1) else 1.0
             rr0 = r - 0.115 * v * flute_scale
             vs.append((rr0 * cos(a), rr0 * sin(a), z))
             if i >= 1:
@@ -491,21 +509,100 @@ def _fluted_drum(name, z_lo, z_hi, material):
                         i * n + j,
                     )
                 )
-    # Close bottom and top fluted faces with center hubs so pulled drums show solid carved stone.
-    bot_hub = len(vs)
-    vs.append((0.0, 0.0, z_lo))
-    top_hub = len(vs)
-    vs.append((0.0, 0.0, z_hi))
+                mat_indices.append(0)
+
+    # Ring 5: smooth inner edge of raised anathyrosis contact band at z_hi
+    anath_ring = len(vs)
+    for j in range(n):
+        a = 2 * pi * j / n
+        vs.append((r_anath * cos(a), r_anath * sin(a), z_hi))
+
+    # Ring 6: chamfered inner shoulder descending into the recessed raw-stone bed
+    bed_ring = len(vs)
+    for j in range(n):
+        a = 2 * pi * j / n
+        vs.append((r_bed * cos(a), r_bed * sin(a), z_bed))
+
+    # Ring 7: subtle architectural chisel-dressed lathe step on the stone bed
+    lathe_ring = len(vs)
+    r_lathe = r_top * 0.58
+    for j in range(n):
+        a = 2 * pi * j / n
+        vs.append((r_lathe * cos(a), r_lathe * sin(a), z_bed - 0.008))
+
     top_ring = (len(z_rings) - 1) * n
     for j in range(n):
         jn = (j + 1) % n
+        # Raised outer anathyrosis band (glazed vermilion stone)
+        fs.append((top_ring + j, top_ring + jn, anath_ring + jn, anath_ring + j))
+        mat_indices.append(0)
+        # Beveled step down to raw carved bed
+        fs.append((anath_ring + j, anath_ring + jn, bed_ring + jn, bed_ring + j))
+        mat_indices.append(1)
+        # Outer flat raw carved bed
+        fs.append((bed_ring + j, bed_ring + jn, lathe_ring + jn, lathe_ring + j))
+        mat_indices.append(1)
+
+    # Close bottom face and center of top recessed bed
+    bot_hub = len(vs)
+    vs.append((0.0, 0.0, z_lo))
+    top_hub = len(vs)
+    vs.append((0.0, 0.0, z_bed - 0.008))
+    for j in range(n):
+        jn = (j + 1) % n
         fs.append((bot_hub, jn, j))
-        fs.append((top_hub, top_ring + j, top_ring + jn))
+        mat_indices.append(0)
+        fs.append((top_hub, lathe_ring + j, lathe_ring + jn))
+        mat_indices.append(1)
+
     ob = mesh(name, vs, fs)
     ob.data.materials.append(material)
-    for f in ob.data.polygons:
-        # Smooth the fluted walls; keep flat top/bottom stone faces crisp.
-        f.use_smooth = abs(f.normal.z) < 0.85
+    ob.data.materials.append(carved_mat)
+    for f, mi in zip(ob.data.polygons, mat_indices):
+        f.material_index = mi
+        # Smooth the fluted walls; keep flat anathyrosis & carved stone faces crisp.
+        f.use_smooth = mi == 0 and abs(f.normal.z) < 0.85
+
+    # Central Greek empolion: dark square mortise + antique bronze block + alignment polos pin.
+    # Strictly below z_hi - 0.008 so 100% invisible when stacked flush at rest!
+    z_floor = z_bed - 0.008
+    emp_w = 0.42 if capital_socket else 0.34
+    mortise = cube((0.0, 0.0, z_floor + 0.004), (emp_w + 0.06, emp_w + 0.06, 0.012), mortise_mat, 0.004)
+    mortise.rotation_euler = (0.0, 0.0, radians(24))
+    emp = plate((0.0, 0.0, z_floor + 0.014), emp_w, emp_w, 0.022, 0.036, bronze_mat, 0.008)
+    emp.rotation_euler = (0.0, 0.0, radians(24))
+    if capital_socket:
+        # Turned bronze capital seating ring (clear of the square plate corners) + center boss
+        edging(z_floor + 0.024, 0.72, 0.72, 0.355, 0.016, bronze_mat)
+        cylinder((0.0, 0.0, z_floor + 0.030), 0.112, 0.036, bronze_mat, 0.012, 64)
+    else:
+        cylinder((0.0, 0.0, z_floor + 0.032), 0.088, 0.044, bronze_mat, 0.014, 64)
+
+    # Incised / bronze-inlaid BGB statute reference on the camera-facing front crescent of the bed.
+    if inscription:
+        # Dark recessed shadow glyph slightly wider underneath + warm bronze inlay cleanly on top.
+        # Local (+0.26, -0.56) sits centered on the camera-facing front crescent of the stone bed;
+        # +26° Z-rotation aligns text horizontally across the viewer's screen.
+        for dy_z, size, extrude, bev, m in [
+            (z_floor + 0.006, 0.345, 0.006, 0.008, mortise_mat),
+            (z_floor + 0.014, 0.340, 0.009, 0.004, inlay_mat),
+        ]:
+            bpy.ops.object.text_add(location=(0.26, -0.56, dy_z))
+            t = bpy.context.object
+            t.data.body = inscription
+            t.data.align_x = "CENTER"
+            t.data.align_y = "CENTER"
+            t.data.space_character = 1.04
+            t.data.size = size
+            t.data.font = bpy.data.fonts.load(
+                "/System/Library/Fonts/Supplemental/Georgia Bold.ttf"
+            )
+            t.data.extrude = extrude
+            t.data.bevel_depth = bev
+            t.data.bevel_resolution = 3
+            t.data.materials.append(m)
+            t.rotation_euler = (0.0, 0.0, radians(26))
+
     return ob
 
 
@@ -518,15 +615,30 @@ def _tenorm_part(which):
     stone = mat("Vermilion enamel", "FE450F", 0.32, 0.08, 0, 1.47, 0.13)
     stone2 = mat("Paprika", "CB280C", 0.36, 0.1, 0, 1.49, 0.14)
     stone3 = mat("Terracotta", "FF5D22", 0.31, 0.1, 0, 1.45, 0.20)
+    carved = mat("Carved terracotta", "C92F0E", 0.62, 0.04, 0, 1.47, 0.03)
+    mortise = mat("Recessed shadow", "7A1806", 0.72, 0.04, 0, 1.45, 0.0)
+    bronze = mat("Antique bronze", "D99A4A", 0.27, 0.88, 0, 1.45, 0.18)
+    inlay = mat("Bronze inlay", "F0B462", 0.30, 0.78, 0, 1.45, 0.15)
     drums = {
-        "base": (-2.95, -1.94, stone),
-        "drum-1": (-1.92, -0.92, stone),
-        "drum-2": (-0.90, 0.10, stone),
-        "drum-3": (0.12, 1.00, stone),
+        "base": (-2.95, -1.97, "§ 935", False),
+        "drum-1": (-1.97, -1.00, "§ 929", False),
+        "drum-2": (-1.00, -0.03, "§ 932", False),
+        "drum-3": (-0.03, 0.94, "§ 985", True),
     }
     if which in drums:
-        z0, z1, m = drums[which]
-        _fluted_drum(f"Tenorm_{which}", z0, z1, m)
+        z0, z1, inscription, cap_sock = drums[which]
+        _fluted_drum(
+            f"Tenorm_{which}",
+            z0,
+            z1,
+            stone,
+            carved,
+            mortise,
+            bronze,
+            inlay,
+            inscription=inscription,
+            capital_socket=cap_sock,
+        )
     elif which == "capital":
         for z, r, h, b, m in [
             (0.98, 1.26, 0.12, 0.047, stone),
@@ -556,20 +668,42 @@ def _tenorm_part(which):
     parent = bpy.data.objects.new("lean", None)
     scene.collection.objects.link(parent)
     for item in list(scene.objects):
-        if item.type in {"MESH", "FONT"}:
+        if item.type in {"MESH", "CURVE", "FONT"}:
             item.parent = parent
     parent.rotation_euler = (radians(-4), radians(10), radians(-8))
     parent.location = v
     bpy.context.view_layer.update()
     mw = parent.matrix_world
+    rot3 = mw.to_3x3()
+    # True joint-plane camera-tangent vector: lies strictly inside the flat z_local = const
+    # stone joint AND perpendicular to the camera ray (zero depth drift, exact z-order!).
+    axis_n = (rot3 @ Vector((0, 0, 1))).normalized()
+    cam_fwd = (Vector((0, 0, 0.07)) - Vector((5, -9, 4.6))).normalized()
+    slide_world = axis_n.cross(cam_fwd).normalized()
+    if slide_world.x < 0:
+        slide_world = -slide_world
+    depth_world = axis_n.cross(slide_world).normalized()
+
     p0 = project_pt(mw @ Vector((0, 0, 0)))
-    px = project_pt(mw @ Vector((1, 0, 0)))
+    ps = project_pt((mw @ Vector((0, 0, 0))) + slide_world)
+    pd = project_pt((mw @ Vector((0, 0, 0))) + depth_world)
     pz = project_pt(mw @ Vector((0, 0, 1)))
-    cap_pivot = project_pt(mw @ Vector((0, 0, 1.00)))
+    joint_zs = [-1.97, -1.00, -0.03, 0.94]
+    body_zs = [-1.485, -0.515, 0.455, 1.78]
+    slide_len = ((ps[0] - p0[0]) ** 2 + (ps[1] - p0[1]) ** 2) ** 0.5
+    depth_len = ((pd[0] - p0[0]) ** 2 + (pd[1] - p0[1]) ** 2) ** 0.5
     return {
-        "pull_axis": [round(px[0] - p0[0], 5), round(px[1] - p0[1], 5)],
+        "slide_axis": [
+            round((ps[0] - p0[0]) / slide_len, 5),
+            round((ps[1] - p0[1]) / slide_len, 5),
+        ],
+        "slide_unit": round(slide_len, 5),
+        "depth_unit": round(depth_len, 5),
         "up_axis": [round(pz[0] - p0[0], 5), round(pz[1] - p0[1], 5)],
-        "capital_pivot": cap_pivot,
+        "joint_centers": [project_pt(mw @ Vector((0, 0, z))) for z in joint_zs],
+        "joint_radii": [round(_tenorm_radius(z) * slide_len, 5) for z in joint_zs],
+        "joint_ry": [round(_tenorm_radius(z) * depth_len, 5) for z in joint_zs],
+        "body_centers": [project_pt(mw @ Vector((0, 0, z))) for z in body_zs],
     }
 
 

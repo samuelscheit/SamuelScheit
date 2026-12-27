@@ -127,32 +127,44 @@ impl Harness {
             .try_row::<Visual>(node)
             .map_or(1., |v| v.opacity())
     }
-    /// One mouse event on `target`, `at` of the way across the box of `within`.
-    fn mouse(&mut self, target: &str, within: &str, kind: InteractionEvent, at: (f32, f32)) {
+    /// One mouse event on `target`, `at` of the way across the box of `within`, returning whether
+    /// any listener handled it.
+    fn try_mouse(
+        &mut self,
+        target: &str,
+        within: &str,
+        kind: InteractionEvent,
+        at: (f32, f32),
+    ) -> bool {
         let (target, r) = (
             self.id(target),
             self.backend.layout_of(self.id(within)).unwrap(),
         );
-        self.event(|b, timestamp| {
-            b.push_pointer(PointerEventInput {
-                surface: SurfaceId::ROOT,
-                node: target,
-                timestamp,
-                event: kind,
-                x: r.x + at.0 * r.width,
-                y: r.y + at.1 * r.height,
-                pointer_id: 1,
-                buttons: 1,
-                pointer_type: 0,
-                primary: true,
-                flags: Default::default(),
-                norm: Some(at),
-            });
+        let mut b = EventBatchBuf::new();
+        b.push_pointer(PointerEventInput {
+            surface: SurfaceId::ROOT,
+            node: target,
+            timestamp: TimestampUs(self.n * 16000),
+            event: kind,
+            x: r.x + at.0 * r.width,
+            y: r.y + at.1 * r.height,
+            pointer_id: 1,
+            buttons: 1,
+            pointer_type: 0,
+            primary: true,
+            flags: Default::default(),
+            norm: Some(at),
         });
+        let handled = self.app.dispatch_events(b.as_validated());
+        self.commit();
+        handled
     }
-    /// Reports the box of `id` as a host does after layout.
-    fn laid_out(&mut self, id: &str) {
-        let node = self.id(id);
+    /// One mouse event on `target`, `at` of the way across the box of `within`.
+    fn mouse(&mut self, target: &str, within: &str, kind: InteractionEvent, at: (f32, f32)) {
+        assert!(self.try_mouse(target, within, kind, at));
+    }
+    /// Reports the box of `node` as a host does after layout.
+    fn laid_out_node(&mut self, node: NodeId) {
         let r = self.backend.layout_of(node).unwrap();
         self.event(|b, timestamp| {
             b.push_layout(LayoutEventInput {
@@ -165,6 +177,10 @@ impl Harness {
                 height: r.height,
             });
         });
+    }
+    /// Reports the box of `id` as a host does after layout.
+    fn laid_out(&mut self, id: &str) {
+        self.laid_out_node(self.id(id));
     }
     /// Runs frames until nothing asks for another one, and returns how many it took.
     fn settle(&mut self) -> u32 {
@@ -739,11 +755,13 @@ fn respond_icon_pops_and_merges_multi_app_bubbles() {
 }
 
 #[test]
-fn tenorm_column_resists_partial_pull_collapses_past_threshold_and_rebuilds() {
-    use InteractionEvent::{PointerDown, PointerMove, PointerUp};
+fn tenorm_column_balances_cantilevers_topples_past_fulcrum_and_reassembles_without_chrome() {
+    use InteractionEvent::{PointerCancel, PointerDown, PointerMove, PointerUp};
     for width in [390., 1080.] {
         let mut h = Harness::new(width);
         h.settle();
+        let stage_wrap = h.app.surface().store().parent(h.id("tenorm-toy")).unwrap();
+        h.laid_out_node(stage_wrap);
         for id in [
             "tenorm-toy",
             "tenorm-drum-1",
@@ -753,39 +771,82 @@ fn tenorm_column_resists_partial_pull_collapses_past_threshold_and_rebuilds() {
             h.visible(id);
         }
         assert!(
-            h.find("tenorm-rebuild").is_none(),
-            "rebuild button must be hidden while column stands"
+            h.find("tenorm-capital").is_none(),
+            "capital reset target must stay hidden at museum rest"
+        );
+        assert!(
+            h.find("tenorm-back-fx").is_none(),
+            "back shadow shader must stay unmounted at museum rest"
+        );
+        assert!(
+            h.find("tenorm-dust-fx").is_none(),
+            "dust shader must stay unmounted at museum rest"
         );
 
-        // Partial pull snaps back without collapsing.
-        h.mouse("tenorm-drum-2", "tenorm-toy", PointerDown, (0.5, 0.55));
-        h.mouse("tenorm-drum-2", "tenorm-toy", PointerMove, (0.56, 0.58));
-        h.mouse("tenorm-drum-2", "tenorm-toy", PointerUp, (0.56, 0.58));
+        // Balanced partial pull on drum-1 holds equilibrium and exposes base shadow + capital reset.
+        h.mouse("tenorm-drum-1", "tenorm-toy", PointerDown, (0.5, 0.72));
+        h.mouse("tenorm-drum-1", "tenorm-toy", PointerMove, (0.62, 0.745));
+        h.mouse("tenorm-drum-1", "tenorm-toy", PointerUp, (0.62, 0.745));
+        // Synthetic click right after pointerup must not double-trigger a tap step.
+        h.press("tenorm-drum-1");
         h.settle();
-        assert!(h.find("tenorm-rebuild").is_none());
+        assert_eq!(h.aria_pressed("tenorm-drum-1"), Some(AriaTriState::True));
+        h.visible("tenorm-capital");
+        h.visible("tenorm-back-fx");
+        assert!(
+            h.find("tenorm-dust-fx").is_none(),
+            "dust shader must unmount once dust settles"
+        );
 
-        // Pulling past threshold removes the fact drum and collapses the column.
-        h.mouse("tenorm-drum-2", "tenorm-toy", PointerDown, (0.5, 0.55));
+        // PointerCancel mid-drag releases cleanly without getting stuck.
+        h.mouse("tenorm-drum-2", "tenorm-toy", PointerDown, (0.5, 0.56));
+        h.mouse("tenorm-drum-2", "tenorm-toy", PointerMove, (0.56, 0.57));
+        h.mouse("tenorm-drum-2", "tenorm-toy", PointerCancel, (0.56, 0.57));
+        h.settle();
+
+        // Pulling drum-1 past equilibrium topples the whole column onto the floor.
+        h.mouse("tenorm-drum-1", "tenorm-toy", PointerDown, (0.62, 0.745));
         for step in 1..=6 {
-            let x = 0.5 + step as f32 * 0.06;
-            let y = 0.55 + step as f32 * 0.03;
-            h.mouse("tenorm-drum-2", "tenorm-toy", PointerMove, (x, y));
+            let x = 0.62 + step as f32 * 0.045;
+            let y = 0.745 + step as f32 * 0.009;
+            h.mouse("tenorm-drum-1", "tenorm-toy", PointerMove, (x, y));
             h.app.surface_mut().tick(h.n * 16);
             h.commit();
         }
-        h.mouse("tenorm-drum-2", "tenorm-toy", PointerUp, (0.86, 0.73));
-        // Browser follow-up click right after pointerup must not immediately rebuild it.
-        h.press("tenorm-drum-2");
+        h.mouse("tenorm-drum-1", "tenorm-toy", PointerUp, (0.89, 0.799));
+        h.press("tenorm-drum-1");
+        h.settle();
+        // Verify genuine collapse: drum-2 fell and now carries the rebuild ARIA label.
+        let drum2_label = h
+            .app
+            .surface()
+            .store()
+            .try_row::<Accessibility>(h.id("tenorm-drum-2"))
+            .map(|a| a.label().to_owned());
+        assert_eq!(drum2_label.as_deref(), Some("Rebuild Tenorm column"));
+        h.visible("tenorm-capital");
+        h.visible("tenorm-back-fx");
+
+        // Tapping the fallen `§` capital reassembles the column bottom-to-top back to museum rest.
+        // A stray mouse-down + drag-off on the capital or a fallen drum must never brick drags.
+        assert!(!h.try_mouse("tenorm-capital", "tenorm-toy", PointerDown, (0.55, 0.70)));
+        h.mouse("tenorm-drum-2", "tenorm-toy", PointerDown, (0.50, 0.80));
+        h.press("tenorm-capital");
+        h.settle();
+        assert_eq!(h.aria_pressed("tenorm-drum-1"), Some(AriaTriState::False));
+        assert!(h.find("tenorm-capital").is_none());
+        assert!(h.find("tenorm-back-fx").is_none());
+        assert!(h.find("tenorm-dust-fx").is_none());
+
+        // Subsequent drum drag after a stray capital pointer-down still works cleanly.
+        h.mouse("tenorm-drum-2", "tenorm-toy", PointerDown, (0.5, 0.56));
+        h.mouse("tenorm-drum-2", "tenorm-toy", PointerMove, (0.62, 0.585));
+        h.mouse("tenorm-drum-2", "tenorm-toy", PointerUp, (0.62, 0.585));
         h.settle();
         assert_eq!(h.aria_pressed("tenorm-drum-2"), Some(AriaTriState::True));
-        h.visible("tenorm-rebuild");
-        assert!(h.opacity("tenorm-rebuild") > 0.99);
-
-        // Rebuild button restores the intact column cleanly and hides itself again.
-        h.press("tenorm-rebuild");
+        h.press("tenorm-capital");
         h.settle();
-        assert_eq!(h.aria_pressed("tenorm-drum-2"), Some(AriaTriState::False));
-        assert!(h.find("tenorm-rebuild").is_none());
+        assert!(h.find("tenorm-capital").is_none());
         h.visible("tile-tenorm");
     }
 }
