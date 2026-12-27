@@ -12,6 +12,7 @@ mod occasion;
 mod projects;
 mod reader;
 mod stats;
+mod toys;
 use crate::{catalog::*, screen::*};
 use kit::*;
 use nativeview::{

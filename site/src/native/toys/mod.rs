@@ -1,0 +1,347 @@
+//! Interactive 3D project-card objects (Spacebar, NativeView, Respond, Tenorm).
+//!
+//! Each object composites tightly-cropped Blender Cycles renders from `site/artwork/parts.json`
+//! inside a responsive square studio frame so the resting pose matches the cover art identically
+//! on desktop tiles, compact phone tiles, and story hero posters, while letting pointer and
+//! keyboard interactions drive real spring physics.
+
+pub mod nativeview;
+pub mod respond;
+pub mod spacebar;
+pub mod tenorm;
+
+use super::*;
+use ::nativeview::{
+    abi::Dimension,
+    interop::traits::{ReducedMotion, use_trait},
+    modules::media_fit::ImageFit,
+    reactive::untrack,
+    tables::tables::PointerEvents,
+    view::{EventCx, NodeRef},
+};
+
+/// A press that moves less than this distance (in logical pixels) counts as a click/tap.
+pub const DRAG_FROM: f32 = 5.;
+
+/// Hosts report a synthetic click shortly after `PointerUp`; ignore it so clicks don't double-fire.
+pub const CLICK_AFTER_UP_US: u64 = 300_000;
+
+/// Whether the user asked for reduced motion.
+pub fn calm() -> bool {
+    untrack(use_trait::<ReducedMotion>)
+}
+
+/// Covers the full bounds of its positioned parent.
+pub fn fill() -> TypedStyle {
+    TypedStyle::new()
+        .position_absolute()
+        .inset_top_px(0.)
+        .inset_right_px(0.)
+        .inset_bottom_px(0.)
+        .inset_left_px(0.)
+}
+
+/// Where an interactive project object is mounted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Placement {
+    /// Overlaid on a homepage project card (clicks outside hit targets still open the story).
+    Card,
+    /// Mounted inside the story page's hero poster frame.
+    Hero,
+}
+
+/// Tightly cropped Blender part placed in normalized `[0..1]` studio-frame coordinates.
+#[derive(Clone, Copy, Debug)]
+pub struct Part {
+    pub path: &'static str,
+    pub left: f32,
+    pub top: f32,
+    pub width: f32,
+    pub height: f32,
+}
+
+impl Part {
+    pub const fn new(path: &'static str, left: f32, top: f32, width: f32, height: f32) -> Self {
+        Self {
+            path,
+            left,
+            top,
+            width,
+            height,
+        }
+    }
+
+    /// Percentage box inside the square studio frame.
+    pub fn box_style(&self) -> TypedStyle {
+        TypedStyle::new()
+            .position_absolute()
+            .inset_left(Dimension::Percent(self.left * 100.))
+            .inset_top(Dimension::Percent(self.top * 100.))
+            .width_pct(self.width * 100.)
+            .height_pct(self.height * 100.)
+            .pointer_events(PointerEvents::None)
+    }
+
+    /// Static non-moving image of this part.
+    pub fn static_image(&self) -> ::nativeview::view::LeafNode {
+        image(self.path, "", self.box_style(), ImageFit::Fill)
+    }
+
+    /// Image filling an animated wrapper positioned at `self.box_style()`.
+    pub fn layer_image(&self) -> ::nativeview::view::LeafNode {
+        image(
+            self.path,
+            "",
+            fill()
+                .width_pct(100.)
+                .height_pct(100.)
+                .pointer_events(PointerEvents::None),
+            ImageFit::Fill,
+        )
+    }
+}
+
+/// Active pointer gesture tracked by a toy stage.
+#[derive(Clone, Copy, Debug)]
+pub struct DragHand {
+    pub pointer: u32,
+    pub start: (f32, f32),
+    pub dragged: bool,
+}
+
+/// Surface-space logical pixel coordinates of a pointer event.
+///
+/// Consistent across `PointerDown` (on a child hit target) and captured `PointerMove`/`PointerUp`
+/// (on the capturing ancestor), with no dependency on layout-event timing.
+pub fn pointer_xy(cx: &EventCx<'_, ::nativeview::store::ValidatedEvent<'_>>) -> (f32, f32) {
+    (cx.event().x(), cx.event().y())
+}
+
+/// Deduplicates a synthetic `Press` that arrives right after `PointerUp`.
+pub fn is_recent_pointer_up(up_at: Option<u64>, now: u64) -> bool {
+    up_at.is_some_and(|up| now.saturating_sub(up) < CLICK_AFTER_UP_US)
+}
+
+/// Wraps a homepage `card` link with an interactive `stage` layer placed directly above it.
+///
+/// The `stage` keeps `pointer_events: none` on empty space so clicking anywhere on the card
+/// outside the 3D object still navigates to the project story.
+pub fn card_stage(card: Node, place: TypedStyle, stage: Node) -> Node {
+    node(place.position_relative()).children((card, stage))
+}
+
+/// Active studio square side length in logical pixels (`min(width, height)`), matching
+/// `ImageFit::Contain` for a `1:1` render.
+pub fn studio_side(rect: Option<::nativeview::engine::LayoutRect>, fallback: f32) -> f32 {
+    rect.filter(|r| r.width > 0. && r.height > 0.)
+        .map_or(fallback, |r| r.width.min(r.height).max(1.))
+}
+
+/// Wrapper style for a toy stage overlay (`Card` sits above the tile link; `Hero` centers inside
+/// the story poster frame).
+pub fn stage_wrapper(placement: Placement) -> TypedStyle {
+    match placement {
+        Placement::Card => fill().pointer_events(PointerEvents::None).z_index(4),
+        Placement::Hero => fill()
+            .display(Display::Flex)
+            .align_items(FlexAlign::Center)
+            .justify_content(FlexJustify::Center)
+            .pointer_events(PointerEvents::None),
+    }
+}
+
+/// Builds the exact `1:1` contained square style inside a parent whose box is measured by
+/// `outer_rect`.
+///
+/// On web (`web_shell == true`), CSS container query units (`min(100cqw, 100cqh)`) produce a
+/// pixel-exact square on SSR Frame 0 with zero layout shift on hydration; on native hosts, Taffy
+/// sizes the square from `outer_rect`.
+pub fn square_node(
+    outer_rect: ::nativeview::reactive::ReadSignal<Option<::nativeview::engine::LayoutRect>>,
+    web_shell: bool,
+    child: impl View + 'static,
+) -> Node {
+    if web_shell {
+        node(
+            TypedStyle::new()
+                .position_relative()
+                .width(Dimension::Cqw(100.))
+                .max_width(Dimension::Cqh(100.))
+                .height(Dimension::Cqh(100.))
+                .max_height(Dimension::Cqw(100.))
+                .pointer_events(PointerEvents::None),
+        )
+        .child(child)
+    } else {
+        Node::new()
+            .style(move || {
+                let base = TypedStyle::new()
+                    .position_relative()
+                    .pointer_events(PointerEvents::None);
+                if let Some(r) = outer_rect.get()
+                    && r.width > 0.
+                    && r.height > 0.
+                {
+                    let side = r.width.min(r.height);
+                    base.width_px(side).height_px(side)
+                } else {
+                    base.height_pct(100.).aspect_ratio(1.).max_width_pct(100.)
+                }
+            })
+            .child(child)
+    }
+}
+
+/// Square `1:1` studio container centered inside `outer`, guaranteed to match `ImageFit::Contain`
+/// for a 1080×1080 render across every desktop, tablet, and phone aspect ratio.
+pub fn studio_square(
+    outer: TypedStyle,
+    outer_ref: NodeRef,
+    outer_rect: ::nativeview::reactive::ReadSignal<Option<::nativeview::engine::LayoutRect>>,
+    web_shell: bool,
+    test_id: &'static str,
+    inner: Node,
+) -> Node {
+    let square = square_node(outer_rect, web_shell, inner).test_id(test_id);
+    let mut wrap = outer
+        .display(Display::Flex)
+        .align_items(FlexAlign::Center)
+        .justify_content(FlexJustify::Center)
+        .pointer_events(PointerEvents::None);
+    if web_shell {
+        wrap = wrap.container_size();
+    }
+    node(wrap).node_ref(outer_ref).child(square)
+}
+
+/// Synthesize a crisp, quiet mechanical keycap click via Web Audio in the browser when sound is
+/// explicitly turned on by the visitor. Zero audio files, zero `eval`, no-op on native/SSR.
+pub fn play_key_thock(deep: bool) {
+    #[cfg(all(feature = "browser", target_arch = "wasm32"))]
+    web_audio::thock(deep);
+    #[cfg(not(all(feature = "browser", target_arch = "wasm32")))]
+    let _ = deep;
+}
+
+#[cfg(all(feature = "browser", target_arch = "wasm32"))]
+mod web_audio {
+    use js_sys::{Array, Function, Reflect};
+    use std::cell::RefCell;
+    use wasm_bindgen::{JsValue, closure::Closure};
+
+    thread_local! {
+        static CTX: RefCell<Option<JsValue>> = const { RefCell::new(None) };
+    }
+
+    fn state_str(ctx: &JsValue) -> Option<String> {
+        Reflect::get(ctx, &JsValue::from_str("state"))
+            .ok()
+            .and_then(|v| v.as_string())
+    }
+
+    fn get_or_create_ctx() -> Option<JsValue> {
+        CTX.with(|slot| {
+            if let Some(existing) = slot.borrow().as_ref()
+                && state_str(existing).as_deref() != Some("closed")
+            {
+                return Some(existing.clone());
+            }
+            let win = web_sys::window()?;
+            let ctor = Reflect::get(&win, &JsValue::from_str("AudioContext"))
+                .ok()
+                .filter(|v| v.is_function())
+                .or_else(|| {
+                    Reflect::get(&win, &JsValue::from_str("webkitAudioContext"))
+                        .ok()
+                        .filter(|v| v.is_function())
+                })?;
+            let ctor_fn = Function::from(ctor);
+            let ctx = Reflect::construct(&ctor_fn, &Array::new()).ok()?;
+            *slot.borrow_mut() = Some(ctx.clone());
+            Some(ctx)
+        })
+    }
+
+    fn call(target: &JsValue, method: &str, args: &[JsValue]) -> Option<JsValue> {
+        let f = Reflect::get(target, &JsValue::from_str(method)).ok()?;
+        let func = Function::from(f);
+        let arr = Array::new();
+        for a in args {
+            arr.push(a);
+        }
+        Reflect::apply(&func, target, &arr).ok()
+    }
+
+    fn schedule_click(ctx: &JsValue, deep: bool) {
+        let now = Reflect::get(ctx, &JsValue::from_str("currentTime"))
+            .ok()
+            .and_then(|v| v.as_f64())
+            .unwrap_or(0.);
+        let Some(osc) = call(ctx, "createOscillator", &[]) else {
+            return;
+        };
+        let Some(gain) = call(ctx, "createGain", &[]) else {
+            return;
+        };
+        let Some(dest) = Reflect::get(ctx, &JsValue::from_str("destination")).ok() else {
+            return;
+        };
+
+        let _ = Reflect::set(
+            &osc,
+            &JsValue::from_str("type"),
+            &JsValue::from_str(if deep { "triangle" } else { "sine" }),
+        );
+        if let Ok(freq) = Reflect::get(&osc, &JsValue::from_str("frequency")) {
+            let (f0, f1) = if deep { (185., 66.) } else { (340., 135.) };
+            let _ = call(
+                &freq,
+                "setValueAtTime",
+                &[JsValue::from_f64(f0), JsValue::from_f64(now)],
+            );
+            let _ = call(
+                &freq,
+                "exponentialRampToValueAtTime",
+                &[JsValue::from_f64(f1), JsValue::from_f64(now + 0.036)],
+            );
+        }
+        if let Ok(g) = Reflect::get(&gain, &JsValue::from_str("gain")) {
+            let peak = if deep { 0.14 } else { 0.10 };
+            let _ = call(
+                &g,
+                "setValueAtTime",
+                &[JsValue::from_f64(0.0001), JsValue::from_f64(now)],
+            );
+            let _ = call(
+                &g,
+                "exponentialRampToValueAtTime",
+                &[JsValue::from_f64(peak), JsValue::from_f64(now + 0.003)],
+            );
+            let _ = call(
+                &g,
+                "exponentialRampToValueAtTime",
+                &[JsValue::from_f64(0.0001), JsValue::from_f64(now + 0.044)],
+            );
+        }
+        let _ = call(&osc, "connect", std::slice::from_ref(&gain));
+        let _ = call(&gain, "connect", &[dest]);
+        let _ = call(&osc, "start", &[JsValue::from_f64(now)]);
+        let _ = call(&osc, "stop", &[JsValue::from_f64(now + 0.05)]);
+    }
+
+    pub fn thock(deep: bool) {
+        let Some(ctx) = get_or_create_ctx() else {
+            return;
+        };
+        if state_str(&ctx).as_deref() == Some("running") {
+            schedule_click(&ctx, deep);
+            return;
+        }
+        if let Some(promise) = call(&ctx, "resume", &[]) {
+            let ctx_res = ctx.clone();
+            let on_ok = Closure::once_into_js(move |_: JsValue| schedule_click(&ctx_res, deep));
+            let on_err = Closure::once_into_js(move |_: JsValue| {});
+            let _ = call(&promise, "then", &[on_ok, on_err]);
+        }
+    }
+}

@@ -90,6 +90,11 @@ impl Sky {
         }
     }
 
+    /// True while a full-page occasion overlay (e.g. New Year's Day lead pour) is open.
+    pub fn overlay_open(&self) -> bool {
+        self.lead.with(Option::is_some)
+    }
+
     fn is_empty(self) -> bool {
         self.firework.with(Option::is_none) && self.lead.with(Option::is_none)
     }

@@ -4,13 +4,15 @@ mod pass;
 mod stamps;
 mod strap;
 
-use super::*;
+use super::{
+    toys::{DRAG_FROM, calm, fill, is_recent_pointer_up},
+    *,
+};
 use nativeview::{
     abi::{Dimension, InteractionEvent},
-    interop::traits::{ReducedMotion, use_trait},
     modules::media_fit::ImageFit,
     physics::{Tether, TetherPose, TetherSpec},
-    reactive::{Memo, untrack},
+    reactive::Memo,
     tables::{
         TouchAction,
         paint::GradientStop,
@@ -35,10 +37,6 @@ const SLOT_X: f32 = 0.755;
 const SLOT_Y: f32 = 13.;
 const PHONE_SCALE: f32 = 0.714;
 const PHONE_BELOW: f32 = 300.;
-/// A press that moves less than this turns the badge over instead of dragging it.
-const DRAG_FROM: f32 = 5.;
-/// The click a host reports for a pointer that just went up comes within this time.
-const CLICK_AFTER_UP_US: u64 = 300_000;
 
 fn spec() -> TetherSpec {
     TetherSpec::new(63., 740. * SCALE, 1118. * SCALE)
@@ -195,8 +193,7 @@ impl Lanyard {
 
     /// A press without a pointer: the keyboard, or an assistive technology.
     fn press(&self, now: u64) {
-        let clicked = |up: u64| now.saturating_sub(up) < CLICK_AFTER_UP_US;
-        if !self.up_at.take().is_some_and(clicked) {
+        if !is_recent_pointer_up(self.up_at.take(), now) {
             self.turn();
         }
     }
@@ -216,19 +213,6 @@ impl Lanyard {
             self.turn();
         }
     }
-}
-
-fn calm() -> bool {
-    untrack(use_trait::<ReducedMotion>)
-}
-
-fn fill() -> TypedStyle {
-    TypedStyle::new()
-        .position_absolute()
-        .inset_top_px(0.)
-        .inset_right_px(0.)
-        .inset_bottom_px(0.)
-        .inset_left_px(0.)
 }
 
 impl Ui {

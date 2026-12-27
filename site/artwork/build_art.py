@@ -24,6 +24,26 @@ COVERS = [
     ("birthday", "birthday-problem", 810),
     ("badge", "myrodex-badge", 1160),
     ("badge-back", "myrodex-badge-back", 1160),
+    # Interactive split parts (cropped tightly to alpha bounds by covers.py)
+    ("space-top-bases", "space-top-bases", 1080),
+    ("space-esc", "space-esc", 1080),
+    ("space-dots", "space-dots", 1080),
+    ("space-arrow", "space-arrow", 1080),
+    ("space-bar-base", "space-bar-base", 1080),
+    ("space-bar", "space-bar", 1080),
+    ("space-cat", "space-cat", 1080),
+    ("space-cat-blink", "space-cat-blink", 1080),
+    ("space-cat-perk", "space-cat-perk", 1080),
+    ("nv-bottom", "nv-bottom", 1080),
+    ("nv-mid", "nv-mid", 1080),
+    ("nv-top", "nv-top", 1080),
+    ("respond-body", "respond-body", 1080),
+    ("respond-badge", "respond-badge", 1080),
+    ("tenorm-base", "tenorm-base", 1080),
+    ("tenorm-drum-1", "tenorm-drum-1", 1080),
+    ("tenorm-drum-2", "tenorm-drum-2", 1080),
+    ("tenorm-drum-3", "tenorm-drum-3", 1080),
+    ("tenorm-capital", "tenorm-capital", 1080),
 ]
 
 DEFAULT_BLENDER = "/Applications/Blender.app/Contents/MacOS/Blender"

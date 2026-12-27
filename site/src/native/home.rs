@@ -8,7 +8,7 @@ use nativeview::{
         layout_ext::{GridTrack, GridTrackUnit},
         media::MediaQuery,
         paint::GradientStop,
-        tables::{AlignSelf, BoxShadow, TextAlign},
+        tables::{AlignSelf, TextAlign},
     },
 };
 
@@ -17,16 +17,6 @@ fn tile_place(span: u16) -> TypedStyle {
     col(0.)
         .grid_column_span(span)
         .at_with(MediaQuery::max_width(640), |m| m.grid_column_span(12))
-}
-fn cover_box_shadow(color: Color, inset: bool, oy: f32, blur: f32, spread: f32) -> BoxShadow {
-    BoxShadow {
-        offset_x: 0.,
-        offset_y: oy,
-        blur_radius: blur,
-        spread_radius: spread,
-        color: color.into(),
-        inset,
-    }
 }
 
 impl Ui {
@@ -313,7 +303,7 @@ impl Ui {
         let compact_h = if large { 252. } else { 212. };
 
         // Per-project palette, multi-stop gradient, pattern, and artwork placement from 0cc751f/covers.css
-        let (ink, arrow_hover_ink, bg_style, pat_style, art_style) = match id {
+        let (ink, arrow_hover_ink, bg_style, pat_style) = match id {
             "tenorm" => {
                 let ink = rgb(0x572414);
                 let bg = TypedStyle::new().bg(rgb(0xffebdc)).linear_gradient(
@@ -332,17 +322,7 @@ impl Ui {
                     .pointer_events(nativeview::tables::tables::PointerEvents::None)
                     .pattern_stripes(45., 9., 1., rgba(0xec7640, 24))
                     .mask_fade(145., 0.40, 1.0);
-                let art = col(0.)
-                    .position_absolute()
-                    .width_pct(69.)
-                    .height_pct(90.)
-                    .inset_right(Dimension::Percent(-7.))
-                    .inset_top(Dimension::Percent(15.))
-                    .at_with(MediaQuery::compact(), |m| {
-                        m.width_pct(66.).inset_top(Dimension::Percent(18.))
-                    })
-                    .drop_shadow(-12., 22., 18., rgba(0xaf4012, 41));
-                (ink, rgb(0xffffff), bg, pat, art)
+                (ink, rgb(0xffffff), bg, pat)
             }
             "myrodex" => {
                 let ink = rgb(0xffffff);
@@ -363,17 +343,7 @@ impl Ui {
                     .pointer_events(nativeview::tables::tables::PointerEvents::None)
                     .pattern_dots(14., 0.9, rgba(0xffffff, 85))
                     .mask_fade(145., 0.20, 1.0);
-                let art = col(0.)
-                    .position_absolute()
-                    .width_pct(70.)
-                    .height_pct(112.)
-                    .inset_right(Dimension::Percent(-7.))
-                    .inset_top(Dimension::Percent(-11.))
-                    .at_with(MediaQuery::compact(), |m| m.width_pct(72.))
-                    .rotate(1.)
-                    .transform_origin(0.75, 0.04)
-                    .drop_shadow(-8., 16., 15., rgba(0x1e043f, 153));
-                (ink, rgb(0x36116e), bg, pat, art)
+                (ink, rgb(0x36116e), bg, pat)
             }
             "nativeview" => {
                 let ink = rgb(0x10265a);
@@ -396,15 +366,7 @@ impl Ui {
                     .mask_fade(105., 0.11, 0.85)
                     .rotate(-24.)
                     .scale_xy(1.32, 1.32);
-                let art = col(0.)
-                    .position_absolute()
-                    .width_pct(72.)
-                    .height_pct(74.)
-                    .inset_right(Dimension::Percent(-8.))
-                    .inset_bottom(Dimension::Percent(-9.))
-                    .at_with(MediaQuery::compact(), |m| m.width_pct(60.))
-                    .drop_shadow(4., 23., 17., rgba(0x233998, 74));
-                (ink, rgb(0xffffff), bg, pat, art)
+                (ink, rgb(0xffffff), bg, pat)
             }
             "respond" => {
                 let ink = rgb(0x31220c);
@@ -424,15 +386,7 @@ impl Ui {
                     .pointer_events(nativeview::tables::tables::PointerEvents::None)
                     .pattern_rings(0.75, 0.70, 20., 1., rgba(0xeb8a1b, 64))
                     .mask_fade(165., 0.28, 0.83);
-                let art = col(0.)
-                    .position_absolute()
-                    .width_pct(78.)
-                    .height_pct(74.)
-                    .inset_right(Dimension::Percent(-9.))
-                    .inset_bottom(Dimension::Percent(-8.))
-                    .at_with(MediaQuery::compact(), |m| m.width_pct(60.))
-                    .drop_shadow(2., 16., 13., rgba(0x905307, 74));
-                (ink, rgb(0xffffff), bg, pat, art)
+                (ink, rgb(0xffffff), bg, pat)
             }
             _ => {
                 // spacebar and any fallback
@@ -453,16 +407,7 @@ impl Ui {
                     .pointer_events(nativeview::tables::tables::PointerEvents::None)
                     .pattern_dots(18., 1.2, rgba(0x6249fa, 54))
                     .mask_fade(155., 0.20, 1.0);
-                let art = col(0.)
-                    .position_absolute()
-                    .width_pct(85.)
-                    .height_pct(76.)
-                    .inset_right(Dimension::Percent(-12.))
-                    .inset_bottom(Dimension::Percent(-13.))
-                    .at_with(MediaQuery::compact(), |m| m.width_pct(62.))
-                    .rotate(-1.)
-                    .drop_shadow(1., 18., 14., rgba(0x493abb, 68));
-                (ink, rgb(0xffffff), bg, pat, art)
+                (ink, rgb(0xffffff), bg, pat)
             }
         };
 
@@ -493,25 +438,24 @@ impl Ui {
             .on_active_with(|a| a.scale_xy(0.988, 0.988));
 
         let pattern_layer = node(pat_style);
-        let art_hover = art_style
-            .pointer_events(nativeview::tables::tables::PointerEvents::None)
-            .transition_transform()
-            .duration_ms(470)
-            .ease_cubic_bezier(0.22, 0.85, 0.25, 1.)
-            .on_group_hover_with(move |h| {
-                if id == "spacebar" {
-                    h.translate(0., -5.).rotate(2.).scale_xy(1.045, 1.045)
-                } else {
-                    h.translate(0., -5.).rotate(3.).scale_xy(1.045, 1.045)
-                }
-            });
-        // The Myrodex badge is no picture: it hangs in front of the card.
-        let hangs = id == "myrodex";
-        let artwork = (!hangs).then(|| {
+        // All five featured cards carry interactive 3D objects overlaid above the card link; any
+        // future non-interactive cover falls back to its static `.webp`.
+        let interactive = matches!(
+            id,
+            "myrodex" | "spacebar" | "nativeview" | "respond" | "tenorm"
+        );
+        let artwork = (!interactive).then(|| {
+            let fallback_art = col(0.)
+                .position_absolute()
+                .width_pct(78.)
+                .height_pct(74.)
+                .inset_right(Dimension::Percent(-9.))
+                .inset_bottom(Dimension::Percent(-9.))
+                .pointer_events(nativeview::tables::tables::PointerEvents::None);
             image(
                 &format!("/media/art/{id}.webp"),
                 "",
-                art_hover,
+                fallback_art,
                 ImageFit::Contain,
             )
         });
@@ -613,10 +557,13 @@ impl Ui {
                 (pattern_layer, artwork, open_arrow, overlay),
             )
             .test_id(format!("tile-{id}"));
-        if hangs {
-            self.with_lanyard(card, tile_place(tile_span))
-        } else {
-            card
+        match id {
+            "myrodex" => self.with_lanyard(card, tile_place(tile_span)),
+            "spacebar" => self.with_spacebar(card, tile_place(tile_span)),
+            "nativeview" => self.with_nativeview(card, tile_place(tile_span)),
+            "respond" => self.with_respond(card, tile_place(tile_span)),
+            "tenorm" => self.with_tenorm(card, tile_place(tile_span)),
+            _ => card,
         }
     }
     pub fn tiles(&self, catalog: &Catalog) -> Node {

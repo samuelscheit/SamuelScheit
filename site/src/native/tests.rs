@@ -11,7 +11,9 @@ use nativeview::{
     headless::HeadlessBackend,
     interop::traits::SafeAreaInsets,
     modules::{slider::SliderEventBufExt, text_input::TextInputEventBufExt},
-    tables::tables::{DebugId, Scroll, TextContent, Transform, Visibility},
+    tables::tables::{
+        Accessibility, AriaTriState, DebugId, Scroll, TextContent, Transform, Visibility, Visual,
+    },
 };
 struct Harness {
     app: App,
@@ -108,6 +110,22 @@ impl Harness {
     fn key(&mut self, key: &str) {
         let root = self.app.surface().store().children(NodeId::ROOT)[0];
         self.event(|b, t| b.push_key_down(KeyEventInput::new(SurfaceId::ROOT, root, t, key)));
+    }
+    fn aria_pressed(&self, key: &str) -> Option<AriaTriState> {
+        let node = self.id(key);
+        self.app
+            .surface()
+            .store()
+            .try_row::<Accessibility>(node)
+            .and_then(|a| a.pressed())
+    }
+    fn opacity(&self, key: &str) -> f32 {
+        let node = self.id(key);
+        self.app
+            .surface()
+            .store()
+            .try_row::<Visual>(node)
+            .map_or(1., |v| v.opacity())
     }
     /// One mouse event on `target`, `at` of the way across the box of `within`.
     fn mouse(&mut self, target: &str, within: &str, kind: InteractionEvent, at: (f32, f32)) {
@@ -533,4 +551,272 @@ fn the_rocket_flies_on_new_years_eve_and_brings_the_year() {
     assert!(h.text().contains(&copyright(2027)));
     h.run(5.2);
     assert!(h.find("new-year").is_some(), "it can be lit again");
+}
+
+#[test]
+fn spacebar_keys_press_react_to_keyboard_and_toggle_sound() {
+    use InteractionEvent::{PointerDown, PointerUp};
+    for width in [390., 1080.] {
+        let mut h = Harness::new(width);
+        h.settle();
+        for id in [
+            "spacebar-toy",
+            "spacebar-key-esc",
+            "spacebar-key-dots",
+            "spacebar-key-arrow",
+            "spacebar-key-bar",
+            "spacebar-sound",
+        ] {
+            h.visible(id);
+        }
+        // Sound starts muted and toggles cleanly without navigating away.
+        assert_eq!(h.aria_pressed("spacebar-sound"), Some(AriaTriState::False));
+        assert!(h.text().contains("Muted"));
+        h.press("spacebar-sound");
+        assert_eq!(h.aria_pressed("spacebar-sound"), Some(AriaTriState::True));
+        assert!(h.text().contains("Sound on"));
+        h.press("spacebar-sound");
+        assert_eq!(h.aria_pressed("spacebar-sound"), Some(AriaTriState::False));
+
+        // Pointer down depresses the spacebar keycap; PointerLeave (drag-off) also releases it.
+        h.mouse("spacebar-key-bar", "spacebar-toy", PointerDown, (0.5, 0.6));
+        assert_eq!(h.aria_pressed("spacebar-key-bar"), Some(AriaTriState::True));
+        h.mouse(
+            "spacebar-key-bar",
+            "spacebar-toy",
+            InteractionEvent::PointerLeave,
+            (0.95, 0.95),
+        );
+        assert!(h.settle() > 3);
+        assert_eq!(
+            h.aria_pressed("spacebar-key-bar"),
+            Some(AriaTriState::False)
+        );
+
+        h.mouse("spacebar-key-bar", "spacebar-toy", PointerDown, (0.5, 0.6));
+        h.mouse("spacebar-key-bar", "spacebar-toy", PointerUp, (0.5, 0.6));
+        assert!(h.settle() > 3);
+        assert_eq!(
+            h.aria_pressed("spacebar-key-bar"),
+            Some(AriaTriState::False)
+        );
+
+        // Real physical keyboard presses animate keycaps and auto-release cleanly to Idle.
+        h.key(" ");
+        assert_eq!(h.aria_pressed("spacebar-key-bar"), Some(AriaTriState::True));
+        h.settle();
+        assert_eq!(
+            h.aria_pressed("spacebar-key-bar"),
+            Some(AriaTriState::False)
+        );
+        h.key("a");
+        assert_eq!(
+            h.aria_pressed("spacebar-key-dots"),
+            Some(AriaTriState::True)
+        );
+        h.settle();
+        assert_eq!(
+            h.aria_pressed("spacebar-key-dots"),
+            Some(AriaTriState::False)
+        );
+        h.visible("tile-spacebar");
+    }
+}
+
+#[test]
+fn nativeview_glass_stack_explodes_and_syncs_all_four_platform_buttons() {
+    use InteractionEvent::{PointerDown, PointerMove, PointerUp};
+    for width in [390., 1080.] {
+        let mut h = Harness::new(width);
+        h.settle();
+        h.visible("nativeview-toy");
+        h.visible("nativeview-stack");
+        assert_eq!(
+            h.aria_pressed("nativeview-stack"),
+            Some(AriaTriState::False)
+        );
+        // Platform buttons must be hidden from focus/AT while glass layers are stacked.
+        for id in [
+            "nv-btn-ios",
+            "nv-btn-android",
+            "nv-btn-windows",
+            "nv-btn-web",
+        ] {
+            assert!(h.find(id).is_none(), "{id} must be hidden when stacked");
+        }
+
+        // Drag upward to explode the 3 glass strata.
+        h.mouse(
+            "nativeview-stack",
+            "nativeview-toy",
+            PointerDown,
+            (0.5, 0.65),
+        );
+        for step in 1..=8 {
+            let y = 0.65 - step as f32 * 0.08;
+            h.mouse("nativeview-stack", "nativeview-toy", PointerMove, (0.5, y));
+            h.app.surface_mut().tick(h.n * 16);
+            h.commit();
+        }
+        h.mouse("nativeview-stack", "nativeview-toy", PointerUp, (0.5, 0.01));
+        // Browser follow-up click right after pointerup must not collapse the exploded stack.
+        h.press("nativeview-stack");
+        h.settle();
+        assert_eq!(h.aria_pressed("nativeview-stack"), Some(AriaTriState::True));
+
+        let buttons = [
+            "nv-btn-ios",
+            "nv-btn-android",
+            "nv-btn-windows",
+            "nv-btn-web",
+        ];
+        for id in buttons {
+            h.visible(id);
+            assert!(h.opacity(id) > 0.9, "{id} should be visible when exploded");
+            assert_eq!(h.aria_pressed(id), Some(AriaTriState::False));
+        }
+
+        // Clicking one platform button toggles all four without collapsing the stack.
+        h.press("nv-btn-ios");
+        h.settle();
+        assert_eq!(h.aria_pressed("nativeview-stack"), Some(AriaTriState::True));
+        for id in buttons {
+            assert_eq!(
+                h.aria_pressed(id),
+                Some(AriaTriState::True),
+                "{id} must toggle in lockstep"
+            );
+        }
+        h.press("nv-btn-web");
+        h.settle();
+        for id in buttons {
+            assert_eq!(h.aria_pressed(id), Some(AriaTriState::False));
+        }
+
+        // Pressing the stack closes it cleanly back to rest.
+        h.press("nativeview-stack");
+        h.settle();
+        assert_eq!(
+            h.aria_pressed("nativeview-stack"),
+            Some(AriaTriState::False)
+        );
+        for id in buttons {
+            assert!(h.find(id).is_none(), "{id} must hide again after closing");
+        }
+        h.visible("tile-nativeview");
+    }
+}
+
+#[test]
+fn respond_icon_pops_and_merges_multi_app_bubbles() {
+    for width in [390., 1080.] {
+        let mut h = Harness::new(width);
+        h.settle();
+        h.visible("respond-toy");
+        h.visible("respond-icon");
+        assert_eq!(h.aria_pressed("respond-icon"), Some(AriaTriState::False));
+
+        h.press("respond-icon");
+        h.run(0.32);
+        assert_eq!(h.aria_pressed("respond-icon"), Some(AriaTriState::True));
+        let mut visible_bubbles = 0;
+        for i in 0..6 {
+            if h.opacity(&format!("respond-bubble-{i}")) > 0.25 {
+                visible_bubbles += 1;
+            }
+        }
+        assert!(
+            visible_bubbles >= 4,
+            "expected popping app bubbles at {width}, got {visible_bubbles}"
+        );
+        assert!(h.settle() > 10);
+        assert_eq!(h.aria_pressed("respond-icon"), Some(AriaTriState::False));
+        for i in 0..6 {
+            assert!(h.opacity(&format!("respond-bubble-{i}")) < 0.01);
+        }
+        h.visible("tile-respond");
+    }
+}
+
+#[test]
+fn tenorm_column_resists_partial_pull_collapses_past_threshold_and_rebuilds() {
+    use InteractionEvent::{PointerDown, PointerMove, PointerUp};
+    for width in [390., 1080.] {
+        let mut h = Harness::new(width);
+        h.settle();
+        for id in [
+            "tenorm-toy",
+            "tenorm-drum-1",
+            "tenorm-drum-2",
+            "tenorm-drum-3",
+        ] {
+            h.visible(id);
+        }
+        assert!(
+            h.find("tenorm-rebuild").is_none(),
+            "rebuild button must be hidden while column stands"
+        );
+
+        // Partial pull snaps back without collapsing.
+        h.mouse("tenorm-drum-2", "tenorm-toy", PointerDown, (0.5, 0.55));
+        h.mouse("tenorm-drum-2", "tenorm-toy", PointerMove, (0.56, 0.58));
+        h.mouse("tenorm-drum-2", "tenorm-toy", PointerUp, (0.56, 0.58));
+        h.settle();
+        assert!(h.find("tenorm-rebuild").is_none());
+
+        // Pulling past threshold removes the fact drum and collapses the column.
+        h.mouse("tenorm-drum-2", "tenorm-toy", PointerDown, (0.5, 0.55));
+        for step in 1..=6 {
+            let x = 0.5 + step as f32 * 0.06;
+            let y = 0.55 + step as f32 * 0.03;
+            h.mouse("tenorm-drum-2", "tenorm-toy", PointerMove, (x, y));
+            h.app.surface_mut().tick(h.n * 16);
+            h.commit();
+        }
+        h.mouse("tenorm-drum-2", "tenorm-toy", PointerUp, (0.86, 0.73));
+        // Browser follow-up click right after pointerup must not immediately rebuild it.
+        h.press("tenorm-drum-2");
+        h.settle();
+        assert_eq!(h.aria_pressed("tenorm-drum-2"), Some(AriaTriState::True));
+        h.visible("tenorm-rebuild");
+        assert!(h.opacity("tenorm-rebuild") > 0.99);
+
+        // Rebuild button restores the intact column cleanly and hides itself again.
+        h.press("tenorm-rebuild");
+        h.settle();
+        assert_eq!(h.aria_pressed("tenorm-drum-2"), Some(AriaTriState::False));
+        assert!(h.find("tenorm-rebuild").is_none());
+        h.visible("tile-tenorm");
+    }
+}
+
+#[test]
+fn story_heroes_mount_interactive_project_objects_and_scope_keyboard() {
+    let mut h = Harness::new(1080.);
+    h.settle();
+    for (tile, toy) in [
+        ("tile-spacebar", "spacebar-toy"),
+        ("tile-nativeview", "nativeview-toy"),
+        ("tile-respond", "respond-toy"),
+        ("tile-tenorm", "tenorm-toy"),
+    ] {
+        h.press(tile);
+        assert!(
+            h.find(tile).is_none(),
+            "navigated away from home for {tile}"
+        );
+        h.visible(toy);
+        if tile == "tile-tenorm" {
+            // Suspended Home Spacebar must stay idle when typing on another route.
+            h.settle();
+            h.key(" ");
+            assert_eq!(
+                h.app.surface().tick_demand(h.n * 16),
+                TickDemand::Idle,
+                "suspended Home Spacebar should ignore keys on other routes"
+            );
+        }
+        h.press("back");
+        h.visible(tile);
+    }
 }

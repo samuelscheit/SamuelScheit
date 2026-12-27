@@ -69,6 +69,25 @@ impl Palette {
         }
     }
 }
+pub fn cover_box_shadow(
+    color: Color,
+    inset: bool,
+    oy: f32,
+    blur: f32,
+    spread: f32,
+) -> nativeview::tables::tables::BoxShadow {
+    nativeview::tables::tables::BoxShadow {
+        offset_x: 0.,
+        offset_y: oy,
+        blur_radius: blur,
+        spread_radius: spread,
+        color: color.into(),
+        inset,
+    }
+}
+pub fn inset_ring(color: Color) -> nativeview::tables::tables::BoxShadow {
+    cover_box_shadow(color, true, 0., 0., 1.)
+}
 pub fn col(gap: f32) -> TypedStyle {
     TypedStyle::new()
         .flex_col()

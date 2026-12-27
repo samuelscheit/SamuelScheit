@@ -501,17 +501,6 @@ fn mount_scroll_spy(ids: Vec<String>, active: SharedSignal<usize>) {
     });
 }
 
-fn inset_ring(color: Color) -> BoxShadow {
-    BoxShadow {
-        offset_x: 0.,
-        offset_y: 0.,
-        blur_radius: 0.,
-        spread_radius: 1.,
-        color: color.into(),
-        inset: true,
-    }
-}
-
 fn decode_entities(s: &str) -> String {
     s.replace("&amp;", "&")
         .replace("&nbsp;", " ")
@@ -644,7 +633,7 @@ impl Ui {
     }
 
     fn cover_poster(&self, id: &str) -> Node {
-        let (ink, bg_style, pat_style, art_style) = match id {
+        let (ink, bg_style, pat_style) = match id {
             "nativeview" => {
                 let ink = rgb(0x10265a);
                 let bg = TypedStyle::new().bg(rgb(0xeef3ff)).linear_gradient(
@@ -664,13 +653,7 @@ impl Ui {
                     .pointer_events(PointerEvents::None)
                     .pattern_grid(35., 1., rgba(0x4569e6, 29))
                     .mask_fade(105., 0.11, 0.85);
-                let art = col(0.).width_pct(88.).height_pct(88.).drop_shadow(
-                    4.,
-                    23.,
-                    17.,
-                    rgba(0x233998, 74),
-                );
-                (ink, bg, pat, art)
+                (ink, bg, pat)
             }
             "tenorm" => {
                 let ink = rgb(0x572414);
@@ -690,12 +673,7 @@ impl Ui {
                     .pointer_events(PointerEvents::None)
                     .pattern_stripes(45., 9., 1., rgba(0xec7640, 24))
                     .mask_fade(145., 0.40, 1.0);
-                let art = col(0.)
-                    .width_pct(94.)
-                    .height_pct(90.)
-                    .margin_top(16.)
-                    .drop_shadow(-12., 22., 18., rgba(0xaf4012, 41));
-                (ink, bg, pat, art)
+                (ink, bg, pat)
             }
             "myrodex" => {
                 let ink = rgb(0xffffff);
@@ -716,12 +694,7 @@ impl Ui {
                     .pointer_events(PointerEvents::None)
                     .pattern_dots(14., 0.9, rgba(0xffffff, 85))
                     .mask_fade(145., 0.20, 1.0);
-                let art = col(0.)
-                    .width_pct(92.)
-                    .height_pct(92.)
-                    .rotate(1.)
-                    .drop_shadow(-8., 16., 15., rgba(0x1e043f, 153));
-                (ink, bg, pat, art)
+                (ink, bg, pat)
             }
             "respond" => {
                 let ink = rgb(0x31220c);
@@ -741,13 +714,7 @@ impl Ui {
                     .pointer_events(PointerEvents::None)
                     .pattern_rings(0.75, 0.70, 20., 1., rgba(0xeb8a1b, 64))
                     .mask_fade(165., 0.28, 0.83);
-                let art = col(0.).width_pct(90.).height_pct(88.).drop_shadow(
-                    2.,
-                    16.,
-                    13.,
-                    rgba(0x905307, 74),
-                );
-                (ink, bg, pat, art)
+                (ink, bg, pat)
             }
             _ => {
                 let ink = rgb(0x2a214e);
@@ -767,15 +734,41 @@ impl Ui {
                     .pointer_events(PointerEvents::None)
                     .pattern_dots(18., 1.2, rgba(0x6249fa, 54))
                     .mask_fade(155., 0.20, 1.0);
-                let art = col(0.)
-                    .width_pct(92.)
-                    .height_pct(90.)
-                    .rotate(-1.)
-                    .drop_shadow(1., 18., 14., rgba(0x493abb, 68));
-                (ink, bg, pat, art)
+                (ink, bg, pat)
             }
         };
 
+        let interactive = match id {
+            "spacebar" => Some(self.spacebar_hero()),
+            "nativeview" => Some(self.nativeview_hero()),
+            "respond" => Some(self.respond_hero()),
+            "tenorm" => Some(self.tenorm_hero()),
+            _ => None,
+        };
+        if let Some(hero_toy) = interactive {
+            let mut backdrop = toys::fill();
+            backdrop.merge(&bg_style);
+            let backdrop = backdrop
+                .border_radius(24.)
+                .overflow_clip()
+                .box_shadows([inset_ring(ColorRgba::rgba(ink.r, ink.g, ink.b, 18))])
+                .at_with(MediaQuery::max_width(750), |m| m.border_radius(19.))
+                .pointer_events(PointerEvents::None);
+            let frame = col(0.)
+                .position_relative()
+                .width_pct(100.)
+                .aspect_ratio(1.12)
+                .align_items(FlexAlign::Center)
+                .justify_content(FlexJustify::Center)
+                .at_with(MediaQuery::max_width(750), |m| m.aspect_ratio(1.75));
+            return node(frame).children((node(backdrop).child(node(pat_style)), hero_toy));
+        }
+
+        let art_style = col(0.)
+            .width_pct(92.)
+            .height_pct(92.)
+            .rotate(1.)
+            .drop_shadow(-8., 16., 15., rgba(0x1e043f, 153));
         let mut frame = col(0.);
         frame.merge(&bg_style);
         let frame = frame

@@ -1,6 +1,8 @@
 """Generate the three dimensional covers from procedural geometry. All dimensions in studio units."""
 
-import bpy, sys, os, random
+import bpy, sys, os, random, json
+import numpy as np
+from bpy_extras.object_utils import world_to_camera_view
 from mathutils import Vector
 from math import sin, cos, pi, radians
 
@@ -8,6 +10,88 @@ args = sys.argv[sys.argv.index("--") + 1 :]
 out = os.path.dirname(os.path.abspath(__file__))
 quality = int(args[0])
 artwork = args[1:]
+parts_manifest_path = os.path.join(out, "parts.json")
+
+
+def _load_parts_manifest():
+    if os.path.exists(parts_manifest_path):
+        try:
+            with open(parts_manifest_path, "r") as f:
+                return json.load(f)
+        except Exception:
+            return {}
+    return {}
+
+
+def _save_parts_manifest(data):
+    with open(parts_manifest_path, "w") as f:
+        json.dump(data, f, indent=2, sort_keys=True)
+        f.write("\n")
+
+
+def project_pt(pt):
+    """Project a world-space point into top-left normalized [0..1] studio frame coordinates."""
+    co = world_to_camera_view(scene, scene.camera, Vector(pt))
+    return [round(float(co.x), 5), round(float(1.0 - co.y), 5)]
+
+
+def finish_part(name, group=None, extra=None):
+    """Render `name`, crop tightly to its alpha bounds, and record its normalized box in parts.json."""
+    raw_path = os.path.join(out, name + "-" + str(quality) + ".png")
+    scene.render.filepath = raw_path
+    bpy.ops.render.render(write_still=True)
+
+    img = bpy.data.images.load(raw_path, check_existing=False)
+    w, h = img.size[0], img.size[1]
+    pixels = np.empty(w * h * 4, dtype=np.float32)
+    img.pixels.foreach_get(pixels)
+    rgba = pixels.reshape((h, w, 4))
+    alpha = rgba[:, :, 3]
+    ys, xs = np.where(alpha > 0.008)
+    if len(xs) == 0:
+        x0, y0, x1, y1 = 0, 0, 2, 2
+    else:
+        pad = 4
+        # Flip Y to top-left coordinates while finding bounds, then slice in Blender bottom-up space.
+        x0 = max(0, int(xs.min()) - pad)
+        x1 = min(w, int(xs.max()) + 1 + pad)
+        by0 = max(0, int(ys.min()) - pad)
+        by1 = min(h, int(ys.max()) + 1 + pad)
+        # Keep dimensions even for clean WebP encoding.
+        if (x1 - x0) % 2 == 1 and x1 < w:
+            x1 += 1
+        elif (x1 - x0) % 2 == 1 and x0 > 0:
+            x0 -= 1
+        if (by1 - by0) % 2 == 1 and by1 < h:
+            by1 += 1
+        elif (by1 - by0) % 2 == 1 and by0 > 0:
+            by0 -= 1
+        y0 = h - by1
+        y1 = h - by0
+        cropped = np.ascontiguousarray(rgba[by0:by1, x0:x1, :])
+        cw, ch = x1 - x0, by1 - by0
+        out_img = bpy.data.images.new(name + "_crop", width=cw, height=ch, alpha=True)
+        out_img.pixels.foreach_set(cropped.ravel())
+        out_img.filepath_raw = raw_path
+        out_img.file_format = "PNG"
+        out_img.save()
+        bpy.data.images.remove(out_img)
+    bpy.data.images.remove(img)
+
+    manifest = _load_parts_manifest()
+    bucket = manifest.setdefault(group or name, {})
+    bucket[name] = {
+        "box": [
+            round(x0 / w, 5),
+            round(y0 / h, 5),
+            round((x1 - x0) / w, 5),
+            round((y1 - y0) / h, 5),
+        ],
+        "px": [x1 - x0, y1 - y0],
+    }
+    if extra:
+        bucket.setdefault("_meta", {}).update(extra)
+    _save_parts_manifest(manifest)
 
 
 def rgb(color):
@@ -314,7 +398,186 @@ if "native" in artwork:
 if "tenorm" in artwork:
     tenorm()
     finish("tenorm")
-import json
+
+
+def _native_layer(which):
+    init(6.46, eye=(5.3, -8.9, 7.8), focus=(0, 0, 0.03), world="A2BAFF", power=0.43)
+    scene.cycles.film_transparent_glass = True
+    studio()
+    electric = mat("Electric cobalt", "153EFF", 0.18, 0.38, 0, 1.45, 0.58, 0.12)
+    dark = mat("Indigo", "111352", 0.22, 0.68, 0, 1.55, 0.4)
+    deep = mat("Ultramarine", "2736CE", 0.16, 0.56, 0, 1.51, 0.65)
+    sky = mat("Periwinkle", "738DFF", 0.16, 0.5, 0, 1.55, 0.55)
+    frost = mat("Frost", "DAEDFF", 0.19, 0.12, 0, 1.47, 0.38)
+    glass = mat("Glass", "A8CAFF", 0.11, 0.13, 0.72, 1.46, 0.65)
+    glass2 = mat("Blue glass", "4A70FF", 0.1, 0.18, 0.42, 1.5, 0.65)
+    rim = mat("Ceramic", "F3F4FF", 0.22, 0.25, 0, 1.5, 0.43)
+    lightbar = mat("Lightbar", "BDDAFF", 0.15, 0.18, 0, 1.3, 0.7, 0.48)
+    if which == "bottom":
+        plate((0, 0, -1.02), 4.1, 4.1, 0.34, 0.81, dark, 0.145)
+        edging(-1.07, 4.096, 4.096, 0.805, 0.014, sky)
+        plate((0, 0, -0.856), 3.97, 3.97, 0.048, 0.73, deep, 0.021)
+        edging(-0.826, 3.86, 3.86, 0.68, 0.012, electric)
+    elif which == "mid":
+        plate((0, 0, -0.10), 4.095, 4.095, 0.24, 0.805, glass, 0.095)
+        edging(-0.113, 4.095, 4.095, 0.805, 0.012, lightbar)
+        edging(0.022, 3.87, 3.87, 0.69, 0.012, frost)
+    elif which == "top":
+        plate((0, 0, 0.77), 4.08, 4.08, 0.32, 0.80, glass2, 0.129)
+        plate((0, 0, 0.87), 3.975, 3.975, 0.12, 0.74, electric, 0.055)
+        edging(0.888, 3.99, 3.99, 0.75, 0.012, sky)
+        nvmark(1.007, lightbar, rim, 0.945)
+    light((2.3, -3, -1.7), "4D63FF", 340, 3, 0.8)
+    light((-2, 2, 4.2), "FFE5FD", 180, 1.2, 5.4)
+    p0 = project_pt((0, 0, 0))
+    p1 = project_pt((0, 0, 1))
+    return {
+        "z_unit": [round(p1[0] - p0[0], 5), round(p1[1] - p0[1], 5)],
+        "center": p0,
+    }
+
+
+for part in ("bottom", "mid", "top"):
+    key = f"nv-{part}"
+    if key in artwork:
+        meta = _native_layer(part)
+        finish_part(key, group="nativeview", extra=meta)
+
+
+def _tenorm_radius(z):
+    stops = [(-2.95, 1.37), (-2.4, 1.366), (-1.31, 1.339), (1.00, 1.22), (1.22, 1.20)]
+    if z <= stops[0][0]:
+        return stops[0][1]
+    for (z0, r0), (z1, r1) in zip(stops, stops[1:]):
+        if z <= z1:
+            t = (z - z0) / (z1 - z0)
+            return r0 + (r1 - r0) * t
+    return stops[-1][1]
+
+
+def _fluted_drum(name, z_lo, z_hi, material):
+    """Build a solid, closed tapered fluted stone drum with subtle chamfered top/bottom rims."""
+    flutes = 24
+    n = flutes * 16
+    chamfer = 0.032
+    inset = 0.036
+    z_rings = [
+        (z_lo, _tenorm_radius(z_lo) - inset),
+        (z_lo + chamfer, _tenorm_radius(z_lo + chamfer)),
+        (z_lo + (z_hi - z_lo) * 0.5, _tenorm_radius((z_lo + z_hi) * 0.5)),
+        (z_hi - chamfer, _tenorm_radius(z_hi - chamfer)),
+        (z_hi, _tenorm_radius(z_hi) - inset),
+    ]
+    vs = []
+    fs = []
+    for i, (z, r) in enumerate(z_rings):
+        for j in range(n):
+            a = 2 * pi * j / n
+            u = j % 16 / 16
+            v = (
+                0
+                if u < 0.1 or u > 0.9
+                else (0.5 - 0.5 * cos(2 * pi * (u - 0.1) / 0.8)) ** 0.595
+            )
+            flute_scale = 0.72 if i in (0, len(z_rings) - 1) else 1.0
+            rr0 = r - 0.115 * v * flute_scale
+            vs.append((rr0 * cos(a), rr0 * sin(a), z))
+            if i >= 1:
+                fs.append(
+                    (
+                        (i - 1) * n + j,
+                        (i - 1) * n + (j + 1) % n,
+                        i * n + (j + 1) % n,
+                        i * n + j,
+                    )
+                )
+    # Close bottom and top fluted faces with center hubs so pulled drums show solid carved stone.
+    bot_hub = len(vs)
+    vs.append((0.0, 0.0, z_lo))
+    top_hub = len(vs)
+    vs.append((0.0, 0.0, z_hi))
+    top_ring = (len(z_rings) - 1) * n
+    for j in range(n):
+        jn = (j + 1) % n
+        fs.append((bot_hub, jn, j))
+        fs.append((top_hub, top_ring + j, top_ring + jn))
+    ob = mesh(name, vs, fs)
+    ob.data.materials.append(material)
+    for f in ob.data.polygons:
+        # Smooth the fluted walls; keep flat top/bottom stone faces crisp.
+        f.use_smooth = abs(f.normal.z) < 0.85
+    return ob
+
+
+def _tenorm_part(which):
+    init(6.7, eye=(5, -9, 4.6), focus=(0, 0, 0.07), world="FFE5D7", power=0.56)
+    light((-4.8, -5.2, 6.4), "FFF7E9", 640, 3, 5)
+    light((1.5, 3.6, 4), "FFE6C9", 780, 3.9, 2)
+    light((4, -2, 2), "FFC2A5", 170, 2.7, 4)
+    light((-3, 2, -1), "FF9D8F", 260, 2, 4)
+    stone = mat("Vermilion enamel", "FE450F", 0.32, 0.08, 0, 1.47, 0.13)
+    stone2 = mat("Paprika", "CB280C", 0.36, 0.1, 0, 1.49, 0.14)
+    stone3 = mat("Terracotta", "FF5D22", 0.31, 0.1, 0, 1.45, 0.20)
+    drums = {
+        "base": (-2.95, -1.94, stone),
+        "drum-1": (-1.92, -0.92, stone),
+        "drum-2": (-0.90, 0.10, stone),
+        "drum-3": (0.12, 1.00, stone),
+    }
+    if which in drums:
+        z0, z1, m = drums[which]
+        _fluted_drum(f"Tenorm_{which}", z0, z1, m)
+    elif which == "capital":
+        for z, r, h, b, m in [
+            (0.98, 1.26, 0.12, 0.047, stone),
+            (1.105, 1.31, 0.14, 0.064, stone3),
+            (1.228, 1.245, 0.10, 0.045, stone2),
+            (1.34, 1.37, 0.155, 0.06, stone),
+            (1.535, 1.514, 0.29, 0.12, stone3),
+            (1.735, 1.62, 0.14, 0.054, stone2),
+        ]:
+            cylinder((0, 0, z), r, h, m, b)
+        plate((0, 0, 1.92), 3.22, 3.22, 0.26, 0.115, stone, 0.065)
+        plate((0, 0, 2.10), 3.45, 3.45, 0.18, 0.106, stone3, 0.054)
+        bpy.ops.object.text_add(location=(0, -0.03, 2.196))
+        t = bpy.context.object
+        t.data.body = "§"
+        t.data.align_x = "CENTER"
+        t.data.align_y = "CENTER"
+        t.data.size = 2.91
+        t.data.font = bpy.data.fonts.load(
+            "/System/Library/Fonts/Supplemental/Georgia Bold.ttf"
+        )
+        t.data.extrude = 0.044
+        t.data.bevel_depth = 0.022
+        t.data.bevel_resolution = 4
+        t.data.materials.append(stone3)
+    v = Vector((0.12, 0.15, -0.08))
+    parent = bpy.data.objects.new("lean", None)
+    scene.collection.objects.link(parent)
+    for item in list(scene.objects):
+        if item.type in {"MESH", "FONT"}:
+            item.parent = parent
+    parent.rotation_euler = (radians(-4), radians(10), radians(-8))
+    parent.location = v
+    bpy.context.view_layer.update()
+    mw = parent.matrix_world
+    p0 = project_pt(mw @ Vector((0, 0, 0)))
+    px = project_pt(mw @ Vector((1, 0, 0)))
+    pz = project_pt(mw @ Vector((0, 0, 1)))
+    cap_pivot = project_pt(mw @ Vector((0, 0, 1.00)))
+    return {
+        "pull_axis": [round(px[0] - p0[0], 5), round(px[1] - p0[1], 5)],
+        "up_axis": [round(pz[0] - p0[0], 5), round(pz[1] - p0[1], 5)],
+        "capital_pivot": cap_pivot,
+    }
+
+
+for part in ("base", "drum-1", "drum-2", "drum-3", "capital"):
+    key = f"tenorm-{part}"
+    if key in artwork:
+        meta = _tenorm_part(part)
+        finish_part(key, group="tenorm", extra=meta)
 
 
 def brand(id, w, loc, material, d=0.09, b=0.014):
@@ -601,6 +864,251 @@ if "space" in artwork:
 if "respond" in artwork:
     respond()
     finish("respond")
+
+
+def _space_cat_brand(loc, material, expr="normal"):
+    """Render the Spacebar cat mark with normal, blink (happy squint), or perk (wide eyes + ears) expression."""
+    paths = json.load(open(os.path.join(out, "spacebar.json")))
+    body_and_eyes = []
+    # Path 0 in spacebar.json holds 3 closed subpaths: [silhouette, right_eye, left_eye].
+    raw = paths[0]
+    subpaths = []
+    cur = []
+    for item in raw:
+        cur.append(item)
+        if item[0] == "Z":
+            subpaths.append(cur)
+            cur = []
+    silhouette = [list(cmd) for cmd in subpaths[0]]
+    if expr == "perk":
+        # Perk both ear peaks slightly upward (smaller Y in SVG coords).
+        for idx, cmd in enumerate(silhouette):
+            if cmd[0] == "L" and cmd[2] < 120:
+                silhouette[idx] = [cmd[0], cmd[1], cmd[2] - 28.0]
+            elif cmd[0] == "C":
+                vals = list(cmd[1:])
+                for j in range(1, len(vals), 2):
+                    if vals[j] < 90:
+                        vals[j] -= 24.0
+                silhouette[idx] = ["C", *vals]
+
+    def rect_eye(x0, y0, x1, y1, r):
+        return [
+            ["M", x1, y0 + r],
+            ["C", x1, y0, x1, y0, x1 - r, y0],
+            ["H", x0 + r],
+            ["C", x0, y0, x0, y0, x0, y0 + r],
+            ["V", y1 - r],
+            ["C", x0, y1, x0, y1, x0 + r, y1],
+            ["H", x1 - r],
+            ["C", x1, y1, x1, y1, x1, y1 - r],
+            ["V", y0 + r],
+            ["Z"],
+        ]
+
+    if expr == "blink":
+        # Happy squint / blink slits.
+        eyes = rect_eye(350.0, 294.0, 506.0, 326.0, 14.0) + rect_eye(152.0, 294.0, 308.0, 326.0, 14.0)
+    elif expr == "perk":
+        # Alert wide eyes.
+        eyes = rect_eye(344.0, 206.0, 512.0, 394.0, 42.0) + rect_eye(146.0, 206.0, 314.0, 394.0, 42.0)
+    else:
+        eyes = subpaths[1] + subpaths[2]
+
+    body_and_eyes.append(silhouette + eyes)
+
+    data = bpy.data.curves.new("spacebar_" + expr, "CURVE")
+    data.dimensions = "2D"
+    data.fill_mode = "BOTH"
+    data.resolution_u = 18
+    data.extrude = 0.017 / 2
+    data.bevel_depth = 0.007
+    data.bevel_resolution = 5
+    scale, cx, cy, w = 658, 329, 256, 1.04
+
+    def pt(x, y):
+        return ((x - cx) * w / scale, (cy - y) * w / scale, 0)
+
+    def flush(pts):
+        if not pts:
+            return
+        if sum((a - b) ** 2 for a, b in zip(pts[-1][1], pts[0][1])) < 1e-8:
+            pts[0][0] = pts[-1][0]
+            pts = pts[:-1]
+        sp = data.splines.new("BEZIER")
+        sp.bezier_points.add(len(pts) - 1)
+        sp.use_cyclic_u = True
+        for p, (left, co, right) in zip(sp.bezier_points, pts):
+            p.co = co
+            p.handle_left_type = "FREE"
+            p.handle_right_type = "FREE"
+            p.handle_left = left
+            p.handle_right = right
+
+    for path in body_and_eyes:
+        x = y = 0
+        pts = []
+        for cmd, *cargs in path:
+            if cmd == "Z":
+                flush(pts)
+                pts = []
+                continue
+            if cmd == "M":
+                flush(pts)
+                pts = []
+            if cmd == "H":
+                x = cargs[0]
+            elif cmd == "V":
+                y = cargs[0]
+            else:
+                x, y = cargs[-2:]
+            p = pt(x, y)
+            if pts and pts[-1][1] == p:
+                continue
+            if cmd == "C":
+                pts[-1][2] = pt(*cargs[0:2])
+                pts.append([pt(*cargs[2:4]), p, p])
+            else:
+                pts.append([p, p, p])
+        flush(pts)
+    ob = bpy.data.objects.new("spacebar_" + expr, data)
+    scene.collection.objects.link(ob)
+    ob.location = loc
+    ob.data.materials.append(material)
+    return ob
+
+
+def _space_part(which):
+    init(7.15, (3.4, -7.7, 7.3), (0, 0, 0.2), world="A2C0F6", power=0.52)
+    studio()
+    ink = mat("Blue key", "1240FA", 0.26, 0.08, 0, 1.43, 0.18)
+    bottom = mat("Lower shell", "092592", 0.31, 0.1)
+    white = mat("White lettering", "FFFFFF", 0.33, 0.06, 0, 1.46, 0.22)
+    dark = mat("Ink", "323873", 0.24, 0.15)
+    shell = mat("Cream keys", "D6E4FF", 0.27, 0.1, 0, 1.42, 0.15)
+
+    def key_base(x, y, z, w, h, m):
+        plate(
+            (x, y, z - 0.32),
+            w + 0.08,
+            h + 0.08,
+            0.28,
+            0.266,
+            bottom if m == ink else dark,
+            0.104,
+        )
+
+    def key_cap(x, y, z, w, h, m):
+        ob = plate((x, y, z), w, h, 0.78, 0.26, m, 0.16)
+        for v in ob.data.vertices:
+            if v.co.z > 0:
+                v.co.x *= 1 - 0.29 / w
+                v.co.y *= 1 - 0.29 / h
+
+    top_specs = [((i - 1) * 1.78, 1.34, i * 0.145 - 0.085) for i in range(3)]
+    if which == "top-bases":
+        for x, y, z in top_specs:
+            key_base(x, y, z, 1.61, 1.45, shell)
+    elif which == "esc":
+        x, y, z = top_specs[0]
+        key_cap(x, y, z, 1.61, 1.45, shell)
+        text_glyph("esc", (x, y, z + 0.395), 0.40, dark, 0.001, "Arial Bold")
+    elif which == "dots":
+        x, y, z = top_specs[1]
+        key_cap(x, y, z, 1.61, 1.45, shell)
+        for j in [-1, 0, 1]:
+            cylinder((x + 0.185 * j, y, z + 0.397), 0.056, 0.012, dark, 0.003)
+    elif which == "arrow":
+        x, y, z = top_specs[2]
+        key_cap(x, y, z, 1.61, 1.45, shell)
+        plate((x, y, z + 0.397), 0.52, 0.058, 0.018, 0.02, dark, 0.005)
+        for j in [-1, 1]:
+            o = plate(
+                (x + 0.145, y + 0.105 * j, z + 0.4),
+                0.33,
+                0.058,
+                0.018,
+                0.024,
+                dark,
+                0.006,
+            )
+            o.rotation_euler.z = -j * 0.72
+    elif which == "bar-base":
+        key_base(0, -0.55, 0, 5.13, 2.07, ink)
+    elif which == "bar":
+        key_cap(0, -0.55, 0, 5.13, 2.07, ink)
+    elif which == "cat":
+        _space_cat_brand((0, -0.52, 0.40), white, "normal")
+    elif which == "cat-blink":
+        _space_cat_brand((0, -0.52, 0.40), white, "blink")
+    elif which == "cat-perk":
+        _space_cat_brand((0, -0.52, 0.40), white, "perk")
+
+    tilt((8, 1, 4))
+    bpy.context.view_layer.update()
+    grp = bpy.data.objects.get("Group")
+    mw = grp.matrix_world
+    p0 = project_pt(mw @ Vector((0, 0, 0)))
+    pdown = project_pt(mw @ Vector((0, 0, -0.26)))
+    dots_pts = [
+        project_pt(mw @ Vector((top_specs[1][0] + 0.185 * j, top_specs[1][1], top_specs[1][2] + 0.397)))
+        for j in (-1, 0, 1)
+    ]
+    return {
+        "press_delta": [round(pdown[0] - p0[0], 5), round(pdown[1] - p0[1], 5)],
+        "dots": dots_pts,
+    }
+
+
+for part in ("top-bases", "esc", "dots", "arrow", "bar-base", "bar", "cat", "cat-blink", "cat-perk"):
+    key = f"space-{part}"
+    if key in artwork:
+        meta = _space_part(part)
+        finish_part(key, group="spacebar", extra=meta)
+
+
+def _respond_part(which):
+    init(6.55, (1.1, -5.7, 9), (0, 0, 0), world="FFD3A4", power=0.66)
+    light((-3, 0, 6), "FFF5E1", 610, 2.3, 4.2)
+    light((3, 4.1, 3), "FCF5FF", 610, 1.1, 5.2)
+    light((3, -5, 2), "FFC085", 290, 3, 0.8)
+    light((-3.9, -4, 1.1), "DDE1FF", 360, 0.9, 4)
+    graphite = mat("Graphite", "171727", 0.22, 0.21, 0.07, 1.47, 0.62)
+    face = mat("Face", "191622", 0.27, 0.21, 0, 1.45, 0.25)
+    white = mat("Porcelain", "FFFFFF", 0.2, 0.09, 0, 1.46, 0.24, 0.1)
+    ink = mat("Rim", "14141A", 0.22, 0.38)
+    if which == "body":
+        plate((0, 0, -0.16), 4.15, 4.15, 0.42, 1.02, ink, 0.18)
+        plate((0, 0, 0.11), 4.11, 4.11, 0.42, 1.02, graphite, 0.17)
+        plate((0, 0, 0.31), 3.92, 3.92, 0.15, 0.93, face, 0.068)
+        brand("respond", 2.54, (0, 0, 0.435), white, 0.11, 0.035)
+    elif which == "badge":
+        plate(
+            (1.66, 1.59, 0.48),
+            1.28,
+            1.04,
+            0.38,
+            0.46,
+            mat("Notification", "FF3813", 0.21, 0.12, 0, 1.45, 0.56),
+            0.125,
+        )
+        for x in [1.38, 1.66, 1.94]:
+            cylinder((x, 1.59, 0.681), 0.085, 0.024, white, 0.011)
+    tilt((14, -11, -7))
+    bpy.context.view_layer.update()
+    grp = bpy.data.objects.get("Group")
+    mw = grp.matrix_world
+    return {
+        "icon_center": project_pt(mw @ Vector((0, 0, 0.31))),
+        "badge_center": project_pt(mw @ Vector((1.66, 1.59, 0.48))),
+    }
+
+
+for part in ("body", "badge"):
+    key = f"respond-{part}"
+    if key in artwork:
+        meta = _respond_part(part)
+        finish_part(key, group="respond", extra=meta)
 
 
 def pi_scene():
