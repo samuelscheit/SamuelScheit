@@ -499,61 +499,117 @@ mod web_audio {
         Reflect::apply(&func, target, &arr).ok()
     }
 
-    fn schedule_click(ctx: &JsValue, deep: bool) {
-        let now = Reflect::get(ctx, &JsValue::from_str("currentTime"))
-            .ok()
-            .and_then(|v| v.as_f64())
-            .unwrap_or(0.);
+    #[allow(clippy::too_many_arguments)]
+    fn schedule_layer(
+        ctx: &JsValue,
+        dest: &JsValue,
+        wave: &str,
+        f0: f64,
+        f1: f64,
+        peak: f64,
+        attack: f64,
+        decay: f64,
+        start: f64,
+    ) {
         let Some(osc) = call(ctx, "createOscillator", &[]) else {
             return;
         };
         let Some(gain) = call(ctx, "createGain", &[]) else {
             return;
         };
+        let _ = Reflect::set(&osc, &JsValue::from_str("type"), &JsValue::from_str(wave));
+        if let Ok(freq) = Reflect::get(&osc, &JsValue::from_str("frequency")) {
+            let _ = call(
+                &freq,
+                "setValueAtTime",
+                &[JsValue::from_f64(f0), JsValue::from_f64(start)],
+            );
+            let _ = call(
+                &freq,
+                "exponentialRampToValueAtTime",
+                &[JsValue::from_f64(f1), JsValue::from_f64(start + decay)],
+            );
+        }
+        if let Ok(g) = Reflect::get(&gain, &JsValue::from_str("gain")) {
+            let _ = call(
+                &g,
+                "setValueAtTime",
+                &[JsValue::from_f64(0.0001), JsValue::from_f64(start)],
+            );
+            let _ = call(
+                &g,
+                "exponentialRampToValueAtTime",
+                &[JsValue::from_f64(peak), JsValue::from_f64(start + attack)],
+            );
+            let _ = call(
+                &g,
+                "exponentialRampToValueAtTime",
+                &[JsValue::from_f64(0.0001), JsValue::from_f64(start + decay)],
+            );
+        }
+        let _ = call(&osc, "connect", std::slice::from_ref(&gain));
+        let _ = call(&gain, "connect", std::slice::from_ref(dest));
+        let _ = call(&osc, "start", &[JsValue::from_f64(start)]);
+        let _ = call(&osc, "stop", &[JsValue::from_f64(start + decay + 0.008)]);
+    }
+
+    fn schedule_click(ctx: &JsValue, deep: bool) {
+        let now = Reflect::get(ctx, &JsValue::from_str("currentTime"))
+            .ok()
+            .and_then(|v| v.as_f64())
+            .unwrap_or(0.);
         let Some(dest) = Reflect::get(ctx, &JsValue::from_str("destination")).ok() else {
             return;
         };
 
-        let _ = Reflect::set(
-            &osc,
-            &JsValue::from_str("type"),
-            &JsValue::from_str(if deep { "triangle" } else { "sine" }),
+        // 1. Tactile MX leaf transient (~2200 -> 850 Hz ultra-short 6ms sine tick).
+        schedule_layer(
+            ctx,
+            &dest,
+            "sine",
+            2200.,
+            850.,
+            if deep { 0.048 } else { 0.056 },
+            0.001,
+            0.006,
+            now,
         );
-        if let Ok(freq) = Reflect::get(&osc, &JsValue::from_str("frequency")) {
-            let (f0, f1) = if deep { (185., 66.) } else { (340., 135.) };
-            let _ = call(
-                &freq,
-                "setValueAtTime",
-                &[JsValue::from_f64(f0), JsValue::from_f64(now)],
-            );
-            let _ = call(
-                &freq,
-                "exponentialRampToValueAtTime",
-                &[JsValue::from_f64(f1), JsValue::from_f64(now + 0.036)],
-            );
-        }
-        if let Ok(g) = Reflect::get(&gain, &JsValue::from_str("gain")) {
-            let peak = if deep { 0.14 } else { 0.10 };
-            let _ = call(
-                &g,
-                "setValueAtTime",
-                &[JsValue::from_f64(0.0001), JsValue::from_f64(now)],
-            );
-            let _ = call(
-                &g,
-                "exponentialRampToValueAtTime",
-                &[JsValue::from_f64(peak), JsValue::from_f64(now + 0.003)],
-            );
-            let _ = call(
-                &g,
-                "exponentialRampToValueAtTime",
-                &[JsValue::from_f64(0.0001), JsValue::from_f64(now + 0.044)],
-            );
-        }
-        let _ = call(&osc, "connect", std::slice::from_ref(&gain));
-        let _ = call(&gain, "connect", &[dest]);
-        let _ = call(&osc, "start", &[JsValue::from_f64(now)]);
-        let _ = call(&osc, "stop", &[JsValue::from_f64(now + 0.05)]);
+
+        // 2. Hollow PBT cavity body thock (deep Spacebar cavity vs crisp 1u keycap).
+        let (body_f0, body_f1, body_peak, body_decay) = if deep {
+            (175., 60., 0.145, 0.044)
+        } else {
+            (315., 125., 0.105, 0.032)
+        };
+        schedule_layer(
+            ctx,
+            &dest,
+            "triangle",
+            body_f0,
+            body_f1,
+            body_peak,
+            0.0025,
+            body_decay,
+            now + 0.0015,
+        );
+
+        // 3. Subtle bottom-out / stabilizer wire shimmer harmonic.
+        let (wire_f0, wire_f1, wire_peak, wire_decay) = if deep {
+            (620., 280., 0.028, 0.024)
+        } else {
+            (760., 350., 0.018, 0.016)
+        };
+        schedule_layer(
+            ctx,
+            &dest,
+            "sine",
+            wire_f0,
+            wire_f1,
+            wire_peak,
+            0.002,
+            wire_decay,
+            now + 0.004,
+        );
     }
 
     pub fn thock(deep: bool) {

@@ -1181,6 +1181,26 @@ def _space_cat_brand(loc, material, expr="normal"):
     return ob
 
 
+def _mx_switch(x, y, z_pcb, stem_mat, housing_mat, clear_mat, brass_mat, led_mat):
+    """Build a crisp translucent Cherry MX-style switch strictly inside the keycap's interior cavity."""
+    # Lower switch housing seated on PCB
+    plate((x, y, z_pcb + 0.055), 0.72, 0.72, 0.11, 0.08, housing_mat, 0.014)
+    # Translucent polycarbonate upper housing (tapered pyramid cap)
+    plate((x, y, z_pcb + 0.155), 0.56, 0.56, 0.10, 0.06, clear_mat, 0.016)
+    # Visible helical brass spring coiled around the center column inside the clear housing
+    pts = []
+    for k in range(44):
+        t = k / 43.0
+        a = t * 4.5 * 2 * pi
+        pts.append((x + 0.115 * cos(a), y + 0.115 * sin(a), z_pcb + 0.06 + t * 0.15))
+    curve(pts, 0.013, brass_mat, False)
+    # North-facing SMD LED window on upper rim of switch housing
+    plate((x, y + 0.23, z_pcb + 0.125), 0.22, 0.08, 0.04, 0.02, led_mat, 0.008)
+    # Signature '+' Cherry MX cross stem rising cleanly above upper housing (staying < z_pcb + 0.34)
+    cube((x, y, z_pcb + 0.245), (0.26, 0.082, 0.14), stem_mat, 0.008)
+    cube((x, y, z_pcb + 0.245), (0.082, 0.26, 0.14), stem_mat, 0.008)
+
+
 def _space_part(which):
     init(7.15, (3.4, -7.7, 7.3), (0, 0, 0.2), world="A2C0F6", power=0.52)
     studio()
@@ -1189,6 +1209,20 @@ def _space_part(which):
     white = mat("White lettering", "FFFFFF", 0.33, 0.06, 0, 1.46, 0.22)
     dark = mat("Ink", "323873", 0.24, 0.15)
     shell = mat("Cream keys", "D6E4FF", 0.27, 0.1, 0, 1.42, 0.15)
+    pcb_fr4 = mat("Matte indigo PCB", "131842", 0.44, 0.12, 0, 1.45, 0.16)
+    housing = mat("Switch base", "1C2254", 0.34, 0.14)
+    clear_pc = mat("Clear PC housing", "DDEAFF", 0.06, 0.04, 0.90, 1.52, 0.78)
+    brass = mat("Brass spring", "F5BE4F", 0.18, 0.94, 0, 1.45, 0.28)
+    chrome = mat("Chrome wire", "E8F0FF", 0.12, 0.96, 0, 1.45, 0.40)
+    silk = mat("Silkscreen", "C9D8FF", 0.38, 0.08, 0, 1.45, 0.10, 0.12)
+    copper = mat("Copper trace", "D99A4A", 0.26, 0.88)
+    led_blue = mat("SMD LED", "78C8FF", 0.16, 0.1, 0, 1.45, 0.3, 0.65)
+    led_amber_off = mat("SMD Amber", "7A5A32", 0.24, 0.25, 0, 1.45, 0.25, 0.06)
+    stem_esc = mat("Stem Esc", "5C6BFF", 0.24, 0.08, 0, 1.45, 0.25)
+    stem_dots = mat("Stem Dots", "2CB8FF", 0.24, 0.08, 0, 1.45, 0.25)
+    stem_arrow = mat("Stem Arrow", "7E5CFF", 0.24, 0.08, 0, 1.45, 0.25)
+    stem_bar = mat("Stem Bar", "1955FF", 0.22, 0.08, 0, 1.45, 0.28)
+    dip_body = mat("DIP red-gold", "1E245C", 0.30, 0.25)
 
     def key_base(x, y, z, w, h, m):
         plate(
@@ -1209,9 +1243,20 @@ def _space_part(which):
                 v.co.y *= 1 - 0.29 / h
 
     top_specs = [((i - 1) * 1.78, 1.34, i * 0.145 - 0.085) for i in range(3)]
-    if which == "top-bases":
-        for x, y, z in top_specs:
+    bar_y = -0.55
+    bar_z_pcb = -0.175
+    dip_x, dip_y = 0.96, bar_y + 0.06
+
+    if which == "top-pcb":
+        top_stems = [stem_esc, stem_dots, stem_arrow]
+        for (x, y, z), sm in zip(top_specs, top_stems):
             key_base(x, y, z, 1.61, 1.45, shell)
+            z_pcb = z - 0.175
+            plate((x, y, z_pcb), 1.34, 1.18, 0.03, 0.14, pcb_fr4, 0.008)
+            for sx in (-0.50, 0.50):
+                for sy in (-0.42, 0.42):
+                    cylinder((x + sx, y + sy, z_pcb + 0.017), 0.048, 0.008, copper, 0.002, 24)
+            _mx_switch(x, y, z_pcb + 0.015, sm, housing, clear_pc, brass, led_blue)
     elif which == "esc":
         x, y, z = top_specs[0]
         key_cap(x, y, z, 1.61, 1.45, shell)
@@ -1236,8 +1281,96 @@ def _space_part(which):
                 0.006,
             )
             o.rotation_euler.z = -j * 0.72
-    elif which == "bar-base":
-        key_base(0, -0.55, 0, 5.13, 2.07, ink)
+    elif which == "bar-pcb":
+        key_base(0, bar_y, 0, 5.13, 2.07, ink)
+        plate((0, bar_y, bar_z_pcb), 4.78, 1.76, 0.032, 0.18, pcb_fr4, 0.008)
+        # Routed copper PCB traces across the spacebar plate
+        curve(
+            [
+                (-2.15, bar_y + 0.52, bar_z_pcb + 0.018),
+                (-1.20, bar_y + 0.52, bar_z_pcb + 0.018),
+                (-0.85, bar_y + 0.28, bar_z_pcb + 0.018),
+                (-0.38, bar_y + 0.28, bar_z_pcb + 0.018),
+            ],
+            0.016,
+            copper,
+        )
+        curve(
+            [
+                (2.15, bar_y + 0.52, bar_z_pcb + 0.018),
+                (1.35, bar_y + 0.52, bar_z_pcb + 0.018),
+                (1.05, bar_y + 0.22, bar_z_pcb + 0.018),
+                (0.38, bar_y + 0.22, bar_z_pcb + 0.018),
+            ],
+            0.016,
+            copper,
+        )
+        curve(
+            [
+                (-1.75, bar_y - 0.56, bar_z_pcb + 0.018),
+                (-0.80, bar_y - 0.56, bar_z_pcb + 0.018),
+                (-0.52, bar_y - 0.34, bar_z_pcb + 0.018),
+            ],
+            0.014,
+            copper,
+        )
+        # Center MX switch on spacebar
+        _mx_switch(0.0, bar_y, bar_z_pcb + 0.016, stem_bar, housing, clear_pc, brass, led_blue)
+        # Dual plate-mount stabilizer housings at x = +-1.65 + polished chrome wire bar linking them
+        for sx in (-1.65, 1.65):
+            plate((sx, bar_y, bar_z_pcb + 0.07), 0.36, 0.56, 0.12, 0.05, housing, 0.012)
+            cube((sx, bar_y, bar_z_pcb + 0.20), (0.20, 0.07, 0.12), stem_bar, 0.006)
+            cube((sx, bar_y, bar_z_pcb + 0.20), (0.07, 0.20, 0.12), stem_bar, 0.006)
+        curve(
+            [
+                (-1.65, bar_y - 0.05, bar_z_pcb + 0.09),
+                (-1.65, bar_y - 0.42, bar_z_pcb + 0.085),
+                (1.65, bar_y - 0.42, bar_z_pcb + 0.085),
+                (1.65, bar_y - 0.05, bar_z_pcb + 0.09),
+            ],
+            0.036,
+            chrome,
+        )
+        for cx_clip in (-0.88, 0.88):
+            plate((cx_clip, bar_y - 0.42, bar_z_pcb + 0.09), 0.18, 0.14, 0.09, 0.03, housing, 0.008)
+        # Crisp PCB silkscreen on left flat deck of spacebar PCB
+        text_glyph(
+            "SPACEBAR",
+            (-0.98, bar_y + 0.18, bar_z_pcb + 0.019),
+            0.15,
+            silk,
+            0.003,
+            "Andale Mono",
+            1.08,
+        )
+        text_glyph(
+            "REV 38d66df",
+            (-0.98, bar_y - 0.06, bar_z_pcb + 0.019),
+            0.12,
+            copper,
+            0.003,
+            "Andale Mono",
+            1.08,
+        )
+        # Physical gold-plated SND DIP switch block on the right side of the spacebar PCB
+        plate((dip_x, dip_y, bar_z_pcb + 0.065), 0.56, 0.34, 0.10, 0.04, dip_body, 0.01)
+        plate((dip_x, dip_y, bar_z_pcb + 0.118), 0.44, 0.18, 0.02, 0.02, pcb_fr4, 0.004)
+        # Leave recessed DIP slot empty; `spacebar.wesl` draws the live sliding ivory-gold actuator
+        # nub + warm amber SMD LED spill.
+        plate((dip_x + 0.36, dip_y + 0.14, bar_z_pcb + 0.042), 0.14, 0.10, 0.045, 0.018, housing, 0.008)
+        plate((dip_x + 0.36, dip_y + 0.14, bar_z_pcb + 0.068), 0.09, 0.065, 0.02, 0.012, led_amber_off, 0.005)
+        for px_off in (-0.16, 0.0, 0.16):
+            for py_off in (-0.19, 0.19):
+                cube((dip_x + px_off, dip_y + py_off, bar_z_pcb + 0.04), (0.05, 0.06, 0.04), brass, 0.004)
+        text_glyph(
+            "SND",
+            (dip_x, dip_y + 0.30, bar_z_pcb + 0.019),
+            0.115,
+            silk,
+            0.003,
+            "Andale Mono",
+            1.08,
+        )
     elif which == "bar":
         key_cap(0, -0.55, 0, 5.13, 2.07, ink)
     elif which == "cat":
@@ -1253,17 +1386,35 @@ def _space_part(which):
     mw = grp.matrix_world
     p0 = project_pt(mw @ Vector((0, 0, 0)))
     pdown = project_pt(mw @ Vector((0, 0, -0.26)))
+    p_pcb = project_pt(mw @ Vector((0, 0, bar_z_pcb + 0.02)))
+    px = project_pt(mw @ Vector((1, 0, bar_z_pcb + 0.02)))
+    py = project_pt(mw @ Vector((0, 1, bar_z_pcb + 0.02)))
+    pz = project_pt(mw @ Vector((0, 0, bar_z_pcb + 1.02)))
     dots_pts = [
         project_pt(mw @ Vector((top_specs[1][0] + 0.185 * j, top_specs[1][1], top_specs[1][2] + 0.397)))
         for j in (-1, 0, 1)
     ]
     return {
+        "origin_pcb": p_pcb,
+        "x_unit": [round(px[0] - p_pcb[0], 5), round(px[1] - p_pcb[1], 5)],
+        "y_unit": [round(py[0] - p_pcb[0], 5), round(py[1] - p_pcb[1], 5)],
+        "z_unit": [round(pz[0] - p_pcb[0], 5), round(pz[1] - p_pcb[1], 5)],
+        "dip_world": [round(dip_x, 4), round(dip_y, 4)],
+        "dip_center": project_pt(mw @ Vector((dip_x, dip_y, bar_z_pcb + 0.13))),
+        "led_world": [round(dip_x + 0.36, 4), round(dip_y + 0.14, 4)],
+        "led_center": project_pt(mw @ Vector((dip_x + 0.36, dip_y + 0.14, bar_z_pcb + 0.075))),
+        "keys_uv": [
+            project_pt(mw @ Vector((top_specs[0][0], top_specs[0][1], top_specs[0][2] + 0.395))),
+            project_pt(mw @ Vector((top_specs[1][0], top_specs[1][1], top_specs[1][2] + 0.397))),
+            project_pt(mw @ Vector((top_specs[2][0], top_specs[2][1], top_specs[2][2] + 0.397))),
+            project_pt(mw @ Vector((0.0, -0.52, 0.40))),
+        ],
         "press_delta": [round(pdown[0] - p0[0], 5), round(pdown[1] - p0[1], 5)],
         "dots": dots_pts,
     }
 
 
-for part in ("top-bases", "esc", "dots", "arrow", "bar-base", "bar", "cat", "cat-blink", "cat-perk"):
+for part in ("top-pcb", "esc", "dots", "arrow", "bar-pcb", "bar", "cat", "cat-blink", "cat-perk"):
     key = f"space-{part}"
     if key in artwork:
         meta = _space_part(part)

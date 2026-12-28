@@ -25,11 +25,11 @@ COVERS = [
     ("badge", "myrodex-badge", 1160),
     ("badge-back", "myrodex-badge-back", 1160),
     # Interactive split parts (cropped tightly to alpha bounds by covers.py)
-    ("space-top-bases", "space-top-bases", 1080),
+    ("space-top-pcb", "space-top-pcb", 1080),
     ("space-esc", "space-esc", 1080),
     ("space-dots", "space-dots", 1080),
     ("space-arrow", "space-arrow", 1080),
-    ("space-bar-base", "space-bar-base", 1080),
+    ("space-bar-pcb", "space-bar-pcb", 1080),
     ("space-bar", "space-bar", 1080),
     ("space-cat", "space-cat", 1080),
     ("space-cat-blink", "space-cat-blink", 1080),
