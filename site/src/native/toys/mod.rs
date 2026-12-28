@@ -456,11 +456,13 @@ mod web_audio {
     use std::cell::{Cell, RefCell};
     use wasm_bindgen::{JsValue, closure::Closure};
 
+    type ResumeCb = Closure<dyn FnMut(JsValue)>;
+
     thread_local! {
         static CTX: RefCell<Option<JsValue>> = const { RefCell::new(None) };
         static PENDING_DEEP: Cell<Option<bool>> = const { Cell::new(None) };
-        static RESUME_OK: RefCell<Option<Closure<dyn FnMut(JsValue)>>> = const { RefCell::new(None) };
-        static RESUME_ERR: RefCell<Option<Closure<dyn FnMut(JsValue)>>> = const { RefCell::new(None) };
+        static RESUME_OK: RefCell<Option<ResumeCb>> = const { RefCell::new(None) };
+        static RESUME_ERR: RefCell<Option<ResumeCb>> = const { RefCell::new(None) };
     }
 
     fn state_str(ctx: &JsValue) -> Option<String> {

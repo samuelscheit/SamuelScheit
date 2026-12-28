@@ -618,6 +618,7 @@ fn spacebar_keys_press_react_to_keyboard_and_toggle_sound() {
             "spacebar-stem-dots",
             "spacebar-stem-arrow",
             "spacebar-stem-bar",
+            "spacebar-top-pcb-fx",
             "spacebar-pcb-fx",
             "spacebar-key-fx",
         ] {

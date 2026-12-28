@@ -130,7 +130,7 @@ const KEY_SLANT_DEG: f32 = 13.85;
 /// Rotated hit boxes `(left, top, width, height)` in studio UV aligned along `KEY_SLANT_DEG` so
 /// `Bar` and top-row keys (`Esc`, `Dots`, `Arrow`) are 100% disjoint with zero overlap.
 const KEY_HIT_RECTS: [(f32, f32, f32, f32); 4] = [
-    (0.2239, 0.2495, 0.2114, 0.1698), // Esc
+    (0.2239, 0.2495, 0.2114, 0.1640), // Esc
     (0.4574, 0.2937, 0.2114, 0.1698), // Dots
     (0.6909, 0.3379, 0.2114, 0.1698), // Arrow
     (0.1338, 0.4571, 0.6800, 0.2280), // Bar
@@ -361,6 +361,13 @@ impl SpacebarState {
         }
     }
 
+    fn rearm_idle_if_needed(&self) {
+        let any_hand = self.hands.iter().any(|h| h.get().is_some());
+        if !any_hand && self.model.borrow().any_unseated() {
+            self.idle.arm(CALM_RESET_MS);
+        }
+    }
+
     fn key_down(&self, id: KeyId, cx: &mut EventCx<'_, ::nativeview::store::ValidatedEvent<'_>>) {
         if cx.event().pointer_button() != 0 {
             return;
@@ -432,6 +439,8 @@ impl SpacebarState {
                 self.last_tap_at[idx].set(None);
                 if !hand.started_unseated {
                     self.mutate(|m| m.release_key(id));
+                } else {
+                    self.rearm_idle_if_needed();
                 }
             }
             return;
@@ -488,10 +497,7 @@ impl SpacebarState {
         if hand.pull_committed {
             // If the lift spring already settled while held (or under ReducedMotion), arm the
             // calm inactivity return timer now that the last hand has released.
-            let any_hand = self.hands.iter().any(|h| h.get().is_some());
-            if !any_hand && self.model.borrow().any_unseated() {
-                self.idle.arm(CALM_RESET_MS);
-            }
+            self.rearm_idle_if_needed();
             return;
         }
         if hand.pulling {
@@ -504,6 +510,8 @@ impl SpacebarState {
                 self.last_tap_at[idx].set(None);
                 self.mutate(|m| m.set_unseated(hand.id, false));
                 self.maybe_thock(hand.id == KeyId::Bar);
+            } else {
+                self.rearm_idle_if_needed();
             }
             return;
         }
@@ -1092,7 +1100,10 @@ impl Ui {
                     && (!interactive || own_key)
                 {
                     cx.prevent_default();
-                    kd.up_at[KeyId::Bar as usize].set(Some(cx.event().timestamp().0));
+                    let ts = cx.event().timestamp().0;
+                    for slot in kd.up_at.iter() {
+                        slot.set(Some(ts));
+                    }
                     kd.mutate(|m| {
                         m.toggle_unseat(KeyId::Bar);
                     });
