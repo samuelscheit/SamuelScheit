@@ -781,7 +781,7 @@ for part in ("base", "drum-1", "drum-2", "drum-3", "capital"):
         finish_part(key, group="tenorm", extra=meta)
 
 
-def brand(id, w, loc, material, d=0.09, b=0.014):
+def brand(id, w, loc, material, d=0.09, b=0.014, path_indices=None):
     data = bpy.data.curves.new(id, "CURVE")
     data.dimensions = "2D"
     data.fill_mode = "BOTH"
@@ -814,7 +814,9 @@ def brand(id, w, loc, material, d=0.09, b=0.014):
             p.handle_left = left
             p.handle_right = right
 
-    for path in json.load(open(os.path.join(out, id + ".json"))):
+    all_paths = json.load(open(os.path.join(out, id + ".json")))
+    paths = all_paths if path_indices is None else [all_paths[i] for i in path_indices]
+    for path in paths:
         x = y = 0
         pts = []
         for cmd, *args in path:
@@ -1276,13 +1278,35 @@ def _respond_part(which):
     light((-3.9, -4, 1.1), "DDE1FF", 360, 0.9, 4)
     graphite = mat("Graphite", "171727", 0.22, 0.21, 0.07, 1.47, 0.62)
     face = mat("Face", "191622", 0.27, 0.21, 0, 1.45, 0.25)
+    well_dark = mat("Dock obsidian", "0D0B14", 0.34, 0.28, 0, 1.45, 0.18)
     white = mat("Porcelain", "FFFFFF", 0.2, 0.09, 0, 1.46, 0.24, 0.1)
     ink = mat("Rim", "14141A", 0.22, 0.38)
-    if which == "body":
-        plate((0, 0, -0.16), 4.15, 4.15, 0.42, 1.02, ink, 0.18)
-        plate((0, 0, 0.11), 4.11, 4.11, 0.42, 1.02, graphite, 0.17)
-        plate((0, 0, 0.31), 3.92, 3.92, 0.15, 0.93, face, 0.068)
-        brand("respond", 2.54, (0, 0, 0.435), white, 0.11, 0.035)
+    amber_gold = mat("MagSafe gold", "F5B041", 0.22, 0.88, 0, 1.45, 0.35, 0.18)
+    amber_glow = mat("MagSafe ring", "FF9824", 0.20, 0.65, 0, 1.45, 0.30, 0.55)
+    if which in ("body-well", "teardrop"):
+        body_objs = [
+            plate((0, 0, -0.16), 4.15, 4.15, 0.42, 1.02, ink, 0.18),
+            plate((0, 0, 0.11), 4.11, 4.11, 0.42, 1.02, graphite, 0.17),
+            plate((0, 0, 0.31), 3.92, 3.92, 0.15, 0.93, face, 0.068),
+            brand("respond", 2.54, (0, 0, 0.435), white, 0.11, 0.035, path_indices=[0]),
+            # Recessed obsidian + brushed-gold MagSafe dock tucked strictly under the coral pill
+            plate((1.48, 1.44, 0.382), 0.84, 0.66, 0.020, 0.28, well_dark, 0.008),
+            curve(
+                [(1.48 + x, 1.44 + y, 0.394) for x, y in rr(0.76, 0.58, 0.24, 20)],
+                0.017,
+                amber_glow,
+                True,
+            ),
+            cylinder((1.29, 1.44, 0.395), 0.054, 0.012, amber_gold, 0.004, 64),
+            cylinder((1.48, 1.44, 0.395), 0.054, 0.012, amber_gold, 0.004, 64),
+            cylinder((1.67, 1.44, 0.395), 0.054, 0.012, amber_gold, 0.004, 64),
+            # Milled obsidian socket where the porcelain teardrop seats & liquefies from
+            brand("respond", 2.54, (0, 0, 0.387), well_dark, 0.014, 0.006, path_indices=[1]),
+        ]
+        if which == "teardrop":
+            for ob in body_objs:
+                ob.visible_camera = False
+            brand("respond", 2.54, (0, 0, 0.435), white, 0.11, 0.035, path_indices=[1])
     elif which == "badge":
         plate(
             (1.66, 1.59, 0.48),
@@ -1299,13 +1323,23 @@ def _respond_part(which):
     bpy.context.view_layer.update()
     grp = bpy.data.objects.get("Group")
     mw = grp.matrix_world
+    p0 = project_pt(mw @ Vector((0, 0, 0.435)))
+    px = project_pt(mw @ Vector((1, 0, 0.435)))
+    py = project_pt(mw @ Vector((0, 1, 0.435)))
+    pz = project_pt(mw @ Vector((0, 0, 1.435)))
     return {
         "icon_center": project_pt(mw @ Vector((0, 0, 0.31))),
         "badge_center": project_pt(mw @ Vector((1.66, 1.59, 0.48))),
+        "dock_center": project_pt(mw @ Vector((1.48, 1.44, 0.394))),
+        "teardrop_center": project_pt(mw @ Vector((0.74645, -0.74395, 0.435))),
+        "origin0": p0,
+        "x_unit": [round(px[0] - p0[0], 5), round(px[1] - p0[1], 5)],
+        "y_unit": [round(py[0] - p0[0], 5), round(py[1] - p0[1], 5)],
+        "z_unit": [round(pz[0] - p0[0], 5), round(pz[1] - p0[1], 5)],
     }
 
 
-for part in ("body", "badge"):
+for part in ("body-well", "teardrop", "badge"):
     key = f"respond-{part}"
     if key in artwork:
         meta = _respond_part(part)

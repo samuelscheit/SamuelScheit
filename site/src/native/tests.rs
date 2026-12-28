@@ -989,32 +989,120 @@ fn nativeview_polarizing_lens_slides_across_quadrants_toggles_blocks_and_pulses_
 }
 
 #[test]
-fn respond_icon_pops_and_merges_multi_app_bubbles() {
+fn respond_magsafe_pill_peels_liquefies_metaballs_and_converges_without_chrome() {
+    use InteractionEvent::{
+        LostPointerCapture, PointerCancel, PointerDown, PointerMove, PointerUp,
+    };
     for width in [390., 1080.] {
         let mut h = Harness::new(width);
         h.settle();
+        let stage_wrap = h.app.surface().store().parent(h.id("respond-toy")).unwrap();
+        h.laid_out_node(stage_wrap);
         h.visible("respond-toy");
         h.visible("respond-icon");
+        h.visible("respond-badge");
         assert_eq!(h.aria_pressed("respond-icon"), Some(AriaTriState::False));
+        assert_eq!(h.aria_pressed("respond-badge"), Some(AriaTriState::False));
+        assert!((h.opacity("respond-monolith") - 1.).abs() < 1e-4);
 
-        h.press("respond-icon");
-        h.run(0.32);
-        assert_eq!(h.aria_pressed("respond-icon"), Some(AriaTriState::True));
-        let mut visible_bubbles = 0;
+        // Zero legacy HTML bubble chrome, zero mounted shaders at museum rest.
         for i in 0..6 {
-            if h.opacity(&format!("respond-bubble-{i}")) > 0.25 {
-                visible_bubbles += 1;
-            }
+            assert!(
+                h.find(&format!("respond-bubble-{i}")).is_none(),
+                "legacy HTML bubble {i} must not exist"
+            );
         }
         assert!(
-            visible_bubbles >= 4,
-            "expected popping app bubbles at {width}, got {visible_bubbles}"
+            h.find("respond-fx").is_none(),
+            "respond shader must stay unmounted at museum rest"
         );
-        assert!(h.settle() > 10);
-        assert_eq!(h.aria_pressed("respond-icon"), Some(AriaTriState::False));
-        for i in 0..6 {
-            assert!(h.opacity(&format!("respond-bubble-{i}")) < 0.01);
+
+        // Steep vertical touch drag on the seated coral pill yields to mobile page scrolling.
+        {
+            let target = h.id("respond-badge");
+            let r = h.backend.layout_of(h.id("respond-toy")).unwrap();
+            for (kind, y_frac, buttons) in [
+                (PointerDown, 0.28, 1),
+                (PointerMove, 0.46, 1),
+                (PointerUp, 0.46, 0),
+            ] {
+                let mut b = EventBatchBuf::new();
+                b.push_pointer(PointerEventInput {
+                    surface: SurfaceId::ROOT,
+                    node: target,
+                    timestamp: TimestampUs(h.n * 16000),
+                    event: kind,
+                    x: r.x + r.width * 0.78,
+                    y: r.y + r.height * y_frac,
+                    pointer_id: 4,
+                    buttons,
+                    pointer_type: 2,
+                    primary: true,
+                    flags: Default::default(),
+                    norm: None,
+                });
+                let _ = h.app.dispatch_events(b.as_validated());
+                h.commit();
+            }
+            h.settle();
+            assert_eq!(h.aria_pressed("respond-badge"), Some(AriaTriState::False));
+            assert!(h.find("respond-fx").is_none());
         }
+
+        // Peel & drag coral `•••` pill off the golden MagSafe cradle -> mounts WESL metaballs!
+        h.mouse("respond-badge", "respond-toy", PointerDown, (0.78, 0.29));
+        for step in 1..=6 {
+            let x = 0.78 - step as f32 * 0.055;
+            let y = 0.29 + step as f32 * 0.042;
+            h.mouse("respond-badge", "respond-toy", PointerMove, (x, y));
+            h.app.surface_mut().tick(h.n * 16);
+            h.commit();
+        }
+        h.visible("respond-fx");
+        assert_eq!(h.aria_pressed("respond-badge"), Some(AriaTriState::True));
+        assert!(
+            h.opacity("respond-monolith") < 0.05,
+            "monolith should crossfade to active MagSafe dock & metaballs when peeled"
+        );
+
+        // Releasing snaps pill home, fires golden convergence wave, and unmounts shader at rest.
+        h.mouse("respond-badge", "respond-toy", PointerUp, (0.45, 0.542));
+        assert!(h.settle() > 12);
+        assert_eq!(h.aria_pressed("respond-badge"), Some(AriaTriState::False));
+        assert!(
+            h.find("respond-fx").is_none(),
+            "respond shader must unmount once convergence settles"
+        );
+
+        // PointerCancel & LostPointerCapture mid-drag clear `self.hand` cleanly — proven by a
+        // subsequent `PointerDown` drag peeling the coral pill cleanly again.
+        for end_evt in [PointerCancel, LostPointerCapture] {
+            h.mouse("respond-badge", "respond-toy", PointerDown, (0.78, 0.29));
+            h.mouse("respond-badge", "respond-toy", PointerMove, (0.62, 0.38));
+            h.mouse("respond-badge", "respond-toy", end_evt, (0.62, 0.38));
+            h.settle();
+        }
+        h.mouse("respond-badge", "respond-toy", PointerDown, (0.78, 0.29));
+        h.mouse("respond-badge", "respond-toy", PointerMove, (0.58, 0.42));
+        h.app.surface_mut().tick(h.n * 16);
+        h.commit();
+        h.visible("respond-fx");
+        assert_eq!(h.aria_pressed("respond-badge"), Some(AriaTriState::True));
+        h.mouse("respond-badge", "respond-toy", PointerUp, (0.58, 0.42));
+        h.settle();
+        assert!(h.find("respond-fx").is_none());
+
+        // Press held >= 400ms before release does not double-fire via synthetic `Press`.
+        h.mouse("respond-icon", "respond-toy", PointerDown, (0.50, 0.50));
+        h.run(0.40);
+        h.mouse("respond-icon", "respond-toy", PointerUp, (0.50, 0.50));
+        h.press("respond-icon");
+        h.run(0.25);
+        assert_eq!(h.aria_pressed("respond-icon"), Some(AriaTriState::True));
+        h.visible("respond-fx");
+        assert!(h.settle() > 15);
+        assert_eq!(h.aria_pressed("respond-icon"), Some(AriaTriState::False));
+        assert!(h.find("respond-fx").is_none());
         h.visible("tile-respond");
     }
 }
