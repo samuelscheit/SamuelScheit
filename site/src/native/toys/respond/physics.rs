@@ -104,16 +104,26 @@ fn shape_pill_drag(raw_x: f32, raw_y: f32) -> (f32, f32) {
     let mut ox = raw_x * scale;
     let mut oy = raw_y * scale;
 
-    // Keep the dragged pill inside visible artwork bounds and clear of top-left card copy.
+    // Keep the dragged pill inside visible artwork bounds with a continuous diagonal chamfer
+    // away from the top-left card copy (`(-0.55, 1.15)` rising smoothly to `y = 2.30`).
     let abs_x = (BADGE_WORLD.0 + ox).clamp(-1.85, 2.55);
-    let abs_y = (BADGE_WORLD.1 + oy).clamp(-2.15, 2.30);
-    ox = abs_x - BADGE_WORLD.0;
-    oy = abs_y - BADGE_WORLD.1;
-    // Gently keep out of top-left text corner (`wx < -0.55 && wy > 1.15`).
-    if BADGE_WORLD.0 + ox < -0.55 && BADGE_WORLD.1 + oy > 1.15 {
-        oy = 1.15 - BADGE_WORLD.1;
-    }
-    (ox, oy)
+    let y_cap = (1.15 + (abs_x + 0.55).max(0.) * 1.15).min(2.30);
+    let abs_y = (BADGE_WORLD.1 + oy).clamp(-2.15, y_cap);
+    (abs_x - BADGE_WORLD.0, abs_y - BADGE_WORLD.1)
+}
+
+/// Shared continuous bead orbit/herding target used by both animated and `ReducedMotion` modes.
+fn bead_target(i: usize, pill_world: (f32, f32), herd_weight: f32, orbit_clock: f32) -> (f32, f32) {
+    let slot = ORBIT_SLOTS[i];
+    let ang = orbit_clock * (1.25 + 0.14 * i as f32) + i as f32 * 1.256;
+    let ox = slot.0 + 0.11 * ang.cos();
+    let oy = slot.1 + 0.09 * ang.sin();
+    let hx = pill_world.0 + HERD_OFFSETS[i].0 + 0.09 * ang.sin();
+    let hy = pill_world.1 + HERD_OFFSETS[i].1 + 0.09 * ang.cos();
+    let tx = (ox * (1. - herd_weight) + hx * herd_weight).clamp(-2.05, 2.75);
+    let y_cap = (0.75 + (tx + 0.55).max(0.) * 1.15).min(2.10);
+    let ty = (oy * (1. - herd_weight) + hy * herd_weight).clamp(-2.45, y_cap);
+    (tx, ty)
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -139,6 +149,10 @@ impl BeadState {
 pub struct RespondPose {
     /// True once the coral pill has peeled or a pulse/convergence wave is running.
     pub engaged: bool,
+    /// True while the user is actively dragging the coral MagSafe pill (for `Grabbing` cursor).
+    pub dragging: bool,
+    /// True while the coral pill is physically detached from the MagSafe cradle.
+    pub pill_detached: bool,
     /// True while the WESL shader canvas should be mounted (false at museum rest!).
     pub fx_active: bool,
     /// Smooth crossfade `0 = respond.webp monolith`, `1 = split body-well + teardrop + pill`.
@@ -352,10 +366,11 @@ impl RespondModel {
         }
 
         // Launch a graceful peel away from the MagSafe cradle toward lower-right clear space
-        // (keeping the recessed gold cradle & 3 pogo pins completely unveiled!).
+        // (keeping the recessed gold cradle & 3 pogo pins completely unveiled!). `peel_peak` is
+        // tracked dynamically from actual `pill_dist` inside `step()` so a rapid double-tap before
+        // breakaway never fires a phantom convergence wave.
         self.calm_open = false;
         self.auto_timer = Some(0.0);
-        self.peel_peak = 1.0;
         self.pill_x.retarget(0.68);
         self.pill_y.retarget(-0.88);
         self.pill_x.velocity += 2.2;
@@ -426,8 +441,23 @@ impl RespondModel {
             if !self.body_scale.step_or_snap(&bs, dt, true) {
                 active = true;
             }
-            if !self.calm_open {
+            if self.dragging {
+                let pill_dist = self.pill_x.value.hypot(self.pill_y.value);
+                let pill_world = (
+                    BADGE_WORLD.0 + self.pill_x.value,
+                    BADGE_WORLD.1 + self.pill_y.value,
+                );
+                let herd_w = (pill_dist / 1.1).clamp(0.18, 0.72);
+                for (i, b) in self.beads.iter_mut().enumerate() {
+                    let (tx, ty) = bead_target(i, pill_world, herd_w, 0.);
+                    b.x = tx;
+                    b.y = ty;
+                    b.vx = 0.;
+                    b.vy = 0.;
+                }
+            } else if !self.calm_open {
                 self.beads = [BeadState::at_drop(); BEAD_COUNT];
+                self.peel_peak = 0.;
             }
             self.wave_age = None;
             self.snap_flash = 0.;
@@ -480,8 +510,12 @@ impl RespondModel {
             active = true;
         }
 
-        // Trigger the golden convergence wave the instant the released pill magnetically hits home
+        // Track actual peel peak dynamically while open, and trigger the golden convergence wave
+        // the instant a peeled pill magnetically hits home.
         let pill_dist = self.pill_x.value.hypot(self.pill_y.value);
+        if self.dragging || self.auto_timer.is_some() {
+            self.peel_peak = self.peel_peak.max((pill_dist / 0.85).clamp(0., 1.));
+        }
         if !self.dragging && self.auto_timer.is_none() && self.peel_peak >= 0.22 && pill_dist < 0.20
         {
             self.fire_convergence_wave();
@@ -528,23 +562,7 @@ impl RespondModel {
 
         for (i, (b, &p)) in self.beads.iter_mut().zip(prev.iter()).enumerate() {
             let target = if open {
-                let slot = ORBIT_SLOTS[i];
-                let ang = self.orbit_clock * (1.25 + 0.14 * i as f32) + i as f32 * 1.256;
-                let wob_x = 0.11 * ang.cos();
-                let wob_y = 0.09 * ang.sin();
-                let ox = slot.0 + wob_x;
-                let oy = slot.1 + wob_y;
-                let hx = pill_world.0 + HERD_OFFSETS[i].0 + 0.09 * ang.sin();
-                let hy = pill_world.1 + HERD_OFFSETS[i].1 + 0.09 * ang.cos();
-                let mut tx = ox * (1. - herd_weight) + hx * herd_weight;
-                let mut ty = oy * (1. - herd_weight) + hy * herd_weight;
-                // Keep herded droplets clear of top-left card copy and well within `-20%..120%` FX frame
-                tx = tx.clamp(-2.05, 2.75);
-                ty = ty.clamp(-2.45, 2.10);
-                if tx < -0.55 && ty > 0.75 {
-                    ty = 0.75;
-                }
-                (tx, ty)
+                bead_target(i, pill_world, herd_weight, self.orbit_clock)
             } else {
                 DROP_WORLD
             };
@@ -632,7 +650,7 @@ impl RespondModel {
             .max(self.snap_flash)
             .max(if self.wave_age.is_some() { 1. } else { 0. })
             .max(sep);
-        let fx_active = fx_need > 0.008;
+        let fx_active = self.dragging || fx_need > 0.008;
         let layer_swap = (fx_need * 4.5).clamp(0., 1.);
         // Solid Cycles teardrop stays 100% crisp until `liquify > 0.12`, then fades smoothly into GPU SDF
         let teardrop_opacity = (1.0 - ((liquify - 0.08) / 0.32).clamp(0., 1.)).clamp(0., 1.);
@@ -644,6 +662,8 @@ impl RespondModel {
 
         RespondPose {
             engaged: self.is_engaged(),
+            dragging: self.dragging,
+            pill_detached: self.dragging || peel > 0.04 || lift > 0.04,
             fx_active,
             layer_swap,
             teardrop_opacity,
@@ -783,5 +803,41 @@ mod tests {
         assert!(!m.step(1. / 60., true));
         assert!(!m.pose().engaged && !m.pose().fx_active);
         assert_eq!(m.pose().merges, 1);
+
+        // Dragging under ReducedMotion places beads at herded targets and clears `peel_peak`.
+        m.begin_drag();
+        m.drag(-110., 80., 280.);
+        assert!(!m.step(1. / 60., true));
+        for (i, b) in m.pose().beads.iter().enumerate() {
+            let d = (b[0] - DROP_WORLD.0).hypot(b[1] - DROP_WORLD.1);
+            assert!(d > 0.45, "ReducedMotion drag bead {i} stuck at DROP_WORLD");
+        }
+        m.end_drag();
+        assert!(!m.step(1. / 60., true));
+        assert!(!m.pose().fx_active);
+        assert_eq!(m.peel_peak, 0.);
+    }
+
+    #[test]
+    fn rapid_double_tap_before_breakaway_does_not_fire_phantom_convergence_wave() {
+        let mut m = RespondModel::new();
+        m.pulse(false);
+        assert!(m.step(1. / 60., false));
+        // Second tap within 16ms before pill has peeled off dock
+        m.pulse(false);
+        let mut saw_wave = false;
+        for _ in 0..180 {
+            let running = m.step(1. / 60., false);
+            if m.pose().wave_age > 0.0 {
+                saw_wave = true;
+            }
+            if !running {
+                break;
+            }
+        }
+        assert!(
+            !saw_wave,
+            "rapid double-tap before peel breakaway must not fire phantom convergence wave"
+        );
     }
 }

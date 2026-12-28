@@ -1017,7 +1017,8 @@ fn respond_magsafe_pill_peels_liquefies_metaballs_and_converges_without_chrome()
             "respond shader must stay unmounted at museum rest"
         );
 
-        // Steep vertical touch drag on the seated coral pill yields to mobile page scrolling.
+        // Steep vertical touch drag on the seated coral pill yields to mobile page scrolling
+        // (asserted immediately BEFORE settle, with zero frames scheduled!).
         {
             let target = h.id("respond-badge");
             let r = h.backend.layout_of(h.id("respond-toy")).unwrap();
@@ -1043,10 +1044,14 @@ fn respond_magsafe_pill_peels_liquefies_metaballs_and_converges_without_chrome()
                 });
                 let _ = h.app.dispatch_events(b.as_validated());
                 h.commit();
+                assert_eq!(h.aria_pressed("respond-badge"), Some(AriaTriState::False));
+                assert!(h.find("respond-fx").is_none());
             }
-            h.settle();
-            assert_eq!(h.aria_pressed("respond-badge"), Some(AriaTriState::False));
-            assert!(h.find("respond-fx").is_none());
+            assert_eq!(
+                h.settle(),
+                0,
+                "yielded vertical touch drag must not wake any animation frames"
+            );
         }
 
         // Peel & drag coral `•••` pill off the golden MagSafe cradle -> mounts WESL metaballs!
@@ -1055,8 +1060,7 @@ fn respond_magsafe_pill_peels_liquefies_metaballs_and_converges_without_chrome()
             let x = 0.78 - step as f32 * 0.055;
             let y = 0.29 + step as f32 * 0.042;
             h.mouse("respond-badge", "respond-toy", PointerMove, (x, y));
-            h.app.surface_mut().tick(h.n * 16);
-            h.commit();
+            h.run(0.032);
         }
         h.visible("respond-fx");
         assert_eq!(h.aria_pressed("respond-badge"), Some(AriaTriState::True));
@@ -1079,20 +1083,22 @@ fn respond_magsafe_pill_peels_liquefies_metaballs_and_converges_without_chrome()
         for end_evt in [PointerCancel, LostPointerCapture] {
             h.mouse("respond-badge", "respond-toy", PointerDown, (0.78, 0.29));
             h.mouse("respond-badge", "respond-toy", PointerMove, (0.62, 0.38));
+            h.run(0.032);
             h.mouse("respond-badge", "respond-toy", end_evt, (0.62, 0.38));
             h.settle();
         }
         h.mouse("respond-badge", "respond-toy", PointerDown, (0.78, 0.29));
         h.mouse("respond-badge", "respond-toy", PointerMove, (0.58, 0.42));
-        h.app.surface_mut().tick(h.n * 16);
-        h.commit();
+        h.run(0.08);
         h.visible("respond-fx");
         assert_eq!(h.aria_pressed("respond-badge"), Some(AriaTriState::True));
         h.mouse("respond-badge", "respond-toy", PointerUp, (0.58, 0.42));
         h.settle();
         assert!(h.find("respond-fx").is_none());
 
-        // Press held >= 400ms before release does not double-fire via synthetic `Press`.
+        // Press held >= 400ms before release does not double-fire via synthetic `Press`:
+        // verify live `uState` shows pill peeled (`uState.x > 0.4`) with NO premature convergence
+        // wave (`uState.z == 0.0`), and the full auto-pulse + wave takes > 60 frames to settle.
         h.mouse("respond-icon", "respond-toy", PointerDown, (0.50, 0.50));
         h.run(0.40);
         h.mouse("respond-icon", "respond-toy", PointerUp, (0.50, 0.50));
@@ -1100,7 +1106,25 @@ fn respond_magsafe_pill_peels_liquefies_metaballs_and_converges_without_chrome()
         h.run(0.25);
         assert_eq!(h.aria_pressed("respond-icon"), Some(AriaTriState::True));
         h.visible("respond-fx");
-        assert!(h.settle() > 15);
+        {
+            let fx = h.id("respond-fx");
+            let store = h.app.surface().store();
+            let sh = store
+                .try_row::<nativeview_shader::Shader>(fx)
+                .expect("respond-fx shader row");
+            let uview = store
+                .resource::<nativeview_shader::ShaderUniforms>(sh.uniforms())
+                .expect("respond-fx uniforms resource");
+            let u_state = match uview.get("uState") {
+                Some(nativeview_shader::ShaderUniformValue::Vec4(a)) => a,
+                other => panic!("expected uState Vec4, got {other:?}"),
+            };
+            assert!(
+                u_state[0] > 0.4 && u_state[2] == 0.0,
+                "400ms hold must peel once without premature double-fire wave: uState={u_state:?}"
+            );
+        }
+        assert!(h.settle() > 60);
         assert_eq!(h.aria_pressed("respond-icon"), Some(AriaTriState::False));
         assert!(h.find("respond-fx").is_none());
         h.visible("tile-respond");

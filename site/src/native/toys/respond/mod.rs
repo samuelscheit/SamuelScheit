@@ -17,7 +17,7 @@ use ::nativeview::{
         TouchAction,
         tables::{AriaTriState, PointerEvents, UserSelect},
     },
-    view::{EventCx, FrameLoop, NodeRef, use_frame_loop, use_node_rect, use_node_ref},
+    view::{EventCx, FrameLoop, LeafNode, NodeRef, use_frame_loop, use_node_rect, use_node_ref},
 };
 use nativeview_shader::{NodeShaderExt, ShaderUniforms, ShaderView};
 use nativeview_shader_macros::include_shader;
@@ -177,8 +177,11 @@ impl RespondState {
         *idle_slot.borrow_mut() = Some(idle.clone());
         let clear_idle = idle_slot.clone();
         on_cleanup(move || {
-            // Break the `FrameLoop -> idle_slot -> IdleTimer -> FrameLoop` strong cycle on unmount.
-            *clear_idle.borrow_mut() = None;
+            // Cancel any pending native/web timer and break the `FrameLoop -> idle_slot ->
+            // IdleTimer -> FrameLoop` strong cycle on unmount.
+            if let Some(t) = clear_idle.borrow_mut().take() {
+                t.cancel();
+            }
         });
 
         Self {
@@ -229,10 +232,12 @@ impl RespondState {
         self.idle.cancel();
         let is_touch = cx.event().pointer_type() == 2;
         let target_node = cx.event().node();
-        // Capture immediately for mouse & pen (`pointer_type != 2`) so drags and long-presses
-        // (>= 300ms) never lose their `PointerUp`; on touch, defer capture until horizontal /
-        // diagonal peel intent so `TouchAction::PAN_Y` yields vertical page scrolls cleanly.
-        let captured = if !is_touch {
+        // Capture immediately for mouse, pen (`pointer_type != 2`), or touch on an already-
+        // detached pill (`TouchAction::NONE` while drifting/peeled so `PointerLeave` never drops a
+        // tap-to-snap). On seated touch, defer capture until horizontal/diagonal peel intent so
+        // `TouchAction::PAN_Y` yields vertical mobile page scrolls cleanly.
+        let pill_detached = draggable && self.pose.peek().pill_detached;
+        let captured = if !is_touch || pill_detached {
             cx.set_pointer_capture(target_node)
         } else {
             false
@@ -276,7 +281,7 @@ impl RespondState {
                 return;
             }
             // Yield steep vertical touch swipes on the seated pill to mobile page scrolling.
-            if hand.is_touch && !self.pose.peek().engaged && dy.abs() > dx.abs() * 1.15 {
+            if hand.is_touch && !self.pose.peek().pill_detached && dy.abs() > dx.abs() * 1.15 {
                 self.hand.set(None);
                 return;
             }
@@ -432,8 +437,8 @@ impl Ui {
                     let cur = pose.get();
                     ShaderView::custom(RespondFx::source()).uniforms(build_uniforms(&cur))
                 };
-                Node::new()
-                    .style(fx_fill)
+                LeafNode::new()
+                    .style(fx_fill())
                     .shader(sv)
                     .aria(AriaProps::new().hidden(true))
                     .test_id("respond-fx")
@@ -535,10 +540,14 @@ impl Ui {
                     .height_pct((BADGE.height + 0.03) * 100.)
                     .border_radius(18.)
                     .translate(cur.pill_duv.0 * side, cur.pill_duv.1 * side)
-                    .cursor(CursorKind::Grab)
+                    .cursor(if cur.dragging {
+                        CursorKind::Grabbing
+                    } else {
+                        CursorKind::Grab
+                    })
                     .pointer_events(PointerEvents::Auto)
                     .user_select(UserSelect::None)
-                    .touch_action(if cur.engaged {
+                    .touch_action(if cur.pill_detached {
                         TouchAction::NONE
                     } else {
                         TouchAction::PAN_Y
@@ -589,7 +598,14 @@ impl Ui {
             layers,
         );
 
-        node(stage_wrapper(placement)).child(square)
+        let wrap = match placement {
+            Placement::Card => stage_wrapper(placement)
+                .border_radius(22.)
+                .at_with(MediaQuery::compact(), |m| m.border_radius(18.))
+                .overflow_clip(),
+            Placement::Hero => stage_wrapper(placement),
+        };
+        node(wrap).child(square)
     }
 }
 
@@ -599,31 +615,31 @@ mod shader_tests {
 
     #[test]
     fn respond_shader_gets_every_uniform_it_asks_for() {
-        let source = include_str!("../../../../shaders/respond.wesl");
-        let uniforms_block = source
-            .split("struct Uniforms {")
-            .nth(1)
-            .and_then(|s| s.split("};").next())
-            .expect("struct Uniforms in respond.wesl");
-        let asked: Vec<&str> = uniforms_block
+        let glsl = RespondFx::GLSL_ES300.expect("compiled GLSL ES300 target for respond.wesl");
+        let asked: Vec<&str> = glsl
             .lines()
             .filter_map(|line| {
-                let trimmed = line.trim();
-                if trimmed.is_empty() || trimmed.starts_with("//") {
-                    return None;
-                }
-                let name = trimmed.split(':').next()?.trim();
+                let name = line
+                    .trim()
+                    .strip_prefix("uniform ")?
+                    .split_whitespace()
+                    .nth(1)?
+                    .trim_end_matches(';');
                 (!matches!(name, "iResolution" | "iTime" | "iScale")).then_some(name)
             })
             .collect();
         assert!(!asked.is_empty());
         assert!(
-            uniforms_block.contains("iScale"),
-            "respond.wesl must declare built-in `iScale: f32` for DPR-independent stroke widths"
+            glsl.contains("uniform float iScale;"),
+            "respond.wesl must retain built-in `iScale: f32` for DPR-independent strokes"
         );
         #[cfg(not(any(feature = "web", feature = "browser")))]
         {
-            assert!(RespondFx::SKSL.is_some(), "missing SKSL target");
+            let sksl = RespondFx::SKSL.expect("missing SKSL target");
+            assert!(
+                !sksl.contains("[i]"),
+                "SKSL output must never contain non-constant `[i]` array indexing"
+            );
             assert!(RespondFx::MSL.is_some(), "missing MSL target");
             assert!(RespondFx::HLSL.is_some(), "missing HLSL target");
         }
