@@ -845,7 +845,7 @@ fn nativeview_polarizing_lens_slides_across_quadrants_toggles_blocks_and_pulses_
         {
             let target = h.id("nv-lens-handle");
             let r = h.backend.layout_of(h.id("nativeview-toy")).unwrap();
-            let mut send_touch = |h: &mut Harness, kind, u: f32, v: f32, buttons: u16| {
+            let send_touch = |h: &mut Harness, kind, u: f32, v: f32, buttons: u16| {
                 let mut b = EventBatchBuf::new();
                 b.push_pointer(PointerEventInput {
                     surface: SurfaceId::ROOT,
@@ -915,12 +915,13 @@ fn nativeview_polarizing_lens_slides_across_quadrants_toggles_blocks_and_pulses_
             "expected Fluent SW, got: {lbl_sw}"
         );
 
-        // PointerCancel & LostPointerCapture mid-drag clear `self.hand` cleanly — proven by a
-        // subsequent `PointerDown` drag moving from Fluent SW back to iOS NW!
+        // PointerCancel & LostPointerCapture mid-drag clear `self.hand` cleanly (staying inside
+        // Fluent SW on leftward nudge) — proven by a subsequent `PointerDown` drag moving from
+        // Fluent SW back to iOS NW!
         for end_evt in [PointerCancel, LostPointerCapture] {
-            h.mouse("nv-block-1", "nativeview-toy", PointerDown, (0.40, 0.35));
-            h.mouse("nv-block-1", "nativeview-toy", PointerMove, (0.48, 0.35));
-            h.mouse("nv-block-1", "nativeview-toy", end_evt, (0.48, 0.35));
+            h.mouse("nv-block-1", "nativeview-toy", PointerDown, (0.44, 0.42));
+            h.mouse("nv-block-1", "nativeview-toy", PointerMove, (0.38, 0.44));
+            h.mouse("nv-block-1", "nativeview-toy", end_evt, (0.38, 0.44));
             h.settle();
         }
         h.mouse(

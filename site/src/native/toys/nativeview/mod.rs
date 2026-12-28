@@ -519,8 +519,19 @@ impl NativeViewState {
             self.finish_hand(cx, hand, false);
             return;
         }
+        // On Web, `CaptureSlots::owner_rect` caches `nv-lens-handle`'s rect at capture start rather
+        // than tracking live CSS `left`/`top` moves, so pass `None` to project against the
+        // stationary post-scroll `"nativeview-toy"` stage rect via `live_stage_rect`. On Skia /
+        // Native, `target_norm_x/y` tracks live `visual_rect_of`, so re-evaluate `handle_box_uv`.
         let cur_box = if hand.from_handle {
-            Some(handle_box_uv(&self.pose.peek()))
+            #[cfg(all(feature = "browser", target_arch = "wasm32"))]
+            {
+                None
+            }
+            #[cfg(not(all(feature = "browser", target_arch = "wasm32")))]
+            {
+                Some(handle_box_uv(&self.pose.peek()))
+            }
         } else {
             hand.box_uv
         };
