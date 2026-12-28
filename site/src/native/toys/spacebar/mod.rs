@@ -707,10 +707,17 @@ impl Ui {
             move || {
                 let sv = move || {
                     let cur = pose.get();
-                    ShaderView::custom(SpacebarFx::source()).uniforms(build_uniforms(&cur, 0.0))
+                    ShaderView::custom(SpacebarFx::source())
+                        .uniforms(build_uniforms(&cur, 0.0))
+                        .animate(false)
                 };
                 LeafNode::new()
-                    .style(fill().pointer_events(PointerEvents::None))
+                    .style(
+                        fill()
+                            .width_pct(100.)
+                            .height_pct(100.)
+                            .pointer_events(PointerEvents::None),
+                    )
                     .shader(sv)
                     .aria(AriaProps::new().hidden(true))
                     .test_id("spacebar-top-pcb-fx")
@@ -734,10 +741,17 @@ impl Ui {
             move || {
                 let sv = move || {
                     let cur = pose.get();
-                    ShaderView::custom(SpacebarFx::source()).uniforms(build_uniforms(&cur, 1.0))
+                    ShaderView::custom(SpacebarFx::source())
+                        .uniforms(build_uniforms(&cur, 1.0))
+                        .animate(false)
                 };
                 LeafNode::new()
-                    .style(fill().pointer_events(PointerEvents::None))
+                    .style(
+                        fill()
+                            .width_pct(100.)
+                            .height_pct(100.)
+                            .pointer_events(PointerEvents::None),
+                    )
                     .shader(sv)
                     .aria(AriaProps::new().hidden(true))
                     .test_id("spacebar-pcb-fx")
@@ -817,10 +831,17 @@ impl Ui {
             move || {
                 let sv = move || {
                     let cur = pose.get();
-                    ShaderView::custom(SpacebarFx::source()).uniforms(build_uniforms(&cur, 2.0))
+                    ShaderView::custom(SpacebarFx::source())
+                        .uniforms(build_uniforms(&cur, 2.0))
+                        .animate(false)
                 };
                 LeafNode::new()
-                    .style(fill().pointer_events(PointerEvents::None))
+                    .style(
+                        fill()
+                            .width_pct(100.)
+                            .height_pct(100.)
+                            .pointer_events(PointerEvents::None),
+                    )
                     .shader(sv)
                     .aria(AriaProps::new().hidden(true))
                     .test_id("spacebar-key-fx")
