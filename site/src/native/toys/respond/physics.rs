@@ -25,15 +25,19 @@ pub const DROP_WORLD: (f32, f32) = (0.74645, -0.74395);
 pub const BEAD_COUNT: usize = 5;
 
 /// Natural resting orbit slots in Blender world XY when the MagSafe field is open.
-/// Chosen mathematically so every bead sits along the lower/right golden rings, well clear of the
-/// top-left `"Respond"` / `"One inbox across messengers."` card copy at 1280px, 700px, and 390px.
+/// Chosen mathematically so every bead sits along the lower/right golden rings, well inside the
+/// card's rounded bounds and clear of the top-left copy at 1280px, 700px, and 390px.
 const ORBIT_SLOTS: [(f32, f32); BEAD_COUNT] = [
     (-0.35, -2.05), // Warm amber — bottom-left golden ring
-    (0.95, -2.25),  // Sky cyan — bottom golden ring
-    (2.25, -1.40),  // Mint jade — lower-right golden ring
-    (2.48, -0.05),  // Coral rose — right golden ring
-    (-1.68, -1.15), // Indigo violet — lower-left golden ring
+    (0.85, -2.18),  // Sky cyan — bottom golden ring
+    (1.72, -1.55),  // Mint jade — lower-right golden ring (100% inside card edge)
+    (1.82, -0.42),  // Coral rose — right golden ring (100% inside card edge)
+    (-1.58, -1.12), // Indigo violet — lower-left golden ring
 ];
+
+/// Inward down-left peel offset for one-tap pulse & ReducedMotion static pose so the coral pill,
+/// exposed MagSafe cradle, and all 3 magnetic flux arcs remain 100% unclipped on every card width.
+const PULSE_OFFSET: (f32, f32) = (-0.95, -1.08);
 
 /// Relative herding offsets around the dragged coral pill so droplets swirl in a natural cluster.
 const HERD_OFFSETS: [(f32, f32); BEAD_COUNT] = [
@@ -335,8 +339,8 @@ impl RespondModel {
             self.wave_age = None;
             self.snap_flash = 0.;
             if self.calm_open {
-                self.pill_x = SpringState::settled(0.68);
-                self.pill_y = SpringState::settled(-0.88);
+                self.pill_x = SpringState::settled(PULSE_OFFSET.0);
+                self.pill_y = SpringState::settled(PULSE_OFFSET.1);
                 self.pill_lift = SpringState::settled(1.);
                 self.liquify = SpringState::settled(1.);
                 for (i, b) in self.beads.iter_mut().enumerate() {
@@ -365,15 +369,15 @@ impl RespondModel {
             return;
         }
 
-        // Launch a graceful peel away from the MagSafe cradle toward lower-right clear space
-        // (keeping the recessed gold cradle & 3 pogo pins completely unveiled!). `peel_peak` is
-        // tracked dynamically from actual `pill_dist` inside `step()` so a rapid double-tap before
-        // breakaway never fires a phantom convergence wave.
+        // Launch a graceful peel away from the MagSafe cradle inward over the graphite face
+        // (keeping the recessed gold cradle, 3 pogo pins, and full coral pill 100% unclipped!).
+        // `peel_peak` is tracked dynamically from actual `pill_dist` inside `step()` so a rapid
+        // double-tap before breakaway never fires a phantom convergence wave.
         self.calm_open = false;
         self.auto_timer = Some(0.0);
-        self.pill_x.retarget(0.68);
-        self.pill_y.retarget(-0.88);
-        self.pill_x.velocity += 2.2;
+        self.pill_x.retarget(PULSE_OFFSET.0);
+        self.pill_y.retarget(PULSE_OFFSET.1);
+        self.pill_x.velocity -= 2.4;
         self.pill_y.velocity -= 2.6;
         self.pill_lift.retarget(1.0);
         self.liquify.retarget(1.0);
@@ -480,8 +484,8 @@ impl RespondModel {
                 self.auto_timer = Some(next_t);
                 // Gentle living hover drift while peeled
                 let phase = next_t * 3.1;
-                self.pill_x.retarget(0.68 + 0.08 * phase.sin());
-                self.pill_y.retarget(-0.88 + 0.07 * phase.cos());
+                self.pill_x.retarget(PULSE_OFFSET.0 + 0.08 * phase.sin());
+                self.pill_y.retarget(PULSE_OFFSET.1 + 0.07 * phase.cos());
                 active = true;
             }
         }
