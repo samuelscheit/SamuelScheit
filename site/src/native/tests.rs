@@ -641,7 +641,10 @@ fn spacebar_keys_press_react_to_keyboard_and_toggle_sound() {
 
 #[test]
 fn nativeview_polarizing_lens_slides_across_quadrants_toggles_blocks_and_pulses_without_chrome() {
-    use InteractionEvent::{PointerCancel, PointerDown, PointerMove, PointerUp};
+    use InteractionEvent::{
+        LostPointerCapture, PointerCancel, PointerDown, PointerEnter, PointerLeave, PointerMove,
+        PointerUp,
+    };
     for width in [390., 1080.] {
         let mut h = Harness::new(width);
         h.settle();
@@ -661,12 +664,13 @@ fn nativeview_polarizing_lens_slides_across_quadrants_toggles_blocks_and_pulses_
                 Some(AriaTriState::False)
             );
         }
-        // Zero HTML platform chrome and zero mounted shaders at calm museum rest.
+        // Zero HTML platform chrome, zero hidden drag handle, zero mounted shaders at museum rest.
         for legacy in [
             "nv-btn-ios",
             "nv-btn-android",
             "nv-btn-windows",
             "nv-btn-web",
+            "nv-lens-handle",
             "nv-pulse-fx",
             "nv-lens-fx",
         ] {
@@ -674,36 +678,146 @@ fn nativeview_polarizing_lens_slides_across_quadrants_toggles_blocks_and_pulses_
         }
         assert_eq!(h.aria_pressed("nativeview-lens"), Some(AriaTriState::False));
 
-        // Drag crystal lens toward NE (Material 3 quadrant).
+        // Touch PointerEnter must NOT wake hover-peek or pollute hovered_card.
+        {
+            let target = h.id("nativeview-lens");
+            let r = h.backend.layout_of(h.id("nativeview-toy")).unwrap();
+            let mut b = EventBatchBuf::new();
+            b.push_pointer(PointerEventInput {
+                surface: SurfaceId::ROOT,
+                node: target,
+                timestamp: TimestampUs(h.n * 16000),
+                event: PointerEnter,
+                x: r.x + r.width * 0.5,
+                y: r.y + r.height * 0.5,
+                pointer_id: 2,
+                buttons: 0,
+                pointer_type: 2,
+                primary: true,
+                flags: Default::default(),
+                norm: None,
+            });
+            let _ = h.app.dispatch_events(b.as_validated());
+            h.commit();
+            h.settle();
+            assert!(h.find("nv-lens-fx").is_none());
+        }
+
+        // Uncaptured touch PointerDown + PointerLeave must clear `hand` cleanly (no deadlock).
+        {
+            let target = h.id("nv-block-3");
+            let r = h.backend.layout_of(h.id("nativeview-toy")).unwrap();
+            for (kind, buttons) in [(PointerDown, 1), (PointerLeave, 0)] {
+                let mut b = EventBatchBuf::new();
+                b.push_pointer(PointerEventInput {
+                    surface: SurfaceId::ROOT,
+                    node: target,
+                    timestamp: TimestampUs(h.n * 16000),
+                    event: kind,
+                    x: r.x + r.width * 0.30,
+                    y: r.y + r.height * 0.40,
+                    pointer_id: 3,
+                    buttons,
+                    pointer_type: 2,
+                    primary: true,
+                    flags: Default::default(),
+                    norm: None,
+                });
+                let _ = h.app.dispatch_events(b.as_validated());
+                h.commit();
+            }
+        }
+
+        // Rapid double-tap on the rim starting from rest cycles `Rest -> iOS -> Material 3`
+        // rather than immediately collapsing back to rest.
         h.mouse(
             "nativeview-lens",
             "nativeview-toy",
             PointerDown,
-            (0.50, 0.45),
+            (0.18, 0.22),
+        );
+        h.mouse("nativeview-lens", "nativeview-toy", PointerUp, (0.18, 0.22));
+        h.mouse(
+            "nativeview-lens",
+            "nativeview-toy",
+            PointerDown,
+            (0.18, 0.22),
+        );
+        h.mouse("nativeview-lens", "nativeview-toy", PointerUp, (0.18, 0.22));
+        h.settle();
+        assert_eq!(h.aria_pressed("nativeview-lens"), Some(AriaTriState::True));
+        let lbl = h
+            .app
+            .surface()
+            .store()
+            .try_row::<Accessibility>(h.id("nativeview-lens"))
+            .map(|a| a.label().to_owned())
+            .unwrap_or_default();
+        assert!(
+            lbl.contains("Material 3"),
+            "second quick rim tap from rest should advance to Material 3, got: {lbl}"
+        );
+        h.visible("nv-lens-fx");
+        h.visible("nv-lens-handle");
+
+        // Hover move with `norm: None` (matching Web uncaptured hover) still succeeds cleanly.
+        {
+            let target = h.id("nativeview-lens");
+            let r = h.backend.layout_of(h.id("nativeview-toy")).unwrap();
+            let mut b = EventBatchBuf::new();
+            b.push_pointer(PointerEventInput {
+                surface: SurfaceId::ROOT,
+                node: target,
+                timestamp: TimestampUs(h.n * 16000),
+                event: PointerMove,
+                x: r.x + r.width * 0.42,
+                y: r.y + r.height * 0.45,
+                pointer_id: 1,
+                buttons: 0,
+                pointer_type: 0,
+                primary: true,
+                flags: Default::default(),
+                norm: None,
+            });
+            assert!(h.app.dispatch_events(b.as_validated()));
+            h.commit();
+        }
+
+        // Drag crystal lens via active handle toward SW (Windows Fluent).
+        h.mouse(
+            "nv-lens-handle",
+            "nativeview-toy",
+            PointerDown,
+            (0.55, 0.40),
         );
         for step in 1..=6 {
-            let x = 0.50 + step as f32 * 0.03;
-            let y = 0.45 - step as f32 * 0.02;
-            h.mouse("nativeview-lens", "nativeview-toy", PointerMove, (x, y));
+            let x = 0.55 - step as f32 * 0.045;
+            let y = 0.40 + step as f32 * 0.025;
+            h.mouse("nv-lens-handle", "nativeview-toy", PointerMove, (x, y));
             h.app.surface_mut().tick(h.n * 16);
             h.commit();
         }
-        h.mouse("nativeview-lens", "nativeview-toy", PointerUp, (0.68, 0.33));
-        // Synthetic click right after pointerup must not double-cycle.
-        h.press("nativeview-lens");
+        h.mouse("nv-lens-handle", "nativeview-toy", PointerUp, (0.28, 0.55));
         h.settle();
-        assert_eq!(h.aria_pressed("nativeview-lens"), Some(AriaTriState::True));
-        h.visible("nv-lens-fx");
+        let lbl_sw = h
+            .app
+            .surface()
+            .store()
+            .try_row::<Accessibility>(h.id("nativeview-lens"))
+            .map(|a| a.label().to_owned())
+            .unwrap_or_default();
         assert!(
-            h.find("nv-pulse-fx").is_none(),
-            "pulse shader stays unmounted until a block is tapped"
+            lbl_sw.contains("Fluent"),
+            "expected Fluent SW, got: {lbl_sw}"
         );
 
-        // PointerCancel mid-drag on a block releases cleanly without sticking.
-        h.mouse("nv-block-1", "nativeview-toy", PointerDown, (0.40, 0.35));
-        h.mouse("nv-block-1", "nativeview-toy", PointerMove, (0.48, 0.35));
-        h.mouse("nv-block-1", "nativeview-toy", PointerCancel, (0.48, 0.35));
-        h.settle();
+        // PointerCancel & LostPointerCapture mid-drag release cleanly without sticking.
+        for end_evt in [PointerCancel, LostPointerCapture] {
+            h.mouse("nv-block-1", "nativeview-toy", PointerDown, (0.40, 0.35));
+            h.mouse("nv-block-1", "nativeview-toy", PointerMove, (0.48, 0.35));
+            h.mouse("nv-block-1", "nativeview-toy", end_evt, (0.48, 0.35));
+            h.settle();
+        }
 
         // Tapping block 2 toggles it in lockstep AND fires the isolated vertical indigo pulse.
         h.press("nv-block-2");
@@ -731,6 +845,7 @@ fn nativeview_polarizing_lens_slides_across_quadrants_toggles_blocks_and_pulses_
         }
         assert_eq!(h.aria_pressed("nativeview-lens"), Some(AriaTriState::False));
         assert!(h.find("nv-lens-fx").is_none());
+        assert!(h.find("nv-lens-handle").is_none());
         assert!(h.find("nv-pulse-fx").is_none());
         h.visible("tile-nativeview");
     }

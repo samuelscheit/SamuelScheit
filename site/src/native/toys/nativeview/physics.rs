@@ -17,7 +17,6 @@ pub const BLOCK_Z: f32 = 1.007;
 pub const PRESS_TRAVEL_Z: f32 = 0.14;
 
 /// World-space `(x, y, width, height)` of NativeView's 6 `1–2–3` porcelain controls.
-#[cfg(test)]
 pub const BLOCK_WORLD: [(f32, f32, f32, f32); 6] = [
     (0.00000, 0.88830, 2.69325, 0.64733), // 0: Row 1 wide master bar
     (-0.72647, 0.00000, 1.24031, 0.64733), // 1: Row 2 left switch
@@ -103,7 +102,6 @@ impl PlatformDetent {
 }
 
 /// Forward Blender `ORTHO` projection: world `(x, y, z)` -> studio `[0..1]` `(u, v)`.
-#[cfg(test)]
 pub fn world_to_uv(x: f32, y: f32, z: f32) -> (f32, f32) {
     (
         ORIGIN0.0 + x * X_UNIT.0 + y * Y_UNIT.0 + z * Z_UNIT.0,
@@ -121,6 +119,38 @@ pub fn uv_to_world(u: f32, v: f32, z: f32) -> (f32, f32) {
 /// Exact inverse linear map of `[X_UNIT, Y_UNIT]`: studio `(du, dv)` -> world `(dx, dy)`.
 pub fn screen_delta_to_world_xy(du: f32, dv: f32) -> (f32, f32) {
     (5.55072 * du + 5.50830 * dv, 3.30498 * du - 9.25004 * dv)
+}
+
+/// Exact isometric hit-test on `BLOCK_Z`: returns `(block_idx, local_hit)` in Blender's true
+/// world frame (`[-1..1]` per block axis) with zero overlap between rotated sibling blocks.
+pub fn hit_block_at_world(wx: f32, wy: f32) -> Option<(usize, (f32, f32))> {
+    for (idx, &(bx, by, bw, bh)) in BLOCK_WORLD.iter().enumerate() {
+        let hx = bw * 0.5 + 0.04;
+        let hy = bh * 0.5 + 0.04;
+        let lx = wx - bx;
+        let ly = wy - by;
+        if lx.abs() <= hx && ly.abs() <= hy {
+            return Some((
+                idx,
+                (
+                    (lx / (bw * 0.5)).clamp(-1., 1.),
+                    (ly / (bh * 0.5)).clamp(-1., 1.),
+                ),
+            ));
+        }
+    }
+    None
+}
+
+/// Local hit coordinates in Blender world XY (`[-1..1]`) inside block `idx` for Material 3 ripple.
+pub fn block_local_hit(idx: usize, wx: f32, wy: f32) -> (f32, f32) {
+    let Some(&(bx, by, bw, bh)) = BLOCK_WORLD.get(idx) else {
+        return (0., 0.);
+    };
+    (
+        ((wx - bx) / (bw * 0.5)).clamp(-1., 1.),
+        ((wy - by) / (bh * 0.5)).clamp(-1., 1.),
+    )
 }
 
 fn smoothstep(a: f32, b: f32, x: f32) -> f32 {
@@ -171,6 +201,9 @@ fn rubber_clamp(val: f32, limit: f32) -> f32 {
 pub struct NativeViewPose {
     /// False at exact museum rest so the card shows `nativeview.webp` monolith with zero shader cost.
     pub active_layers: bool,
+    /// Smooth `0..1` crossfade from `nativeview.webp` monolith to split Cycles layers (eliminates
+    /// abrupt reflection/luminance pops on hover peek).
+    pub layer_swap: f32,
     /// True only while at least one vertical fiber-optic pulse is illuminating the indigo base plate.
     pub pulse_fx_active: bool,
     /// True only while the polarizing crystal lens or any toggled bare-porcelain indicator needs Pass 1.
@@ -180,6 +213,8 @@ pub struct NativeViewPose {
     pub settled: bool,
     pub detent: Option<PlatformDetent>,
     pub lens_xy: (f32, f32),
+    /// Projected studio-frame `(u, v)` center of the floating crystal lens at `z = 1.18`.
+    pub lens_center_uv: (f32, f32),
     pub lens_alpha: f32,
     pub lens_lift: f32,
     pub hover_glint: f32,
@@ -261,14 +296,24 @@ impl NativeViewModel {
         self.engaged || self.toggles_on.iter().any(|&on| on)
     }
 
-    /// Subtle optical invitation on desktop pointer hover over the stack.
-    pub fn set_hover(&mut self, hovering: bool, world_xy: Option<(f32, f32)>) {
+    /// Subtle optical invitation on desktop pointer hover over the stack (`allow_peek = false`
+    /// under `ReducedMotion` or on touch so mobile/reduced-motion never teleports `nv-mid`).
+    pub fn set_hover(&mut self, hovering: bool, world_xy: Option<(f32, f32)>, allow_peek: bool) {
         self.pointer_hovering = hovering;
         if let Some(xy) = world_xy {
             self.pointer_xy = (xy.0.clamp(-2.2, 2.2), xy.1.clamp(-2.2, 2.2));
         }
         self.peek
-            .retarget(if hovering && !self.engaged { 1. } else { 0. });
+            .retarget(if hovering && allow_peek && !self.engaged {
+                1.
+            } else {
+                0.
+            });
+    }
+
+    pub fn clear_peek(&mut self) {
+        self.pointer_hovering = false;
+        self.peek.retarget(0.);
     }
 
     pub fn update_pointer_world(&mut self, world_xy: (f32, f32)) {
@@ -482,6 +527,11 @@ impl NativeViewModel {
         let pulse_fx_active = self.pulses.iter().any(|&p| p > 0.001);
         let lens_fx_active = self.engaged || la > 0.004 || any_toggle_vis || pulse_fx_active;
         let active_layers = lens_fx_active || pk > 0.004 || any_press;
+        let layer_swap = if self.engaged || any_toggle_vis || pulse_fx_active || any_press {
+            1.
+        } else {
+            smoothstep(0.0, 0.45, la.max(pk))
+        };
 
         // Smooth physical emergence of `nv-mid.webp` out from between the plates as hover peeks
         // or as the crystal lens lifts above `z = 0.87`.
@@ -511,6 +561,7 @@ impl NativeViewModel {
 
         NativeViewPose {
             active_layers,
+            layer_swap,
             pulse_fx_active,
             lens_fx_active,
             engaged: self.engaged,
@@ -518,6 +569,7 @@ impl NativeViewModel {
             settled,
             detent: self.detent,
             lens_xy: (self.lens_x.value, self.lens_y.value),
+            lens_center_uv: world_to_uv(self.lens_x.value, self.lens_y.value, 1.18),
             lens_alpha: la,
             lens_lift: smoothstep(0.05, 0.95, la),
             hover_glint: pk,
@@ -671,5 +723,17 @@ mod tests {
         assert!(m.pose().toggles_on[1]);
         assert_eq!(m.pose().toggles[1], 1.);
         assert!(!m.pose().pulse_fx_active);
+    }
+
+    #[test]
+    fn isometric_block_hit_test_separates_all_six_blocks_without_overlap() {
+        for (idx, &(bx, by, _, _)) in BLOCK_WORLD.iter().enumerate() {
+            let (hit_idx, local) = hit_block_at_world(bx, by).expect("block center must hit");
+            assert_eq!(hit_idx, idx);
+            assert!(local.0.abs() < 1e-4 && local.1.abs() < 1e-4);
+        }
+        assert!(hit_block_at_world(-1.85, 1.85).is_none());
+        let top_right = block_local_hit(0, 1.34662, 0.88830 + 0.32366);
+        assert!((top_right.0 - 1.).abs() < 1e-4 && (top_right.1 - 1.).abs() < 1e-4);
     }
 }

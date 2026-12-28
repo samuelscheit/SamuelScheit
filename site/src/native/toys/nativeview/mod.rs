@@ -1,8 +1,8 @@
 //! Interactive NativeView Polarizing Platform Lens + Vertical Signal Pulse.
 //!
 //! At rest the card renders the exact Cycles monolith (`nativeview.webp`) with zero HTML chrome
-//! and zero mounted shaders. Dragging anywhere across the deck (or tapping any of the six
-//! porcelain `1–2–3` controls) lifts the middle crystal glass plate into a live beveled refractive
+//! and zero mounted shaders. Dragging across the deck (or tapping any of the six porcelain
+//! `1–2–3` controls) lifts the middle crystal glass plate into a live beveled refractive
 //! polarizing filter with four magnetic quadrant detents — iOS Cupertino (NW), Material 3 +
 //! Ink-Ripple (NE), Windows Fluent + 1px Reveal border (SW), and Taffy Constraint Wireframe (SE)
 //! — splitting straddled controls pixel-for-pixel while firing isolated vertical cobalt-cyan
@@ -10,7 +10,9 @@
 
 mod physics;
 
-use physics::{BLOCK_Z, NativeViewModel, NativeViewPose, uv_to_world};
+use physics::{
+    BLOCK_Z, NativeViewModel, NativeViewPose, block_local_hit, hit_block_at_world, uv_to_world,
+};
 
 use super::*;
 use ::nativeview::{
@@ -19,7 +21,7 @@ use ::nativeview::{
     reactive::on_cleanup,
     tables::{
         TouchAction,
-        tables::{AriaTriState, PointerEvents, UserSelect},
+        tables::{AriaTriState, PointerEvents, UserSelect, Visibility},
     },
     view::{EventCx, FrameLoop, LeafNode, NodeRef, use_frame_loop, use_node_rect, use_node_ref},
 };
@@ -103,14 +105,30 @@ const BLOCK_PARTS: [Part; 6] = [
     ),
 ];
 
-/// Studio-frame box `(left, top, width, height)` of the outer lens / rim hit area.
+/// Non-overlapping central core hit boxes for keyboard/AT focusable `nv-block-0..5` buttons.
+/// Outer beveled pixels of every block fall through to `nativeview-lens`, which resolves them
+/// via exact isometric `hit_block_at_world(wx, wy)` with zero neighbor-stealing.
+const BLOCK_CORE_BOXES: [(f32, f32, f32, f32); 6] = [
+    (0.466, 0.270, 0.208, 0.076), // 0: wide header bar center
+    (0.352, 0.316, 0.102, 0.056), // 1: mid-left switch center
+    (0.546, 0.386, 0.102, 0.056), // 2: mid-right segmented center
+    (0.265, 0.378, 0.072, 0.052), // 3: bottom-left tile center
+    (0.394, 0.424, 0.072, 0.052), // 4: bottom-center tile center
+    (0.522, 0.470, 0.072, 0.052), // 5: bottom-right tile center
+];
+
+/// Studio-frame box `(left, top, width, height)` of the outer deck / rim target.
 const LENS_HIT_BOX: (f32, f32, f32, f32) = (0.12, 0.16, 0.76, 0.70);
+
+/// Half-size `(w, h)` of the active crystal lens handle (`TouchAction::NONE` scoped strictly over
+/// the lifted glass plate so mobile users can still scroll by swiping outside the crystal).
+const HANDLE_SIZE_UV: (f32, f32) = (0.42, 0.32);
 
 /// Calm inactivity delay (ms) after the pointer leaves the card before the polarizing crystal
 /// plate docks itself cleanly back into the middle glass layer.
 const CALM_RESET_MS: u32 = 5_000;
 
-/// Double-tap window (microseconds) on the deck rim to dock the polarizing lens immediately.
+/// Double-tap window (microseconds) on the deck rim while already engaged to dock immediately.
 const DOUBLE_TAP_US: u64 = 360_000;
 
 /// Full studio `[0..1]×[0..1]` canvas frame with explicit `Dimension::Percent(100.)` so `<canvas>`
@@ -192,26 +210,48 @@ fn build_uniforms(pose: &NativeViewPose, pass: f32) -> ShaderUniforms {
         )
 }
 
-/// Maps normalized coordinates `(nx, ny)` inside a hit node's studio sub-rectangle to Blender
-/// world `(x, y)` on the top block plane — 100% scroll-invariant across Web, iOS, and Headless.
-fn hit_norm_to_world(
-    box_uv: (f32, f32, f32, f32),
+/// Projects any pointer event into Blender world `(x, y)` on `BLOCK_Z = 1.007`.
+///
+/// Uses `target_norm_x/y` when present (scroll-invariant on `PointerDown` & captured moves) and
+/// falls back cleanly to projecting surface-space `(x, y)` against the centered `side × side`
+/// studio square inside `stage_rect` so uncaptured Web hover `PointerMove`/`PointerEnter`
+/// (which emit `norm: None`) still drive Windows Fluent's 1px Reveal border and glass specular!
+fn event_to_world(
+    box_uv: Option<(f32, f32, f32, f32)>,
+    stage_rect: Option<::nativeview::engine::LayoutRect>,
     cx: &EventCx<'_, ::nativeview::store::ValidatedEvent<'_>>,
 ) -> Option<(f32, f32)> {
-    let nx = cx.event().target_norm_x()?;
-    let ny = cx.event().target_norm_y()?;
-    let u = box_uv.0 + nx * box_uv.2;
-    let v = box_uv.1 + ny * box_uv.3;
+    if let (Some(b), Some(nx), Some(ny)) = (
+        box_uv,
+        cx.event().target_norm_x(),
+        cx.event().target_norm_y(),
+    ) {
+        let u = b.0 + nx * b.2;
+        let v = b.1 + ny * b.3;
+        return Some(uv_to_world(u, v, BLOCK_Z));
+    }
+    let r = stage_rect.filter(|r| r.width > 0. && r.height > 0.)?;
+    let side = r.width.min(r.height).max(1.);
+    let sq_x = r.x + (r.width - side) * 0.5;
+    let sq_y = r.y + (r.height - side) * 0.5;
+    let u = (cx.event().x() - sq_x) / side;
+    let v = (cx.event().y() - sq_y) / side;
     Some(uv_to_world(u, v, BLOCK_Z))
 }
 
 #[derive(Clone, Copy)]
 struct NativeViewHand {
-    /// `Some(0..6)` when pointer-down started on a porcelain block, `None` when on deck rim.
+    /// Resolved block under the initial down point (`Some(0..6)` via explicit block button OR
+    /// exact isometric `hit_block_at_world`), or `None` when clicking empty deck rim.
     block: Option<usize>,
-    box_uv: (f32, f32, f32, f32),
+    /// Dedup slot (`0..6` for `nv-block-*`, `6` for `nativeview-lens`, `7` for `nv-lens-handle`).
+    dedup_slot: usize,
+    box_uv: Option<(f32, f32, f32, f32)>,
     pointer: u32,
-    is_mouse: bool,
+    is_touch: bool,
+    /// True when the down point landed on the active crystal handle (`TouchAction::NONE`), so
+    /// 2D drags at any angle — including 58° NW/SE — are never rejected as vertical scroll.
+    from_handle: bool,
     target_node: ::nativeview::store::NodeId,
     captured: bool,
     start: (f32, f32),
@@ -227,8 +267,8 @@ struct NativeViewState {
     idle: IdleTimer,
     hovered_card: Rc<Cell<bool>>,
     hand: Rc<Cell<Option<NativeViewHand>>>,
-    /// Per-target click deduplication (`0..6` for blocks, `6` for lens rim).
-    up_at: Rc<[Cell<Option<u64>>; 7]>,
+    /// Per-target click deduplication (`0..6` for blocks, `6` for lens rim, `7` for handle).
+    up_at: Rc<[Cell<Option<u64>>; 8]>,
     last_rim_tap: Rc<Cell<Option<u64>>>,
     stage: NodeRef,
     rect: ::nativeview::reactive::ReadSignal<Option<::nativeview::engine::LayoutRect>>,
@@ -332,14 +372,22 @@ impl NativeViewState {
         }
     }
 
-    fn card_enter(&self) {
+    fn card_enter(&self, cx: &EventCx<'_, ::nativeview::store::ValidatedEvent<'_>>) {
+        // Touch emits synthetic PointerEnter on tap; never lock `hovered_card` on touch or
+        // `IdleTimer` would stay suppressed on mobile after a tap/scroll.
+        if cx.event().pointer_type() == 2 {
+            return;
+        }
         self.hovered_card.set(true);
         self.idle.cancel();
     }
 
-    fn card_leave(&self) {
+    fn card_leave(&self, cx: &EventCx<'_, ::nativeview::store::ValidatedEvent<'_>>) {
+        if cx.event().pointer_type() == 2 {
+            return;
+        }
         self.hovered_card.set(false);
-        self.mutate(|m| m.set_hover(false, None));
+        self.mutate(|m| m.set_hover(false, None, false));
         let displaced = self.model.borrow().is_displaced();
         let cur = self.pose.peek();
         if displaced && cur.settled && !cur.dragging && self.hand.get().is_none() {
@@ -349,25 +397,47 @@ impl NativeViewState {
 
     fn hover_enter(
         &self,
-        box_uv: (f32, f32, f32, f32),
+        box_uv: Option<(f32, f32, f32, f32)>,
         cx: &EventCx<'_, ::nativeview::store::ValidatedEvent<'_>>,
     ) {
+        if cx.event().pointer_type() == 2 {
+            return;
+        }
         self.hovered_card.set(true);
         self.idle.cancel();
-        let world = hit_norm_to_world(box_uv, cx);
-        self.mutate(|m| m.set_hover(true, world));
+        let world = event_to_world(box_uv, self.rect.peek(), cx);
+        let allow_peek = !calm();
+        self.mutate(|m| m.set_hover(true, world, allow_peek));
+    }
+
+    fn hover_leave(&self, cx: &EventCx<'_, ::nativeview::store::ValidatedEvent<'_>>) {
+        let ptr = cx.event().pointer_id();
+        // If an uncaptured non-dragged touch/pen slid off the target, clear `hand` immediately
+        // so pointer input and `IdleTimer` can never deadlock.
+        if let Some(h) = self.hand.get()
+            && h.pointer == ptr
+            && !h.captured
+            && !h.dragged
+        {
+            self.hand.set(None);
+        }
+        if cx.event().pointer_type() == 2 {
+            return;
+        }
+        self.mutate(NativeViewModel::clear_peek);
     }
 
     fn hover_move(
         &self,
-        box_uv: (f32, f32, f32, f32),
+        box_uv: Option<(f32, f32, f32, f32)>,
         cx: &EventCx<'_, ::nativeview::store::ValidatedEvent<'_>>,
     ) {
-        let Some(world) = hit_norm_to_world(box_uv, cx) else {
+        if cx.event().pointer_type() == 2 || self.hand.get().is_some() {
+            return;
+        }
+        let Some(world) = event_to_world(box_uv, self.rect.peek(), cx) else {
             return;
         };
-        // Update cursor position directly without restarting the frame loop unless Fluent Reveal
-        // or the polarizing lens is currently mounted.
         let mut m = self.model.borrow_mut();
         m.update_pointer_world(world);
         let next = m.pose();
@@ -379,37 +449,47 @@ impl NativeViewState {
 
     fn down(
         &self,
-        block: Option<usize>,
-        box_uv: (f32, f32, f32, f32),
+        explicit_block: Option<usize>,
+        dedup_slot: usize,
+        box_uv: Option<(f32, f32, f32, f32)>,
+        from_handle: bool,
         cx: &mut EventCx<'_, ::nativeview::store::ValidatedEvent<'_>>,
     ) {
         if cx.event().pointer_button() != 0 || self.hand.get().is_some() {
             return;
         }
         self.idle.cancel();
-        let is_mouse = cx.event().pointer_type() == 0;
+        let is_touch = cx.event().pointer_type() == 2;
         let target_node = cx.event().node();
-        let already_engaged = self.model.borrow().is_engaged();
-        // Capture directly on the hit node immediately for mouse or when the lens is already
-        // engaged; on docked touch/pen defer capture until horizontal drag intent so `PAN_Y`
-        // yields vertical page scrolling cleanly on Web and Native.
-        let captured = if is_mouse || already_engaged {
+        // Capture immediately for mouse, pen (`pointer_type != 2`), or touch inside the active
+        // crystal handle (`TouchAction::NONE`). On docked/rim touch, defer capture until horizontal
+        // intent so `TouchAction::PAN_Y` yields vertical page scroll cleanly on Web and Native.
+        let captured = if !is_touch || from_handle {
             cx.set_pointer_capture(target_node)
         } else {
             false
         };
-        let local_hit = match (cx.event().target_norm_x(), cx.event().target_norm_y()) {
-            (Some(nx), Some(ny)) => ((nx - 0.5) * 2., (ny - 0.5) * 2.),
-            _ => (0., 0.),
-        };
-        if let Some(world) = hit_norm_to_world(box_uv, cx) {
-            self.model.borrow_mut().update_pointer_world(world);
+        let world = event_to_world(box_uv, self.rect.peek(), cx);
+        if let Some(w) = world {
+            self.model.borrow_mut().update_pointer_world(w);
         }
+        // Resolve the true isometric block hit in Blender world XY (zero neighbor overlap!).
+        let (block, local_hit) = match (explicit_block, world) {
+            (Some(idx), Some((wx, wy))) => (Some(idx), block_local_hit(idx, wx, wy)),
+            (Some(idx), None) => (Some(idx), (0., 0.)),
+            (None, Some((wx, wy))) => match hit_block_at_world(wx, wy) {
+                Some((idx, lh)) => (Some(idx), lh),
+                None => (None, (0., 0.)),
+            },
+            (None, None) => (None, (0., 0.)),
+        };
         self.hand.set(Some(NativeViewHand {
             block,
+            dedup_slot,
             box_uv,
             pointer: cx.event().pointer_id(),
-            is_mouse,
+            is_touch,
+            from_handle,
             target_node,
             captured,
             start: pointer_xy(cx),
@@ -426,11 +506,11 @@ impl NativeViewState {
         else {
             return;
         };
-        if hand.is_mouse && (cx.event().pointer_buttons() & 1) == 0 {
+        if !hand.is_touch && (cx.event().pointer_buttons() & 1) == 0 {
             self.finish_hand(cx, hand, false);
             return;
         }
-        if let Some(world) = hit_norm_to_world(hand.box_uv, cx) {
+        if let Some(world) = event_to_world(hand.box_uv, self.rect.peek(), cx) {
             self.model.borrow_mut().update_pointer_world(world);
         }
         let pt = pointer_xy(cx);
@@ -440,8 +520,10 @@ impl NativeViewState {
             if dx.hypot(dy) < DRAG_FROM {
                 return;
             }
-            // When docked on touch/pen, yield immediately to vertical page scrolling.
-            if !hand.is_mouse && !self.model.borrow().is_engaged() && dy.abs() > dx.abs() * 1.15 {
+            // When touch started on a `PAN_Y` surface (docked or outer rim), yield immediately to
+            // vertical page scrolling; inside the engaged crystal handle (`from_handle == true`),
+            // allow full 360° 2D drags (including 58° NW/SE isometric quadrants).
+            if hand.is_touch && !hand.from_handle && dy.abs() > dx.abs() * 1.15 {
                 self.hand.set(None);
                 return;
             }
@@ -450,7 +532,7 @@ impl NativeViewState {
                 hand.captured = cx.set_pointer_capture(hand.target_node);
             }
             self.hand.set(Some(hand));
-            let hint = hit_norm_to_world(hand.box_uv, cx);
+            let hint = event_to_world(hand.box_uv, self.rect.peek(), cx);
             self.mutate(|m| m.begin_drag(hint));
         }
         let side = studio_side(self.rect.peek(), 260.);
@@ -467,10 +549,9 @@ impl NativeViewState {
         if hand.captured {
             let _ = cx.release_pointer_capture(hand.target_node);
         }
-        let slot = hand.block.unwrap_or(6);
         let now = cx.event().timestamp().0;
         if !cancelled || hand.dragged {
-            self.up_at[slot].set(Some(now));
+            self.up_at[hand.dedup_slot].set(Some(now));
         }
         if hand.dragged {
             self.mutate(NativeViewModel::end_drag);
@@ -483,9 +564,17 @@ impl NativeViewState {
     }
 
     fn tap_rim(&self, now: u64) {
+        let was_engaged = self.model.borrow().is_engaged();
+        if !was_engaged {
+            // Entering from rest never starts a double-tap dock window, so rapid clicks advance
+            // `Rest -> iOS -> Material 3` instead of immediately collapsing back to Rest.
+            self.last_rim_tap.set(None);
+            self.mutate(NativeViewModel::cycle_lens);
+            return;
+        }
         let prev = self.last_rim_tap.replace(Some(now));
         let is_double = prev.is_some_and(|p| now.saturating_sub(p) <= DOUBLE_TAP_US);
-        if is_double && self.model.borrow().is_engaged() {
+        if is_double {
             self.last_rim_tap.set(None);
             self.mutate(NativeViewModel::dock);
         } else {
@@ -512,6 +601,7 @@ impl NativeViewState {
 
     fn press_rim(&self, now: u64) {
         if !is_recent_pointer_up(self.up_at[6].take(), now) {
+            self.last_rim_tap.set(None);
             self.mutate(NativeViewModel::cycle_lens);
         }
     }
@@ -529,27 +619,38 @@ impl Ui {
             .inset_bottom(Dimension::Percent(-9.))
             .at_with(MediaQuery::compact(), |m| {
                 m.width_pct(60.).inset_bottom(Dimension::Percent(-6.))
-            })
-            .drop_shadow(4., 23., 17., rgba(0x233998, 74));
+            });
         let (stage, nv) = self.nativeview_stage(art_box, Placement::Card);
-        let [enter, leave] = std::array::from_fn(|_| nv.clone());
+        let [enter, leave, up, cancel] = std::array::from_fn(|_| nv.clone());
         card_stage(card, place, stage)
-            .on_pointer(InteractionEvent::PointerEnter, move |_| enter.card_enter())
-            .on_pointer(InteractionEvent::PointerLeave, move |_| leave.card_leave())
+            .on_pointer(InteractionEvent::PointerEnter, move |cx| {
+                enter.card_enter(cx)
+            })
+            .on_pointer(InteractionEvent::PointerLeave, move |cx| {
+                leave.card_leave(cx)
+            })
+            .on_pointer(InteractionEvent::PointerUp, move |cx| up.up(cx, false))
+            .on_pointer(InteractionEvent::PointerCancel, move |cx| {
+                cancel.up(cx, true)
+            })
     }
 
     /// Story-hero interactive NativeView Polarizing Platform Lens.
     pub fn nativeview_hero(&self) -> Node {
-        let art_box = col(0.)
-            .position_relative()
-            .width_pct(88.)
-            .height_pct(88.)
-            .drop_shadow(4., 23., 17., rgba(0x233998, 74));
+        let art_box = col(0.).position_relative().width_pct(88.).height_pct(88.);
         let (stage, nv) = self.nativeview_stage(art_box, Placement::Hero);
-        let [enter, leave] = std::array::from_fn(|_| nv.clone());
+        let [enter, leave, up, cancel] = std::array::from_fn(|_| nv.clone());
         stage
-            .on_pointer(InteractionEvent::PointerEnter, move |_| enter.card_enter())
-            .on_pointer(InteractionEvent::PointerLeave, move |_| leave.card_leave())
+            .on_pointer(InteractionEvent::PointerEnter, move |cx| {
+                enter.card_enter(cx)
+            })
+            .on_pointer(InteractionEvent::PointerLeave, move |cx| {
+                leave.card_leave(cx)
+            })
+            .on_pointer(InteractionEvent::PointerUp, move |cx| up.up(cx, false))
+            .on_pointer(InteractionEvent::PointerCancel, move |cx| {
+                cancel.up(cx, true)
+            })
     }
 
     fn nativeview_stage(
@@ -561,8 +662,9 @@ impl Ui {
         let pose = nv.pose;
         let rect = nv.rect;
 
-        // Pass 0 shader: strictly BETWEEN `nv-bottom` and `nv-top-deck`, mounted only while a
-        // vertical cobalt-cyan fiber-optic pulse illuminates the bottom indigo plate.
+        // Pass 0 shader: strictly ABOVE `mid_vis` and BELOW `LAYER_TOP_DECK`, and OUTSIDE
+        // `drop_shadow` so glowing cobalt-cyan beams and rim flares never cast dark shadows and
+        // first-tap impacts on blocks `3..5` are immediately visible while `nv-mid` lifts.
         let pulse_fx = Show::new(
             move || pose.with(|p| p.pulse_fx_active),
             move || {
@@ -579,8 +681,7 @@ impl Ui {
             },
         );
 
-        // Pass 1 shader: strictly ON TOP of `nv-top-deck` & `nv-blk-0..5`, rendering the floating
-        // crystal cast shadow, bare-porcelain active indicator, and live refractive polarizing lens.
+        // Pass 1 shader: strictly ON TOP of `nv-top-deck` & `nv-blk-0..5` and OUTSIDE `drop_shadow`.
         let lens_fx = Show::new(
             move || pose.with(|p| p.lens_fx_active),
             move || {
@@ -621,12 +722,14 @@ impl Ui {
             })
             .collect::<Vec<_>>();
 
-        // Monolith cover at exact museum rest (zero extra layers, zero seam); swaps cleanly to
-        // live split Cycles plates + shaders on hover, drag, or tap.
+        // Monolith cover at exact museum rest with its studio drop-shadow; smoothly crossfades
+        // into the split Cycles stack so hover peek never causes an abrupt luminance pop.
         let rest_monolith = Node::new()
             .style(move || {
+                let swap = pose.get().layer_swap;
                 fill()
-                    .opacity(if pose.get().active_layers { 0. } else { 1. })
+                    .opacity((1. - swap).clamp(0., 1.))
+                    .drop_shadow(4., 23., 17., rgba(0x233998, 74))
                     .pointer_events(PointerEvents::None)
             })
             .child(image(
@@ -639,24 +742,49 @@ impl Ui {
                 ImageFit::Fill,
             ));
 
+        let lower_plates = node(
+            fill()
+                .drop_shadow(4., 23., 17., rgba(0x233998, 74))
+                .pointer_events(PointerEvents::None),
+        )
+        .children((LAYER_BOTTOM.static_image(), mid_vis));
+
+        let upper_deck = node(
+            fill()
+                .drop_shadow(4., 18., 14., rgba(0x233998, 56))
+                .pointer_events(PointerEvents::None),
+        )
+        .children((
+            LAYER_TOP_DECK.static_image(),
+            node(fill().pointer_events(PointerEvents::None)).children(block_visuals),
+        ));
+
         let active_stack = Node::new()
             .style(move || {
+                let cur = pose.get();
                 fill()
-                    .opacity(if pose.get().active_layers { 1. } else { 0. })
+                    .opacity(if cur.active_layers {
+                        cur.layer_swap
+                    } else {
+                        0.
+                    })
                     .pointer_events(PointerEvents::None)
             })
-            .children((
-                LAYER_BOTTOM.static_image(),
-                pulse_fx,
-                mid_vis,
-                LAYER_TOP_DECK.static_image(),
-                node(fill().pointer_events(PointerEvents::None)).children(block_visuals),
-                lens_fx,
-            ));
+            .children((lower_plates, pulse_fx, upper_deck, lens_fx));
 
-        // Outer polarizing-lens drag & rim-cycle target.
-        let [l_enter, l_down, l_move, l_up, l_cancel, l_lost, l_press] =
-            std::array::from_fn(|_| nv.clone());
+        // Outer deck & rim target: keeps `TouchAction::PAN_Y` ALWAYS so mobile users can scroll
+        // freely past the card even while engaged, while resolving taps across all 6 blocks via
+        // exact isometric `hit_block_at_world` with zero overlap!
+        let [
+            l_enter,
+            l_leave,
+            l_down,
+            l_move,
+            l_up,
+            l_cancel,
+            l_lost,
+            l_press,
+        ] = std::array::from_fn(|_| nv.clone());
         let lens_hit = Node::new()
             .style(move || {
                 let cur = pose.get();
@@ -669,11 +797,7 @@ impl Ui {
                     .border_radius(22.)
                     .pointer_events(PointerEvents::Auto)
                     .user_select(UserSelect::None)
-                    .touch_action(if cur.engaged {
-                        TouchAction::NONE
-                    } else {
-                        TouchAction::PAN_Y
-                    })
+                    .touch_action(TouchAction::PAN_Y)
                     .cursor(if cur.dragging {
                         CursorKind::Grabbing
                     } else {
@@ -703,13 +827,16 @@ impl Ui {
             )
             .test_id("nativeview-lens")
             .on_pointer(InteractionEvent::PointerEnter, move |cx| {
-                l_enter.hover_enter(LENS_HIT_BOX, cx)
+                l_enter.hover_enter(Some(LENS_HIT_BOX), cx)
+            })
+            .on_pointer(InteractionEvent::PointerLeave, move |cx| {
+                l_leave.hover_leave(cx)
             })
             .on_pointer(InteractionEvent::PointerDown, move |cx| {
-                l_down.down(None, LENS_HIT_BOX, cx)
+                l_down.down(None, 6, Some(LENS_HIT_BOX), false, cx)
             })
             .on_pointer(InteractionEvent::PointerMove, move |cx| {
-                l_move.hover_move(LENS_HIT_BOX, cx);
+                l_move.hover_move(Some(LENS_HIT_BOX), cx);
                 l_move.moved(cx);
             })
             .on_pointer(InteractionEvent::PointerUp, move |cx| l_up.up(cx, false))
@@ -721,19 +848,72 @@ impl Ui {
             })
             .on_press(move |cx| l_press.press_rim(cx.event().timestamp().0));
 
-        // Six direct control hit targets sitting above the rim target: tapping toggles the shared
-        // control (through the glass or bare porcelain) + fires its isolated vertical signal pulse;
-        // dragging from any block seamlessly slides the polarizing crystal plate across the deck.
+        // Tightly-scoped 2D touch drag handle riding directly over the lifted crystal glass plate
+        // (`TouchAction::NONE` ONLY over the glass plate while engaged; hidden & aria-hidden at
+        // rest so it never traps mobile scroll or adds redundant keyboard tab stops).
+        let [h_enter, h_leave, h_down, h_move, h_up, h_cancel, h_lost] =
+            std::array::from_fn(|_| nv.clone());
+        let handle_hit = Node::new()
+            .style(move || {
+                let cur = pose.get();
+                let active = cur.engaged && cur.lens_alpha > 0.25;
+                let left = (cur.lens_center_uv.0 - HANDLE_SIZE_UV.0 * 0.5).clamp(0.06, 0.52);
+                let top = (cur.lens_center_uv.1 - HANDLE_SIZE_UV.1 * 0.5).clamp(0.08, 0.56);
+                TypedStyle::new()
+                    .position_absolute()
+                    .inset_left(Dimension::Percent(left * 100.))
+                    .inset_top(Dimension::Percent(top * 100.))
+                    .width_pct(HANDLE_SIZE_UV.0 * 100.)
+                    .height_pct(HANDLE_SIZE_UV.1 * 100.)
+                    .border_radius(18.)
+                    .visibility(if active {
+                        Visibility::Visible
+                    } else {
+                        Visibility::Hidden
+                    })
+                    .pointer_events(if active {
+                        PointerEvents::Auto
+                    } else {
+                        PointerEvents::None
+                    })
+                    .user_select(UserSelect::None)
+                    .touch_action(TouchAction::NONE)
+                    .cursor(if cur.dragging {
+                        CursorKind::Grabbing
+                    } else {
+                        CursorKind::Grab
+                    })
+            })
+            .aria(AriaProps::new().hidden(true))
+            .test_id("nv-lens-handle")
+            .on_pointer(InteractionEvent::PointerEnter, move |cx| {
+                h_enter.hover_enter(None, cx)
+            })
+            .on_pointer(InteractionEvent::PointerLeave, move |cx| {
+                h_leave.hover_leave(cx)
+            })
+            .on_pointer(InteractionEvent::PointerDown, move |cx| {
+                h_down.down(None, 7, None, true, cx)
+            })
+            .on_pointer(InteractionEvent::PointerMove, move |cx| {
+                h_move.hover_move(None, cx);
+                h_move.moved(cx);
+            })
+            .on_pointer(InteractionEvent::PointerUp, move |cx| h_up.up(cx, false))
+            .on_pointer(InteractionEvent::PointerCancel, move |cx| {
+                h_cancel.up(cx, true)
+            })
+            .on_pointer(InteractionEvent::LostPointerCapture, move |cx| {
+                h_lost.up(cx, true)
+            });
+
+        // Six non-overlapping central focusable block buttons (`nv-block-0..5`) sitting above the
+        // handle so tapping any block directly toggles it + fires its vertical signal pulse while
+        // dragging from it slides the crystal plate smoothly across the isometric deck.
         let block_hits = (0..6)
             .map(|idx| {
-                let part = BLOCK_PARTS[idx];
-                let box_uv = (
-                    part.left + part.width * 0.06,
-                    part.top + part.height * 0.08,
-                    part.width * 0.88,
-                    part.height * 0.82,
-                );
-                let [b_enter, b_down, b_move, b_up, b_cancel, b_lost, b_press] =
+                let box_uv = BLOCK_CORE_BOXES[idx];
+                let [b_enter, b_leave, b_down, b_move, b_up, b_cancel, b_lost, b_press] =
                     std::array::from_fn(|_| nv.clone());
                 Node::new()
                     .style(move || {
@@ -744,14 +924,10 @@ impl Ui {
                             .inset_top(Dimension::Percent(box_uv.1 * 100.))
                             .width_pct(box_uv.2 * 100.)
                             .height_pct(box_uv.3 * 100.)
-                            .border_radius(10.)
+                            .border_radius(8.)
                             .pointer_events(PointerEvents::Auto)
                             .user_select(UserSelect::None)
-                            .touch_action(if cur.engaged {
-                                TouchAction::NONE
-                            } else {
-                                TouchAction::PAN_Y
-                            })
+                            .touch_action(TouchAction::PAN_Y)
                             .cursor(if cur.dragging {
                                 CursorKind::Grabbing
                             } else {
@@ -778,13 +954,16 @@ impl Ui {
                     )
                     .test_id(format!("nv-block-{idx}"))
                     .on_pointer(InteractionEvent::PointerEnter, move |cx| {
-                        b_enter.hover_enter(box_uv, cx)
+                        b_enter.hover_enter(Some(box_uv), cx)
+                    })
+                    .on_pointer(InteractionEvent::PointerLeave, move |cx| {
+                        b_leave.hover_leave(cx)
                     })
                     .on_pointer(InteractionEvent::PointerDown, move |cx| {
-                        b_down.down(Some(idx), box_uv, cx)
+                        b_down.down(Some(idx), idx, Some(box_uv), false, cx)
                     })
                     .on_pointer(InteractionEvent::PointerMove, move |cx| {
-                        b_move.hover_move(box_uv, cx);
+                        b_move.hover_move(Some(box_uv), cx);
                         b_move.moved(cx);
                     })
                     .on_pointer(InteractionEvent::PointerUp, move |cx| {
@@ -804,6 +983,7 @@ impl Ui {
             rest_monolith,
             active_stack,
             lens_hit,
+            handle_hit,
             node(fill().pointer_events(PointerEvents::None)).children(block_hits),
         ));
 
@@ -838,6 +1018,16 @@ mod shader_tests {
             .collect();
         // uMode + uLens + uWeights + uToggle0/1 + uPress0/1 + uPulse0/1 = 9 uniforms
         assert_eq!(asked.len(), 9, "{source}");
+        assert!(
+            source.contains("uniform float iScale;"),
+            "shader must declare built-in iScale for DPR-independent strokes"
+        );
+        #[cfg(not(any(feature = "web", feature = "browser")))]
+        {
+            assert!(NativeViewFx::SKSL.is_some(), "missing SKSL target");
+            assert!(NativeViewFx::MSL.is_some(), "missing MSL target");
+            assert!(NativeViewFx::HLSL.is_some(), "missing HLSL target");
+        }
         let pose = NativeViewModel::new().pose();
         for pass in [0.0, 1.0] {
             let given = build_uniforms(&pose, pass);
@@ -846,6 +1036,24 @@ mod shader_tests {
                 asked.iter().all(|name| given.get(name).is_some()),
                 "missing uniform in build_uniforms: {asked:?}"
             );
+        }
+    }
+
+    #[test]
+    fn block_core_hit_boxes_never_overlap_each_other() {
+        for i in 0..6 {
+            let (l1, t1, w1, h1) = BLOCK_CORE_BOXES[i];
+            for j in (i + 1)..6 {
+                let (l2, t2, w2, h2) = BLOCK_CORE_BOXES[j];
+                let sep_x = l1 + w1 <= l2 || l2 + w2 <= l1;
+                let sep_y = t1 + h1 <= t2 || t2 + h2 <= t1;
+                assert!(
+                    sep_x || sep_y,
+                    "nv-block-{i} {:?} overlaps nv-block-{j} {:?}",
+                    BLOCK_CORE_BOXES[i],
+                    BLOCK_CORE_BOXES[j]
+                );
+            }
         }
     }
 }
