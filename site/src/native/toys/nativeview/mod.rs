@@ -210,12 +210,20 @@ fn build_uniforms(pose: &NativeViewPose, pass: f32) -> ShaderUniforms {
         )
 }
 
+/// Exact studio-frame `(left, top, width, height)` of the active `nv-lens-handle`, shared by
+/// its layout style and `event_to_world` so `PointerDown` & captured `PointerMove` inside the
+/// crystal plate always resolve via scroll-invariant `target_norm_x/y`.
+fn handle_box_uv(pose: &NativeViewPose) -> (f32, f32, f32, f32) {
+    let left = (pose.lens_center_uv.0 - HANDLE_SIZE_UV.0 * 0.5).clamp(0.06, 0.52);
+    let top = (pose.lens_center_uv.1 - HANDLE_SIZE_UV.1 * 0.5).clamp(0.08, 0.56);
+    (left, top, HANDLE_SIZE_UV.0, HANDLE_SIZE_UV.1)
+}
+
 /// Projects any pointer event into Blender world `(x, y)` on `BLOCK_Z = 1.007`.
 ///
-/// Uses `target_norm_x/y` when present (scroll-invariant on `PointerDown` & captured moves) and
-/// falls back cleanly to projecting surface-space `(x, y)` against the centered `side × side`
-/// studio square inside `stage_rect` so uncaptured Web hover `PointerMove`/`PointerEnter`
-/// (which emit `norm: None`) still drive Windows Fluent's 1px Reveal border and glass specular!
+/// Uses `target_norm_x/y` when present (scroll-invariant on `PointerDown` & captured moves).
+/// When `norm` is `None` (uncaptured Web hover `PointerMove`/`PointerEnter`), reads the live
+/// post-scroll bounding rect via `toys::live_stage_rect` so scrolled pages stay exact.
 fn event_to_world(
     box_uv: Option<(f32, f32, f32, f32)>,
     stage_rect: Option<::nativeview::engine::LayoutRect>,
@@ -230,7 +238,8 @@ fn event_to_world(
         let v = b.1 + ny * b.3;
         return Some(uv_to_world(u, v, BLOCK_Z));
     }
-    let r = stage_rect.filter(|r| r.width > 0. && r.height > 0.)?;
+    let r = super::live_stage_rect("nativeview-toy", stage_rect)
+        .filter(|r| r.width > 0. && r.height > 0.)?;
     let side = r.width.min(r.height).max(1.);
     let sq_x = r.x + (r.width - side) * 0.5;
     let sq_y = r.y + (r.height - side) * 0.5;
@@ -439,7 +448,7 @@ impl NativeViewState {
             return;
         };
         let mut m = self.model.borrow_mut();
-        m.update_pointer_world(world);
+        m.update_pointer_world(world, true);
         let next = m.pose();
         drop(m);
         if next.lens_fx_active {
@@ -471,7 +480,7 @@ impl NativeViewState {
         };
         let world = event_to_world(box_uv, self.rect.peek(), cx);
         if let Some(w) = world {
-            self.model.borrow_mut().update_pointer_world(w);
+            self.model.borrow_mut().update_pointer_world(w, !is_touch);
         }
         // Resolve the true isometric block hit in Blender world XY (zero neighbor overlap!).
         let (block, local_hit) = match (explicit_block, world) {
@@ -510,8 +519,15 @@ impl NativeViewState {
             self.finish_hand(cx, hand, false);
             return;
         }
-        if let Some(world) = event_to_world(hand.box_uv, self.rect.peek(), cx) {
-            self.model.borrow_mut().update_pointer_world(world);
+        let cur_box = if hand.from_handle {
+            Some(handle_box_uv(&self.pose.peek()))
+        } else {
+            hand.box_uv
+        };
+        if let Some(world) = event_to_world(cur_box, self.rect.peek(), cx) {
+            self.model
+                .borrow_mut()
+                .update_pointer_world(world, !hand.is_touch);
         }
         let pt = pointer_xy(cx);
         let dx = pt.0 - hand.start.0;
@@ -532,7 +548,7 @@ impl NativeViewState {
                 hand.captured = cx.set_pointer_capture(hand.target_node);
             }
             self.hand.set(Some(hand));
-            let hint = event_to_world(hand.box_uv, self.rect.peek(), cx);
+            let hint = event_to_world(cur_box, self.rect.peek(), cx);
             self.mutate(|m| m.begin_drag(hint));
         }
         let side = studio_side(self.rect.peek(), 260.);
@@ -732,6 +748,7 @@ impl Ui {
                     .drop_shadow(4., 23., 17., rgba(0x233998, 74))
                     .pointer_events(PointerEvents::None)
             })
+            .test_id("nv-monolith")
             .child(image(
                 MONOLITH,
                 "",
@@ -857,14 +874,13 @@ impl Ui {
             .style(move || {
                 let cur = pose.get();
                 let active = cur.engaged && cur.lens_alpha > 0.25;
-                let left = (cur.lens_center_uv.0 - HANDLE_SIZE_UV.0 * 0.5).clamp(0.06, 0.52);
-                let top = (cur.lens_center_uv.1 - HANDLE_SIZE_UV.1 * 0.5).clamp(0.08, 0.56);
+                let (left, top, w, h) = handle_box_uv(&cur);
                 TypedStyle::new()
                     .position_absolute()
                     .inset_left(Dimension::Percent(left * 100.))
                     .inset_top(Dimension::Percent(top * 100.))
-                    .width_pct(HANDLE_SIZE_UV.0 * 100.)
-                    .height_pct(HANDLE_SIZE_UV.1 * 100.)
+                    .width_pct(w * 100.)
+                    .height_pct(h * 100.)
                     .border_radius(18.)
                     .visibility(if active {
                         Visibility::Visible
@@ -887,16 +903,19 @@ impl Ui {
             .aria(AriaProps::new().hidden(true))
             .test_id("nv-lens-handle")
             .on_pointer(InteractionEvent::PointerEnter, move |cx| {
-                h_enter.hover_enter(None, cx)
+                let b = handle_box_uv(&h_enter.pose.peek());
+                h_enter.hover_enter(Some(b), cx)
             })
             .on_pointer(InteractionEvent::PointerLeave, move |cx| {
                 h_leave.hover_leave(cx)
             })
             .on_pointer(InteractionEvent::PointerDown, move |cx| {
-                h_down.down(None, 7, None, true, cx)
+                let b = handle_box_uv(&h_down.pose.peek());
+                h_down.down(None, 7, Some(b), true, cx)
             })
             .on_pointer(InteractionEvent::PointerMove, move |cx| {
-                h_move.hover_move(None, cx);
+                let b = handle_box_uv(&h_move.pose.peek());
+                h_move.hover_move(Some(b), cx);
                 h_move.moved(cx);
             })
             .on_pointer(InteractionEvent::PointerUp, move |cx| h_up.up(cx, false))
@@ -1041,17 +1060,15 @@ mod shader_tests {
 
     #[test]
     fn block_core_hit_boxes_never_overlap_each_other() {
-        for i in 0..6 {
-            let (l1, t1, w1, h1) = BLOCK_CORE_BOXES[i];
-            for j in (i + 1)..6 {
-                let (l2, t2, w2, h2) = BLOCK_CORE_BOXES[j];
+        for (i, &(l1, t1, w1, h1)) in BLOCK_CORE_BOXES.iter().enumerate() {
+            for (j, &(l2, t2, w2, h2)) in BLOCK_CORE_BOXES.iter().enumerate().skip(i + 1) {
                 let sep_x = l1 + w1 <= l2 || l2 + w2 <= l1;
                 let sep_y = t1 + h1 <= t2 || t2 + h2 <= t1;
                 assert!(
                     sep_x || sep_y,
                     "nv-block-{i} {:?} overlaps nv-block-{j} {:?}",
-                    BLOCK_CORE_BOXES[i],
-                    BLOCK_CORE_BOXES[j]
+                    (l1, t1, w1, h1),
+                    (l2, t2, w2, h2)
                 );
             }
         }

@@ -206,6 +206,70 @@ pub fn studio_square(
     node(wrap).node_ref(outer_ref).child(square)
 }
 
+#[cfg(all(feature = "browser", target_arch = "wasm32"))]
+fn browser_visible_rect(test_id: &str) -> Option<::nativeview::engine::LayoutRect> {
+    use wasm_bindgen::JsCast;
+    let doc = web_sys::window()?.document()?;
+    let sel = format!(r#"[data-nv-test-id="{test_id}"], [data-testid="{test_id}"]"#);
+    let list = doc.query_selector_all(&sel).ok()?;
+    for i in 0..list.length() {
+        let Some(el) = list
+            .item(i)
+            .and_then(|n| n.dyn_into::<web_sys::Element>().ok())
+        else {
+            continue;
+        };
+        let r = el.get_bounding_client_rect();
+        if r.width() > 0. && r.height() > 0. {
+            // Walk up past owned `data-nv-id` nodes to the mount root so `(x, y)` matches
+            // `Sample::new`'s post-scroll `client - root_origin` coordinates verbatim.
+            let mut cur = el;
+            while let Some(p) = cur.parent_element() {
+                if p.has_attribute("data-nv-id") {
+                    cur = p;
+                } else {
+                    let rr = p.get_bounding_client_rect();
+                    return Some(::nativeview::engine::LayoutRect {
+                        x: (r.left() - rr.left()) as f32,
+                        y: (r.top() - rr.top()) as f32,
+                        width: r.width() as f32,
+                        height: r.height() as f32,
+                    });
+                }
+            }
+            return Some(::nativeview::engine::LayoutRect {
+                x: r.left() as f32,
+                y: r.top() as f32,
+                width: r.width() as f32,
+                height: r.height() as f32,
+            });
+        }
+    }
+    None
+}
+
+/// Resolves the live post-scroll bounding rect of a toy stage (`test_id`) in mount-root surface
+/// space (`client - root_origin`).
+///
+/// On browsers (`wasm32`), `LayoutEvent::Layout` (`use_node_rect`) reports pre-scroll layout
+/// coordinates while uncaptured hover `PointerMove`/`PointerEnter` carry `norm: None` and
+/// post-scroll `client - root_origin` coordinates. Reading the visible element's live bounding
+/// rect relative to the mount root keeps hover projection exact at any scroll offset; on native
+/// and headless hosts `stage_rect` already shares pointer space.
+pub fn live_stage_rect(
+    test_id: &str,
+    stage_rect: Option<::nativeview::engine::LayoutRect>,
+) -> Option<::nativeview::engine::LayoutRect> {
+    #[cfg(all(feature = "browser", target_arch = "wasm32"))]
+    {
+        if let Some(r) = browser_visible_rect(test_id) {
+            return Some(r);
+        }
+    }
+    let _ = test_id;
+    stage_rect
+}
+
 /// One-shot calm inactivity timer shared across zero-chrome project cards.
 ///
 /// Costs zero animation frames while waiting: uses a single reusable `Closure` with

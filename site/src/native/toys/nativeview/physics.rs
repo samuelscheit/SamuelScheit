@@ -316,8 +316,10 @@ impl NativeViewModel {
         self.peek.retarget(0.);
     }
 
-    pub fn update_pointer_world(&mut self, world_xy: (f32, f32)) {
-        self.pointer_hovering = true;
+    pub fn update_pointer_world(&mut self, world_xy: (f32, f32), hovering: bool) {
+        if hovering {
+            self.pointer_hovering = true;
+        }
         self.pointer_xy = (world_xy.0.clamp(-2.2, 2.2), world_xy.1.clamp(-2.2, 2.2));
     }
 
@@ -404,8 +406,7 @@ impl NativeViewModel {
         self.lens_x.retarget(0.);
         self.lens_y.retarget(0.);
         self.lens_alpha.retarget(0.);
-        self.peek
-            .retarget(if self.pointer_hovering { 0.45 } else { 0. });
+        self.peek.retarget(0.);
     }
 
     /// Calm inactivity reset: docks lens and gently returns all 6 toggles to museum repose.
@@ -735,5 +736,27 @@ mod tests {
         assert!(hit_block_at_world(-1.85, 1.85).is_none());
         let top_right = block_local_hit(0, 1.34662, 0.88830 + 0.32366);
         assert!((top_right.0 - 1.).abs() < 1e-4 && (top_right.1 - 1.).abs() < 1e-4);
+    }
+
+    #[test]
+    fn touch_pointer_update_and_dock_never_leave_mid_plate_peeking() {
+        let mut m = NativeViewModel::new();
+        m.update_pointer_world((0.4, 0.2), false);
+        assert!(!m.pose().pointer_hovering);
+        m.snap_to_detent(PlatformDetent::Ios);
+        settle(&mut m, false);
+        m.dock();
+        settle(&mut m, false);
+        assert!(!m.pose().active_layers);
+        assert_eq!(m.pose().layer_swap, 0.);
+
+        // Under ReducedMotion, docking while mouse-hovered never snaps peek > 0.
+        m.set_hover(true, Some((0.2, 0.2)), false);
+        m.snap_to_detent(PlatformDetent::Fluent);
+        assert!(!m.step(1. / 60., true));
+        m.dock();
+        assert!(!m.step(1. / 60., true));
+        assert!(!m.pose().active_layers);
+        assert_eq!(m.pose().hover_glint, 0.);
     }
 }

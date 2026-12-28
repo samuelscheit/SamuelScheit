@@ -678,7 +678,7 @@ fn nativeview_polarizing_lens_slides_across_quadrants_toggles_blocks_and_pulses_
         }
         assert_eq!(h.aria_pressed("nativeview-lens"), Some(AriaTriState::False));
 
-        // Touch PointerEnter must NOT wake hover-peek or pollute hovered_card.
+        // Touch PointerEnter must NOT wake hover-peek (`nv-monolith` stays at opacity 1.0).
         {
             let target = h.id("nativeview-lens");
             let r = h.backend.layout_of(h.id("nativeview-toy")).unwrap();
@@ -700,7 +700,43 @@ fn nativeview_polarizing_lens_slides_across_quadrants_toggles_blocks_and_pulses_
             let _ = h.app.dispatch_events(b.as_validated());
             h.commit();
             h.settle();
+            assert!(
+                (h.opacity("nv-monolith") - 1.).abs() < 1e-4,
+                "touch PointerEnter must not wake hover-peek"
+            );
             assert!(h.find("nv-lens-fx").is_none());
+        }
+
+        // Steep vertical touch drag while docked yields to page scroll without engaging the lens.
+        {
+            let target = h.id("nativeview-lens");
+            let r = h.backend.layout_of(h.id("nativeview-toy")).unwrap();
+            for (kind, y_frac, buttons) in [
+                (PointerDown, 0.45, 1),
+                (PointerMove, 0.62, 1),
+                (PointerUp, 0.62, 0),
+            ] {
+                let mut b = EventBatchBuf::new();
+                b.push_pointer(PointerEventInput {
+                    surface: SurfaceId::ROOT,
+                    node: target,
+                    timestamp: TimestampUs(h.n * 16000),
+                    event: kind,
+                    x: r.x + r.width * 0.50,
+                    y: r.y + r.height * y_frac,
+                    pointer_id: 4,
+                    buttons,
+                    pointer_type: 2,
+                    primary: true,
+                    flags: Default::default(),
+                    norm: None,
+                });
+                let _ = h.app.dispatch_events(b.as_validated());
+                h.commit();
+            }
+            h.settle();
+            assert_eq!(h.aria_pressed("nativeview-lens"), Some(AriaTriState::False));
+            assert!((h.opacity("nv-monolith") - 1.).abs() < 1e-4);
         }
 
         // Uncaptured touch PointerDown + PointerLeave must clear `hand` cleanly (no deadlock).
@@ -760,18 +796,34 @@ fn nativeview_polarizing_lens_slides_across_quadrants_toggles_blocks_and_pulses_
         h.visible("nv-lens-fx");
         h.visible("nv-lens-handle");
 
-        // Hover move with `norm: None` (matching Web uncaptured hover) still succeeds cleanly.
+        // Hover move with `norm: None` (matching Web uncaptured hover) updates `uLens.zw` in the
+        // live `nv-lens-fx` shader uniforms rather than returning early.
         {
             let target = h.id("nativeview-lens");
             let r = h.backend.layout_of(h.id("nativeview-toy")).unwrap();
+            let read_u_lens = |h: &Harness| {
+                let fx = h.id("nv-lens-fx");
+                let store = h.app.surface().store();
+                let sh = store
+                    .try_row::<nativeview_shader::Shader>(fx)
+                    .expect("nv-lens-fx shader row");
+                let uview = store
+                    .resource::<nativeview_shader::ShaderUniforms>(sh.uniforms())
+                    .expect("nv-lens-fx uniforms resource");
+                match uview.get("uLens") {
+                    Some(nativeview_shader::ShaderUniformValue::Vec4(a)) => a,
+                    other => panic!("expected uLens Vec4, got {other:?}"),
+                }
+            };
+            let before = read_u_lens(&h);
             let mut b = EventBatchBuf::new();
             b.push_pointer(PointerEventInput {
                 surface: SurfaceId::ROOT,
                 node: target,
                 timestamp: TimestampUs(h.n * 16000),
                 event: PointerMove,
-                x: r.x + r.width * 0.42,
-                y: r.y + r.height * 0.45,
+                x: r.x + r.width * 0.32,
+                y: r.y + r.height * 0.44,
                 pointer_id: 1,
                 buttons: 0,
                 pointer_type: 0,
@@ -781,6 +833,58 @@ fn nativeview_polarizing_lens_slides_across_quadrants_toggles_blocks_and_pulses_
             });
             assert!(h.app.dispatch_events(b.as_validated()));
             h.commit();
+            let after = read_u_lens(&h);
+            assert!(
+                (after[2] - before[2]).hypot(after[3] - before[3]) > 0.2,
+                "norm:None hover must update uLens.zw pointer_xy: before={before:?} after={after:?}"
+            );
+        }
+
+        // Steep 58° touch drag (`pointer_type: 2`) on the active `nv-lens-handle` glides cleanly
+        // from NE (Material 3) down to SE (Taffy) without being rejected as vertical scroll!
+        {
+            let target = h.id("nv-lens-handle");
+            let r = h.backend.layout_of(h.id("nativeview-toy")).unwrap();
+            let mut send_touch = |h: &mut Harness, kind, u: f32, v: f32, buttons: u16| {
+                let mut b = EventBatchBuf::new();
+                b.push_pointer(PointerEventInput {
+                    surface: SurfaceId::ROOT,
+                    node: target,
+                    timestamp: TimestampUs(h.n * 16000),
+                    event: kind,
+                    x: r.x + r.width * u,
+                    y: r.y + r.height * v,
+                    pointer_id: 5,
+                    buttons,
+                    pointer_type: 2,
+                    primary: true,
+                    flags: Default::default(),
+                    norm: Some((0.5, 0.5)),
+                });
+                assert!(h.app.dispatch_events(b.as_validated()));
+                h.commit();
+            };
+            send_touch(&mut h, PointerDown, 0.58, 0.34, 1);
+            for step in 1..=6 {
+                let u = 0.58 - step as f32 * 0.014;
+                let v = 0.34 + step as f32 * 0.024; // |dv|/|du| = 1.71 > 1.15
+                send_touch(&mut h, PointerMove, u, v, 1);
+                h.app.surface_mut().tick(h.n * 16);
+                h.commit();
+            }
+            send_touch(&mut h, PointerUp, 0.496, 0.484, 0);
+            h.settle();
+            let lbl_se = h
+                .app
+                .surface()
+                .store()
+                .try_row::<Accessibility>(h.id("nativeview-lens"))
+                .map(|a| a.label().to_owned())
+                .unwrap_or_default();
+            assert!(
+                lbl_se.contains("Taffy"),
+                "steep touch drag on nv-lens-handle should reach Taffy SE, got: {lbl_se}"
+            );
         }
 
         // Drag crystal lens via active handle toward SW (Windows Fluent).
@@ -788,16 +892,16 @@ fn nativeview_polarizing_lens_slides_across_quadrants_toggles_blocks_and_pulses_
             "nv-lens-handle",
             "nativeview-toy",
             PointerDown,
-            (0.55, 0.40),
+            (0.58, 0.48),
         );
         for step in 1..=6 {
-            let x = 0.55 - step as f32 * 0.045;
-            let y = 0.40 + step as f32 * 0.025;
+            let x = 0.58 - step as f32 * 0.045;
+            let y = 0.48 - step as f32 * 0.012;
             h.mouse("nv-lens-handle", "nativeview-toy", PointerMove, (x, y));
             h.app.surface_mut().tick(h.n * 16);
             h.commit();
         }
-        h.mouse("nv-lens-handle", "nativeview-toy", PointerUp, (0.28, 0.55));
+        h.mouse("nv-lens-handle", "nativeview-toy", PointerUp, (0.31, 0.408));
         h.settle();
         let lbl_sw = h
             .app
@@ -811,13 +915,45 @@ fn nativeview_polarizing_lens_slides_across_quadrants_toggles_blocks_and_pulses_
             "expected Fluent SW, got: {lbl_sw}"
         );
 
-        // PointerCancel & LostPointerCapture mid-drag release cleanly without sticking.
+        // PointerCancel & LostPointerCapture mid-drag clear `self.hand` cleanly — proven by a
+        // subsequent `PointerDown` drag moving from Fluent SW back to iOS NW!
         for end_evt in [PointerCancel, LostPointerCapture] {
             h.mouse("nv-block-1", "nativeview-toy", PointerDown, (0.40, 0.35));
             h.mouse("nv-block-1", "nativeview-toy", PointerMove, (0.48, 0.35));
             h.mouse("nv-block-1", "nativeview-toy", end_evt, (0.48, 0.35));
             h.settle();
         }
+        h.mouse(
+            "nv-lens-handle",
+            "nativeview-toy",
+            PointerDown,
+            (0.36, 0.46),
+        );
+        for step in 1..=6 {
+            let x = 0.36 + step as f32 * 0.016;
+            let y = 0.46 - step as f32 * 0.024;
+            h.mouse("nv-lens-handle", "nativeview-toy", PointerMove, (x, y));
+            h.app.surface_mut().tick(h.n * 16);
+            h.commit();
+        }
+        h.mouse(
+            "nv-lens-handle",
+            "nativeview-toy",
+            PointerUp,
+            (0.456, 0.316),
+        );
+        h.settle();
+        let lbl_nw = h
+            .app
+            .surface()
+            .store()
+            .try_row::<Accessibility>(h.id("nativeview-lens"))
+            .map(|a| a.label().to_owned())
+            .unwrap_or_default();
+        assert!(
+            lbl_nw.contains("iOS"),
+            "subsequent drag after LostPointerCapture must succeed, got: {lbl_nw}"
+        );
 
         // Tapping block 2 toggles it in lockstep AND fires the isolated vertical indigo pulse.
         h.press("nv-block-2");
