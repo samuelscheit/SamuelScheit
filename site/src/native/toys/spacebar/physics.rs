@@ -12,15 +12,23 @@ pub const PRESS_DX: f32 = 0.00203;
 pub const PRESS_DY: f32 = 0.04378;
 
 /// Exploded inspection parking offsets `(du, dv)` in studio UV when each keycap is pulled off its
-/// Cherry MX cross-stem. Top row lifts clear above its switch; Spacebar parks cleanly below the
-/// front edge (`+0.285`) so 100% of the matte-indigo PCB, chrome stabilizer wire, `REV 38d66df`
-/// silkscreen, and gold `SND` DIP switch stand completely unobstructed.
+/// Cherry MX cross-stem. Top row lifts clear above its switch with zero stem overlap; Spacebar
+/// parks cleanly below the front lip while `Placement::Card` glides the assembly upward so both
+/// PCB + `SND` DIP switch and the entire parked Spacebar remain 100% unclipped across viewports.
 pub const LIFT_PARK_UV: [(f32, f32); 4] = [
-    (-0.032, -0.145), // Esc: lift up-left exposing royal-blue MX stem
-    (0.000, -0.155),  // Dots: lift up exposing cyan MX stem
-    (0.028, -0.145),  // Arrow: lift up-right exposing violet MX stem
-    (0.010, 0.285),   // Spacebar: park cleanly at front lip exposing entire PCB + SND DIP
+    (-0.032, -0.175), // Esc: lift up-left clear of royal-blue MX stem
+    (0.000, -0.180),  // Dots: lift up clear of cyan MX stem
+    (0.028, -0.175),  // Arrow: lift up-right clear of violet MX stem
+    (0.008, 0.245),   // Spacebar: park cleanly at front lip exposing entire PCB + SND DIP
 ];
+
+/// Scale reduction for the parked Spacebar keycap (`1.0 - BAR_PARK_SCALE_DROP = 0.84`).
+pub const BAR_PARK_SCALE_DROP: f32 = 0.16;
+
+/// Upward shift in studio UV applied to the whole assembly on `Placement::Card` as Spacebar lifts,
+/// keeping 100% of the parked keycap and cat logo strictly inside `v_clip = 0.829` on desktop &
+/// mobile cards while staying cleanly below the card subtitle.
+pub const CARD_BAR_LIFT_SHIFT_Y: f32 = -0.185;
 
 /// Subtle inspection tilt (degrees) for each unseated keycap.
 pub const LIFT_TILT_DEG: [f32; 4] = [-6.0, 3.5, 6.0, -3.5];
@@ -46,7 +54,7 @@ impl KeyId {
             (Self::Arrow, false) => "Press Send arrow keycap or drag up to pull off MX switch",
             (Self::Arrow, true) => "Send arrow keycap unseated. Press to snap back onto MX switch",
             (Self::Bar, false) => {
-                "Press Spacebar keycap or drag up to inspect PCB and sound DIP switch"
+                "Press Spacebar keycap, drag up, or press Shift+Space to inspect PCB and sound DIP switch"
             }
             (Self::Bar, true) => "Spacebar keycap unseated. Press to snap back onto stabilizer",
         }
@@ -99,9 +107,11 @@ pub struct SpacebarPose {
     pub gateway_pulse: f32,
     /// Electrical copper PCB trace shimmer (`0..1`) when a switch fires while unseated.
     pub trace_pulse: f32,
-    /// True when the PCB-plane shader (Pass 0: DIP actuator, amber LED, traces) should mount.
-    pub pcb_fx_active: bool,
-    /// True when the keycap-plane shader (Pass 1: PBT legend glow, dots, gateway pulse) should mount.
+    /// True when the top-row PCB shader (Pass 0: top switch LEDs) should mount.
+    pub top_pcb_fx_active: bool,
+    /// True when the Spacebar PCB shader (Pass 1: DIP actuator, amber LED, traces) should mount.
+    pub bar_pcb_fx_active: bool,
+    /// True when the keycap-plane shader (Pass 2: PBT legend glow, dots, gateway pulse) should mount.
     pub key_fx_active: bool,
     /// True when the physical `SND` DIP switch button is exposed and interactive.
     pub dip_exposed: bool,
@@ -206,9 +216,11 @@ impl SpacebarModel {
         let i = id as usize;
         self.held_pointer[i] = Some(pointer_id);
         self.tap_timers[i] = 0.;
-        self.tactile_fired[i] = false;
+        if self.press[i].value < 0.36 {
+            self.tactile_fired[i] = false;
+        }
         self.press[i].retarget(1.0);
-        // Initial pre-travel push velocity toward the MX tactile bump at 0.40
+        // Initial pre-travel push velocity toward the MX tactile bump at 0.36
         self.press[i].velocity = self.press[i].velocity.max(2.8);
         self.on_key_fired(id, local_x);
     }
@@ -221,7 +233,9 @@ impl SpacebarModel {
         }
         self.held_pointer[i] = None;
         self.press[i].retarget(0.0);
-        self.bar_tilt.retarget(0.0);
+        if id == KeyId::Bar {
+            self.bar_tilt.retarget(0.0);
+        }
         true
     }
 
@@ -238,7 +252,9 @@ impl SpacebarModel {
     /// Brief mechanical tap (keyboard or accessibility activation).
     pub fn tap(&mut self, id: KeyId, local_x: f32) {
         let i = id as usize;
-        self.tactile_fired[i] = false;
+        if self.press[i].value < 0.36 {
+            self.tactile_fired[i] = false;
+        }
         self.press[i].retarget(1.0);
         self.press[i].velocity = self.press[i].velocity.max(3.6);
         self.tap_timers[i] = 0.13;
@@ -280,6 +296,9 @@ impl SpacebarModel {
         self.held_pointer[i] = None;
         self.press[i].retarget(0.0);
         self.lift[i].retarget(f);
+        if id == KeyId::Bar {
+            self.bar_tilt.retarget(0.0);
+        }
     }
 
     /// Toggle the physical gold `SND` DIP switch on the exposed Spacebar PCB.
@@ -334,9 +353,12 @@ impl SpacebarModel {
         true
     }
 
-    /// Under `ReducedMotion`, snap springs cleanly to discrete target values while preserving
-    /// pending tap & mood timers so keyboard/button presses produce visible discrete feedback.
+    /// Under `ReducedMotion`, snap springs cleanly to discrete target values and clear optical
+    /// waves immediately while preserving pending tap & mood timers so presses remain visible.
     pub fn snap_for_reduced_motion(&mut self) {
+        self.typing_wave = 0.;
+        self.gateway_pulse = 0.;
+        self.trace_pulse = 0.;
         let sp = switch_up_spring();
         let ls = lift_spring();
         let ds = dip_spring();
@@ -511,7 +533,8 @@ impl SpacebarModel {
                 0.
             });
         let layer_swap = (any_fx * 6.0).clamp(0., 1.);
-        let pcb_fx_active = max_lift > 0.015;
+        let top_pcb_fx_active = lift[0].max(lift[1]).max(lift[2]) > 0.015;
+        let bar_pcb_fx_active = lift[KeyId::Bar as usize] > 0.015;
         let key_fx_active =
             max_press > 0.015 || self.typing_wave > 0.005 || self.gateway_pulse > 0.005;
         let dip_exposed = self.unseated[KeyId::Bar as usize] && lift[KeyId::Bar as usize] > 0.45;
@@ -533,7 +556,8 @@ impl SpacebarModel {
             typing_wave: self.typing_wave,
             gateway_pulse: self.gateway_pulse,
             trace_pulse: self.trace_pulse,
-            pcb_fx_active,
+            top_pcb_fx_active,
+            bar_pcb_fx_active,
             key_fx_active,
             dip_exposed,
         }
@@ -557,7 +581,9 @@ mod tests {
     fn tactile_mx_press_and_off_center_stabilizer_tilt_settle_to_museum_rest() {
         let mut m = SpacebarModel::new();
         assert_eq!(m.pose().layer_swap, 0.);
-        assert!(!m.pose().pcb_fx_active && !m.pose().key_fx_active);
+        assert!(
+            !m.pose().top_pcb_fx_active && !m.pose().bar_pcb_fx_active && !m.pose().key_fx_active
+        );
 
         m.pointer_down(KeyId::Bar, 1, -0.85);
         for _ in 0..16 {
@@ -569,13 +595,24 @@ mod tests {
         assert!(held.key_fx_active);
         assert_eq!(held.mood, CatMood::Blink);
 
+        // Releasing a top-row key during multi-touch must not clear the held Spacebar tilt.
+        m.pointer_down(KeyId::Esc, 2, 0.);
+        assert!(m.pointer_up(KeyId::Esc, 2));
+        for _ in 0..4 {
+            let _ = m.step(1. / 60., false);
+        }
+        assert!(
+            m.pose().bar_tilt_deg < -1.0,
+            "releasing Esc must preserve held Spacebar tilt"
+        );
+
         assert!(m.pointer_up(KeyId::Bar, 1));
         settle(&mut m, false);
         let rest = m.pose();
         assert_eq!(rest.layer_swap, 0.);
-        assert!(!rest.key_fx_active && !rest.pcb_fx_active);
+        assert!(!rest.key_fx_active && !rest.bar_pcb_fx_active && !rest.top_pcb_fx_active);
         assert_eq!(rest.mood, CatMood::Normal);
-        assert_eq!(m.keystrokes, 1);
+        assert_eq!(m.keystrokes, 2);
     }
 
     #[test]
@@ -588,7 +625,8 @@ mod tests {
         settle(&mut m, false);
         let open = m.pose();
         assert!(open.dip_exposed);
-        assert!(open.pcb_fx_active);
+        assert!(open.bar_pcb_fx_active);
+        assert!(!open.top_pcb_fx_active);
         assert!(open.lift[KeyId::Bar as usize] > 0.98);
         assert_eq!(open.sound_slide, 0.);
 
@@ -602,7 +640,7 @@ mod tests {
         m.calm_reset();
         settle(&mut m, false);
         assert!(!m.pose().dip_exposed);
-        assert!(!m.pose().pcb_fx_active);
+        assert!(!m.pose().bar_pcb_fx_active);
         assert_eq!(m.pose().layer_swap, 0.);
         assert!(m.is_sound_on());
     }
@@ -626,17 +664,45 @@ mod tests {
     }
 
     #[test]
-    fn reduced_motion_shows_discrete_press_and_settles() {
+    fn reduced_motion_shows_discrete_press_without_optical_flash_and_settles() {
         let mut m = SpacebarModel::new();
-        assert_eq!(m.key_down(" "), Some(true));
+        assert_eq!(m.key_down("ArrowRight"), Some(false));
         m.snap_for_reduced_motion();
-        assert!(m.pose().down[KeyId::Bar as usize]);
-        assert!(m.pose().press[KeyId::Bar as usize] > 0.95);
-        assert_eq!(m.pose().mood, CatMood::Blink);
+        let snapped = m.pose();
+        assert!(snapped.down[KeyId::Arrow as usize]);
+        assert!(snapped.press[KeyId::Arrow as usize] > 0.95);
+        assert_eq!(snapped.gateway_pulse, 0.);
+        assert_eq!(snapped.typing_wave, 0.);
+        assert_eq!(snapped.trace_pulse, 0.);
+        assert_eq!(snapped.mood, CatMood::Blink);
 
         settle(&mut m, true);
-        assert!(!m.pose().down[KeyId::Bar as usize]);
-        assert_eq!(m.pose().press[KeyId::Bar as usize], 0.);
+        assert!(!m.pose().down[KeyId::Arrow as usize]);
+        assert_eq!(m.pose().press[KeyId::Arrow as usize], 0.);
         assert_eq!(m.pose().mood, CatMood::Normal);
+
+        // Sound toggle under ReducedMotion must not leave trace_pulse pending.
+        assert!(m.toggle_sound());
+        m.snap_for_reduced_motion();
+        assert_eq!(m.pose().trace_pulse, 0.);
+        assert!(!m.has_pending_timers());
+    }
+
+    #[test]
+    fn preview_pull_clears_bar_tilt_and_mid_travel_retap_does_not_rearm_bump() {
+        let mut m = SpacebarModel::new();
+        m.pointer_down(KeyId::Bar, 1, 0.9);
+        for _ in 0..10 {
+            let _ = m.step(1. / 60., false);
+        }
+        assert!(m.press[KeyId::Bar as usize].value >= 0.36);
+        assert!(m.tactile_fired[KeyId::Bar as usize]);
+        m.tap(KeyId::Bar, 0.9);
+        assert!(
+            m.tactile_fired[KeyId::Bar as usize],
+            "re-tap while past 0.36 must not re-arm tactile bump"
+        );
+        m.preview_pull(KeyId::Bar, 0.3);
+        assert_eq!(m.bar_tilt.target, 0.0);
     }
 }

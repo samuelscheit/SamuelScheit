@@ -6,7 +6,8 @@
 mod physics;
 
 use physics::{
-    CatMood, KeyId, LIFT_PARK_UV, LIFT_TILT_DEG, PRESS_DX, PRESS_DY, SpacebarModel, SpacebarPose,
+    BAR_PARK_SCALE_DROP, CARD_BAR_LIFT_SHIFT_Y, CatMood, KeyId, LIFT_PARK_UV, LIFT_TILT_DEG,
+    PRESS_DX, PRESS_DY, SpacebarModel, SpacebarPose,
 };
 
 use super::*;
@@ -16,7 +17,7 @@ use ::nativeview::{
     reactive::{on_cleanup, untrack},
     tables::{
         TouchAction,
-        tables::{Accessibility, AriaTriState, PointerEvents, UserSelect, Visibility},
+        tables::{Accessibility, AriaTriState, DebugId, PointerEvents, UserSelect},
     },
     view::{EventCx, FrameLoop, LeafNode, NodeRef, use_frame_loop, use_node_rect, use_node_ref},
 };
@@ -123,12 +124,25 @@ fn key_part(id: KeyId) -> Part {
     }
 }
 
-/// Interactive button boxes for exposed Cherry MX cross-stems when their keycaps are pulled off.
+/// Orthographic X-axis slant angle (degrees) matching Blender `covers.py` (`atan2(0.03244, 0.13155)`).
+const KEY_SLANT_DEG: f32 = 13.85;
+
+/// Rotated hit boxes `(left, top, width, height)` in studio UV aligned along `KEY_SLANT_DEG` so
+/// `Bar` and top-row keys (`Esc`, `Dots`, `Arrow`) are 100% disjoint with zero overlap.
+const KEY_HIT_RECTS: [(f32, f32, f32, f32); 4] = [
+    (0.2239, 0.2495, 0.2114, 0.1698), // Esc
+    (0.4574, 0.2937, 0.2114, 0.1698), // Dots
+    (0.6909, 0.3379, 0.2114, 0.1698), // Arrow
+    (0.1338, 0.4571, 0.6800, 0.2280), // Bar
+];
+
+/// Interactive button boxes for exposed Cherry MX cross-stems when their keycaps are pulled off
+/// (strictly disjoint from parked top-row keycaps and `DIP_BOX`).
 const STEM_BOXES: [(f32, f32, f32, f32); 4] = [
-    (0.260, 0.275, 0.135, 0.120), // Esc stem
-    (0.495, 0.318, 0.135, 0.120), // Dots stem
-    (0.728, 0.362, 0.135, 0.120), // Arrow stem
-    (0.415, 0.495, 0.130, 0.120), // Bar center stem
+    (0.274, 0.285, 0.110, 0.100), // Esc stem
+    (0.508, 0.329, 0.110, 0.100), // Dots stem
+    (0.741, 0.373, 0.110, 0.100), // Arrow stem
+    (0.415, 0.505, 0.120, 0.110), // Bar center stem
 ];
 
 /// Interactive button box centered on the physical gold `SND` DIP switch (`dip_center = 0.603, 0.605`).
@@ -136,7 +150,9 @@ const DIP_BOX: (f32, f32, f32, f32) = (0.545, 0.555, 0.125, 0.105);
 
 fn build_uniforms(pose: &SpacebarPose, pass: f32) -> ShaderUniforms {
     let master = if pass < 0.5 {
-        if pose.pcb_fx_active { 1. } else { 0. }
+        if pose.top_pcb_fx_active { 1. } else { 0. }
+    } else if pass < 1.5 {
+        if pose.bar_pcb_fx_active { 1. } else { 0. }
     } else if pose.key_fx_active {
         1.
     } else {
@@ -166,9 +182,6 @@ fn build_uniforms(pose: &SpacebarPose, pass: f32) -> ShaderUniforms {
 }
 
 fn is_interactive_target(cx: &EventCx<'_, ::nativeview::store::ValidatedEvent<'_>>) -> bool {
-    if cx.event().in_interactive_control() {
-        return true;
-    }
     let store = cx.store();
     let mut cur = Some(cx.target());
     while let Some(id) = cur {
@@ -195,6 +208,20 @@ fn is_interactive_target(cx: &EventCx<'_, ::nativeview::store::ValidatedEvent<'_
     false
 }
 
+fn is_own_spacebar_key_target(cx: &EventCx<'_, ::nativeview::store::ValidatedEvent<'_>>) -> bool {
+    let store = cx.store();
+    let mut cur = Some(cx.target());
+    while let Some(id) = cur {
+        if let Some(d) = store.try_row::<DebugId>(id)
+            && d.test_id().starts_with("spacebar-key-")
+        {
+            return true;
+        }
+        cur = store.parent(id);
+    }
+    false
+}
+
 #[derive(Clone, Copy)]
 struct KeyHand {
     id: KeyId,
@@ -203,6 +230,7 @@ struct KeyHand {
     target_node: ::nativeview::store::NodeId,
     captured: bool,
     start: (f32, f32),
+    down_at: u64,
     started_unseated: bool,
     pulling: bool,
     pull_committed: bool,
@@ -342,6 +370,11 @@ impl SpacebarState {
             return;
         }
         self.idle.cancel();
+        for (j, slot) in self.last_tap_at.iter().enumerate() {
+            if j != idx {
+                slot.set(None);
+            }
+        }
         let is_touch = cx.event().pointer_type() == 2;
         let target_node = cx.event().node();
         let started_unseated = self.model.borrow().is_unseated(id);
@@ -362,6 +395,7 @@ impl SpacebarState {
             target_node,
             captured,
             start: pointer_xy(cx),
+            down_at: cx.event().timestamp().0,
             started_unseated,
             pulling: false,
             pull_committed: false,
@@ -386,20 +420,23 @@ impl SpacebarState {
             self.finish_key_hand(cx, hand, false);
             return;
         }
-        if hand.started_unseated {
-            return;
-        }
         let pt = pointer_xy(cx);
         let dx = pt.0 - hand.start.0;
         let dy = pt.1 - hand.start.1;
 
-        // On touch, vertical swipes belong to mobile page scrolling (`TouchAction::PAN_Y`);
-        // release the keycap press cleanly if the finger scrolls vertically.
+        // On touch, vertical swipes ALWAYS belong to mobile page scrolling (`TouchAction::PAN_Y`),
+        // whether seated or unseated — yield cleanly so scrolling never re-seats or sticks a cap.
         if hand.is_touch {
             if dy.abs() > DRAG_FROM && dy.abs() > dx.abs() * 1.15 {
                 self.hands[idx].set(None);
-                self.mutate(|m| m.release_key(id));
+                self.last_tap_at[idx].set(None);
+                if !hand.started_unseated {
+                    self.mutate(|m| m.release_key(id));
+                }
             }
+            return;
+        }
+        if hand.started_unseated {
             return;
         }
 
@@ -449,6 +486,12 @@ impl SpacebarState {
             self.up_at[idx].set(Some(now));
         }
         if hand.pull_committed {
+            // If the lift spring already settled while held (or under ReducedMotion), arm the
+            // calm inactivity return timer now that the last hand has released.
+            let any_hand = self.hands.iter().any(|h| h.get().is_some());
+            if !any_hand && self.model.borrow().any_unseated() {
+                self.idle.arm(CALM_RESET_MS);
+            }
             return;
         }
         if hand.pulling {
@@ -472,11 +515,14 @@ impl SpacebarState {
         self.mutate(|m| {
             m.pointer_up(hand.id, pid);
         });
-        // Double-tap on a seated keycap cleanly pops it off its MX stem (accessible on touch too!)
-        let prev = self.last_tap_at[idx].replace(Some(now));
-        if prev.is_some_and(|p| now.saturating_sub(p) <= DOUBLE_TAP_US) {
-            self.last_tap_at[idx].set(None);
-            self.mutate(|m| m.set_unseated(hand.id, true));
+        // On touch devices (where vertical swipes scroll the page), double-tapping a seated keycap
+        // pops it cleanly off its Cherry MX stem; rapid mouse clicking stays pure mechanical typing!
+        if hand.is_touch && now.saturating_sub(hand.down_at) <= DOUBLE_TAP_US {
+            let prev = self.last_tap_at[idx].replace(Some(now));
+            if prev.is_some_and(|p| now.saturating_sub(p) <= DOUBLE_TAP_US) {
+                self.last_tap_at[idx].set(None);
+                self.mutate(|m| m.set_unseated(hand.id, true));
+            }
         }
     }
 
@@ -603,7 +649,9 @@ impl Ui {
                 ImageFit::Contain,
             ));
 
-        // Helper for top-row keycap visuals (moving along switch travel OR floating when unseated).
+        // Helper for top-row keycap visuals (moving along switch travel ONLY while seated, or
+        // floating calmly in their inspection pose when unseated so bare-stem actuations never bob
+        // detached keycaps in mid-air).
         let make_top_vis = |id: KeyId| {
             let part = key_part(id);
             let idx = id as usize;
@@ -614,9 +662,10 @@ impl Ui {
                     let cur = pose.get();
                     let p = cur.press[idx];
                     let l = cur.lift[idx];
+                    let seated = (1. - l).clamp(0., 1.);
                     let side = studio_side(rect.get(), 240.);
-                    let dx = (PRESS_DX * p + park.0 * l) * side;
-                    let dy = (PRESS_DY * p + park.1 * l) * side;
+                    let dx = (PRESS_DX * p * seated + park.0 * l) * side;
+                    let dy = (PRESS_DY * p * seated + park.1 * l) * side;
                     let s = 1. + 0.04 * l;
                     let mut st = part
                         .box_style()
@@ -636,7 +685,7 @@ impl Ui {
                 .child(part.layer_image())
         };
 
-        // 2. Exposed top-row PCB + 3 MX switches + top keycaps
+        // 2. Exposed top-row PCB + Pass 0 shader strictly BETWEEN top PCB and lifted top keycaps
         let top_pcb_vis = Node::new()
             .style(
                 fill()
@@ -644,6 +693,21 @@ impl Ui {
                     .pointer_events(PointerEvents::None),
             )
             .child(TOP_PCB.static_image());
+
+        let top_pcb_fx = Show::new(
+            move || pose.get().top_pcb_fx_active,
+            move || {
+                let sv = move || {
+                    let cur = pose.get();
+                    ShaderView::custom(SpacebarFx::source()).uniforms(build_uniforms(&cur, 0.0))
+                };
+                LeafNode::new()
+                    .style(fill().pointer_events(PointerEvents::None))
+                    .shader(sv)
+                    .aria(AriaProps::new().hidden(true))
+                    .test_id("spacebar-top-pcb-fx")
+            },
+        );
 
         // 3. Exposed Spacebar PCB + central MX switch + chrome wire stabilizer + gold SND DIP switch
         let bar_pcb_vis = Node::new()
@@ -654,15 +718,15 @@ impl Ui {
             )
             .child(BAR_PCB.static_image());
 
-        // 4. Pass 0 WESL shader (strictly BETWEEN PCB and floating Spacebar keycap, outside
-        // `drop_shadow`, mounted ONLY when a keycap is lifted): sliding ivory-gold DIP actuator +
-        // glowing amber SMD LED + copper trace shimmer + exposed switch north-LED flares.
-        let pcb_fx = Show::new(
-            move || pose.get().pcb_fx_active,
+        // 4. Pass 1 WESL shader (strictly BETWEEN `space-bar-pcb` and floating Spacebar keycap,
+        // outside `drop_shadow`, mounted ONLY while Spacebar is lifted): sliding ivory-gold DIP
+        // actuator + glowing amber SMD LED + exact 45° copper trace shimmer + Bar north-LED flare.
+        let bar_pcb_fx = Show::new(
+            move || pose.get().bar_pcb_fx_active,
             move || {
                 let sv = move || {
                     let cur = pose.get();
-                    ShaderView::custom(SpacebarFx::source()).uniforms(build_uniforms(&cur, 0.0))
+                    ShaderView::custom(SpacebarFx::source()).uniforms(build_uniforms(&cur, 1.0))
                 };
                 LeafNode::new()
                     .style(fill().pointer_events(PointerEvents::None))
@@ -672,8 +736,8 @@ impl Ui {
             },
         );
 
-        // 5. Spacebar keycap + 3 Cycles cat expressions moving together (press + off-center
-        // stabilizer tilt + hot-swap park into the clean front inspection tray!).
+        // 5. Spacebar keycap + 3 Cycles cat expressions moving together (press gated by `seated`
+        // + off-center stabilizer tilt + hot-swap park into the clean front inspection tray!).
         let cat_layer = |part: Part, when: CatMood| {
             Node::new()
                 .style(move || {
@@ -691,12 +755,13 @@ impl Ui {
                 let idx = KeyId::Bar as usize;
                 let p = cur.press[idx];
                 let l = cur.lift[idx];
+                let seated = (1. - l).clamp(0., 1.);
                 let side = studio_side(rect.get(), 240.);
                 let park = LIFT_PARK_UV[idx];
-                let dx = (PRESS_DX * p + park.0 * l) * side;
-                let dy = (PRESS_DY * p + park.1 * l) * side;
-                let s = 1. - 0.12 * l;
-                let rot = cur.bar_tilt_deg * (1. - l) + LIFT_TILT_DEG[idx] * l;
+                let dx = (PRESS_DX * p * seated + park.0 * l) * side;
+                let dy = (PRESS_DY * p * seated + park.1 * l) * side;
+                let s = 1. - BAR_PARK_SCALE_DROP * l;
+                let rot = cur.bar_tilt_deg * seated + LIFT_TILT_DEG[idx] * l;
                 let mut st = fill()
                     .pointer_events(PointerEvents::None)
                     .translate(dx, dy)
@@ -727,15 +792,16 @@ impl Ui {
             })
             .children((
                 top_pcb_vis,
+                top_pcb_fx,
                 make_top_vis(KeyId::Esc),
                 make_top_vis(KeyId::Dots),
                 make_top_vis(KeyId::Arrow),
                 bar_pcb_vis,
-                pcb_fx,
+                bar_pcb_fx,
                 bar_assembly,
             ));
 
-        // 6. Pass 1 WESL shader (strictly ON TOP of keycaps, outside `drop_shadow`, mounted ONLY
+        // 6. Pass 2 WESL shader (strictly ON TOP of keycaps, outside `drop_shadow`, mounted ONLY
         // when keys press or optical pulses run): subsurface PBT legend glows, optical 3-dot
         // ripple, and lightweight `•••` -> `→` -> Cat gateway solenoid pulse.
         let key_fx = Show::new(
@@ -743,7 +809,7 @@ impl Ui {
             move || {
                 let sv = move || {
                     let cur = pose.get();
-                    ShaderView::custom(SpacebarFx::source()).uniforms(build_uniforms(&cur, 1.0))
+                    ShaderView::custom(SpacebarFx::source()).uniforms(build_uniforms(&cur, 2.0))
                 };
                 LeafNode::new()
                     .style(fill().pointer_events(PointerEvents::None))
@@ -753,57 +819,55 @@ impl Ui {
             },
         );
 
-        // 7. Physical gold `SND` DIP switch button on the Spacebar PCB (ONLY visible & focusable
-        // while the Spacebar keycap is unseated — zero floating HTML pills, zero hidden tab stops!).
+        // 7. Physical gold `SND` DIP switch button on the Spacebar PCB (mounted via `Show::new`
+        // ONLY while Spacebar is unseated — zero hidden DOM/SSR buttons at museum rest, valid
+        // WAI-ARIA 1.2 `role="switch"` + `aria-checked`, zero floating HTML pills!).
         let dip_sb = sb.clone();
-        let dip_btn = Node::new()
-            .style(move || {
-                let exposed = pose.get().dip_exposed;
-                TypedStyle::new()
-                    .position_absolute()
-                    .inset_left(Dimension::Percent(DIP_BOX.0 * 100.))
-                    .inset_top(Dimension::Percent(DIP_BOX.1 * 100.))
-                    .width_pct(DIP_BOX.2 * 100.)
-                    .height_pct(DIP_BOX.3 * 100.)
-                    .border_radius(8.)
-                    .visibility(if exposed {
-                        Visibility::Visible
-                    } else {
-                        Visibility::Hidden
-                    })
-                    .pointer_events(if exposed {
-                        PointerEvents::Auto
-                    } else {
-                        PointerEvents::None
-                    })
-                    .cursor(CursorKind::Pointer)
-                    .user_select(UserSelect::None)
-                    .touch_action(TouchAction::MANIPULATION)
-            })
-            .aria(
-                AriaProps::new()
-                    .role(AriaRole::Switch)
-                    .hidden(move || !pose.get().dip_exposed)
-                    .label(move || {
-                        if pose.get().sound_on {
-                            "Sound DIP switch ON. Flip to mute mechanical switch clicks".to_owned()
-                        } else {
-                            "Sound DIP switch OFF. Flip to enable mechanical switch clicks"
-                                .to_owned()
-                        }
-                    })
-                    .pressed(move || {
-                        if pose.get().sound_on {
-                            AriaTriState::True
-                        } else {
-                            AriaTriState::False
-                        }
-                    }),
-            )
-            .test_id("spacebar-sound")
-            .on_press(move |_| dip_sb.toggle_dip_sound());
+        let dip_btn = Show::new(
+            move || pose.get().dip_exposed,
+            move || {
+                let dip_sb = dip_sb.clone();
+                Node::new()
+                    .style(
+                        TypedStyle::new()
+                            .position_absolute()
+                            .inset_left(Dimension::Percent(DIP_BOX.0 * 100.))
+                            .inset_top(Dimension::Percent(DIP_BOX.1 * 100.))
+                            .width_pct(DIP_BOX.2 * 100.)
+                            .height_pct(DIP_BOX.3 * 100.)
+                            .border_radius(8.)
+                            .pointer_events(PointerEvents::Auto)
+                            .cursor(CursorKind::Pointer)
+                            .user_select(UserSelect::None)
+                            .touch_action(TouchAction::MANIPULATION),
+                    )
+                    .aria(
+                        AriaProps::new()
+                            .role(AriaRole::Switch)
+                            .label(move || {
+                                if pose.get().sound_on {
+                                    "Sound DIP switch ON. Flip to mute mechanical switch clicks"
+                                        .to_owned()
+                                } else {
+                                    "Sound DIP switch OFF. Flip to enable mechanical switch clicks"
+                                        .to_owned()
+                                }
+                            })
+                            .checked(move || {
+                                if pose.get().sound_on {
+                                    AriaTriState::True
+                                } else {
+                                    AriaTriState::False
+                                }
+                            }),
+                    )
+                    .test_id("spacebar-sound")
+                    .on_press(move |_| dip_sb.toggle_dip_sound())
+            },
+        );
 
-        // 8. Exposed Cherry MX cross-stem click targets (visible ONLY when their keycap is off!).
+        // 8. Exposed Cherry MX cross-stem click targets (mounted via `Show::new` ONLY while their
+        // keycap is unseated — zero hidden DOM/SSR buttons at rest!).
         let stem_hits = KeyId::ALL
             .into_iter()
             .map(|id| {
@@ -816,125 +880,167 @@ impl Ui {
                     KeyId::Arrow => "spacebar-stem-arrow",
                     KeyId::Bar => "spacebar-stem-bar",
                 };
-                Node::new()
-                    .style(move || {
-                        let exposed = pose.get().unseated[idx] && pose.get().lift[idx] > 0.45;
-                        TypedStyle::new()
-                            .position_absolute()
-                            .inset_left(Dimension::Percent(l * 100.))
-                            .inset_top(Dimension::Percent(t * 100.))
-                            .width_pct(w * 100.)
-                            .height_pct(h * 100.)
-                            .border_radius(10.)
-                            .visibility(if exposed {
-                                Visibility::Visible
-                            } else {
-                                Visibility::Hidden
-                            })
-                            .pointer_events(if exposed {
-                                PointerEvents::Auto
-                            } else {
-                                PointerEvents::None
-                            })
-                            .cursor(CursorKind::Pointer)
-                            .user_select(UserSelect::None)
-                            .touch_action(TouchAction::MANIPULATION)
-                    })
-                    .aria(
-                        AriaProps::new()
-                            .role(AriaRole::Button)
-                            .hidden(move || {
-                                !(pose.get().unseated[idx] && pose.get().lift[idx] > 0.45)
-                            })
-                            .label("Actuate bare Cherry MX cross-stem"),
-                    )
-                    .test_id(tid)
-                    .on_press(move |_| s_press.press_bare_stem(id))
-            })
-            .collect::<Vec<_>>();
-
-        // 9. Four keycap semantic hit targets (never shift down on press so top-edge clicks never
-        // slip off; translate smoothly to parked location ONLY when hot-swapped off stem!).
-        let key_hits = KeyId::ALL
-            .into_iter()
-            .map(|id| {
-                let part = key_part(id);
-                let idx = id as usize;
-                let park = LIFT_PARK_UV[idx];
-                let s_down = sb.clone();
-                let s_move = sb.clone();
-                let s_up = sb.clone();
-                let s_leave = sb.clone();
-                let s_cancel = sb.clone();
-                let s_lost = sb.clone();
-                let s_press = sb.clone();
-
-                Node::new()
-                    .style(move || {
+                Show::new(
+                    move || {
                         let cur = pose.get();
-                        let l = cur.lift[idx];
-                        let side = studio_side(rect.get(), 240.);
-                        TypedStyle::new()
-                            .position_absolute()
-                            .inset_left(Dimension::Percent((part.left + 0.015) * 100.))
-                            .inset_top(Dimension::Percent((part.top + 0.015) * 100.))
-                            .width_pct((part.width - 0.03) * 100.)
-                            .height_pct((part.height - 0.03) * 100.)
-                            .border_radius(16.)
-                            .translate(park.0 * l * side, park.1 * l * side)
-                            .cursor(if cur.unseated[idx] {
-                                CursorKind::Pointer
-                            } else {
-                                CursorKind::Grab
-                            })
-                            .pointer_events(PointerEvents::Auto)
-                            .user_select(UserSelect::None)
-                            .touch_action(TouchAction::PAN_Y)
-                    })
-                    .aria(
-                        AriaProps::new()
-                            .role(AriaRole::Button)
-                            .label(move || id.label(pose.get().unseated[idx]).to_owned())
-                            .pressed(move || {
-                                let cur = pose.get();
-                                if cur.down[idx] || cur.unseated[idx] {
-                                    AriaTriState::True
-                                } else {
-                                    AriaTriState::False
-                                }
-                            }),
-                    )
-                    .test_id(id.test_id())
-                    .on_pointer(InteractionEvent::PointerDown, move |cx| {
-                        s_down.key_down(id, cx)
-                    })
-                    .on_pointer(InteractionEvent::PointerMove, move |cx| {
-                        s_move.key_move(id, cx)
-                    })
-                    .on_pointer(InteractionEvent::PointerUp, move |cx| {
-                        s_up.key_up(id, cx, false)
-                    })
-                    .on_pointer(InteractionEvent::PointerLeave, move |cx| {
-                        s_leave.key_leave(id, cx)
-                    })
-                    .on_pointer(InteractionEvent::PointerCancel, move |cx| {
-                        s_cancel.key_up(id, cx, true)
-                    })
-                    .on_pointer(InteractionEvent::LostPointerCapture, move |cx| {
-                        s_lost.key_up(id, cx, true)
-                    })
-                    .on_press(move |cx| s_press.key_press(id, cx.event().timestamp().0))
+                        cur.unseated[idx] && cur.lift[idx] > 0.45
+                    },
+                    move || {
+                        let s_press = s_press.clone();
+                        Node::new()
+                            .style(
+                                TypedStyle::new()
+                                    .position_absolute()
+                                    .inset_left(Dimension::Percent(l * 100.))
+                                    .inset_top(Dimension::Percent(t * 100.))
+                                    .width_pct(w * 100.)
+                                    .height_pct(h * 100.)
+                                    .border_radius(10.)
+                                    .pointer_events(PointerEvents::Auto)
+                                    .cursor(CursorKind::Pointer)
+                                    .user_select(UserSelect::None)
+                                    .touch_action(TouchAction::MANIPULATION),
+                            )
+                            .aria(
+                                AriaProps::new()
+                                    .role(AriaRole::Button)
+                                    .label("Actuate bare Cherry MX cross-stem"),
+                            )
+                            .test_id(tid)
+                            .on_press(move |_| s_press.press_bare_stem(id))
+                    },
+                )
             })
             .collect::<Vec<_>>();
 
-        let layers = node(fill().pointer_events(PointerEvents::None)).children((
-            rest_monolith,
-            active_stack,
-            key_fx,
-            node(fill().pointer_events(PointerEvents::None)).children(key_hits),
-            node(fill().pointer_events(PointerEvents::None)).children(stem_hits),
-            dip_btn,
-        ));
+        // 9. Four slanted keycap semantic hit targets aligned along `KEY_SLANT_DEG` (13.85°) so
+        // `Bar` and top-row keys never overlap, and never shift down on press. `Bar` is ordered
+        // first (below top-row in hit Z-order) and wrapped in a `fill()` transform matching
+        // `bar_assembly` in exact lockstep so parked scale + rotation align pixel-for-pixel.
+        let make_key_hit = |id: KeyId| {
+            let idx = id as usize;
+            let (hl, ht, hw, hh) = KEY_HIT_RECTS[idx];
+            let park = LIFT_PARK_UV[idx];
+            let s_down = sb.clone();
+            let s_move = sb.clone();
+            let s_up = sb.clone();
+            let s_leave = sb.clone();
+            let s_cancel = sb.clone();
+            let s_lost = sb.clone();
+            let s_press = sb.clone();
+
+            let hit = Node::new()
+                .style(move || {
+                    let cur = pose.get();
+                    let l = cur.lift[idx];
+                    let side = studio_side(rect.get(), 240.);
+                    let mut st = TypedStyle::new()
+                        .position_absolute()
+                        .inset_left(Dimension::Percent(hl * 100.))
+                        .inset_top(Dimension::Percent(ht * 100.))
+                        .width_pct(hw * 100.)
+                        .height_pct(hh * 100.)
+                        .border_radius(14.)
+                        .cursor(if cur.unseated[idx] {
+                            CursorKind::Pointer
+                        } else {
+                            CursorKind::Grab
+                        })
+                        .pointer_events(PointerEvents::Auto)
+                        .user_select(UserSelect::None)
+                        .touch_action(TouchAction::PAN_Y);
+                    if id == KeyId::Bar {
+                        st = st.rotate(KEY_SLANT_DEG);
+                    } else {
+                        let s = 1. + 0.04 * l;
+                        st = st
+                            .translate(park.0 * l * side, park.1 * l * side)
+                            .scale_xy(s, s)
+                            .rotate(KEY_SLANT_DEG + LIFT_TILT_DEG[idx] * l);
+                    }
+                    st
+                })
+                .aria(
+                    AriaProps::new()
+                        .role(AriaRole::Button)
+                        .label(move || id.label(pose.get().unseated[idx]).to_owned())
+                        .pressed(move || {
+                            let cur = pose.get();
+                            if cur.down[idx] || cur.unseated[idx] {
+                                AriaTriState::True
+                            } else {
+                                AriaTriState::False
+                            }
+                        }),
+                )
+                .test_id(id.test_id())
+                .on_pointer(InteractionEvent::PointerDown, move |cx| {
+                    s_down.key_down(id, cx)
+                })
+                .on_pointer(InteractionEvent::PointerMove, move |cx| {
+                    s_move.key_move(id, cx)
+                })
+                .on_pointer(InteractionEvent::PointerUp, move |cx| {
+                    s_up.key_up(id, cx, false)
+                })
+                .on_pointer(InteractionEvent::PointerLeave, move |cx| {
+                    s_leave.key_leave(id, cx)
+                })
+                .on_pointer(InteractionEvent::PointerCancel, move |cx| {
+                    s_cancel.key_up(id, cx, true)
+                })
+                .on_pointer(InteractionEvent::LostPointerCapture, move |cx| {
+                    s_lost.key_up(id, cx, true)
+                })
+                .on_press(move |cx| s_press.key_press(id, cx.event().timestamp().0));
+
+            if id == KeyId::Bar {
+                Node::new()
+                    .style(move || {
+                        let l = pose.get().lift[idx];
+                        let side = studio_side(rect.get(), 240.);
+                        let s = 1. - BAR_PARK_SCALE_DROP * l;
+                        fill()
+                            .pointer_events(PointerEvents::None)
+                            .translate(park.0 * l * side, park.1 * l * side)
+                            .scale_xy(s, s)
+                            .rotate(LIFT_TILT_DEG[idx] * l)
+                    })
+                    .child(hit)
+            } else {
+                hit
+            }
+        };
+
+        let key_hits = [KeyId::Bar, KeyId::Esc, KeyId::Dots, KeyId::Arrow]
+            .into_iter()
+            .map(make_key_hit)
+            .collect::<Vec<_>>();
+
+        // On `Placement::Card`, glide the whole assembly smoothly upward when Spacebar lifts so
+        // 100% of the parked keycap + cat logo stay inside the card's clip box across desktop,
+        // medium, and phone viewports while preserving pixel-exact cover alignment at rest!
+        let layers = Node::new()
+            .style(move || {
+                let mut st = fill().pointer_events(PointerEvents::None);
+                if placement == Placement::Card {
+                    let l = pose.get().lift[KeyId::Bar as usize];
+                    if l > 0.001 {
+                        let side = studio_side(rect.get(), 240.);
+                        st = st.translate(0., CARD_BAR_LIFT_SHIFT_Y * l * side);
+                    }
+                }
+                st
+            })
+            .test_id("spacebar-layers")
+            .children((
+                rest_monolith,
+                active_stack,
+                key_fx,
+                node(fill().pointer_events(PointerEvents::None)).children(key_hits),
+                node(fill().pointer_events(PointerEvents::None)).children(stem_hits),
+                dip_btn,
+            ));
 
         let square = studio_square(
             art_box,
@@ -975,16 +1081,25 @@ impl Ui {
                     || cx.event().has_primary_modifier()
                     || cx.event().alt()
                     || cx.event().in_text_input()
-                    || is_interactive_target(cx)
                 {
                     return;
                 }
                 let key = cx.event().key().to_owned();
-                if cx.event().shift() && matches!(key.as_str(), " " | "Spacebar" | "Space") {
+                let interactive = is_interactive_target(cx);
+                let own_key = is_own_spacebar_key_target(cx);
+                if cx.event().shift()
+                    && matches!(key.as_str(), " " | "Spacebar" | "Space")
+                    && (!interactive || own_key)
+                {
+                    cx.prevent_default();
+                    kd.up_at[KeyId::Bar as usize].set(Some(cx.event().timestamp().0));
                     kd.mutate(|m| {
                         m.toggle_unseat(KeyId::Bar);
                     });
                     kd.maybe_thock(false);
+                    return;
+                }
+                if interactive {
                     return;
                 }
                 let mut m = kd.model.borrow_mut();
@@ -1063,7 +1178,7 @@ mod shader_tests {
             assert!(SpacebarFx::HLSL.is_some(), "missing HLSL target");
         }
         let pose = SpacebarModel::new().pose();
-        for pass in [0.0, 1.0] {
+        for pass in [0.0, 1.0, 2.0] {
             let given = build_uniforms(&pose, pass);
             assert_eq!(given.len(), asked.len());
             assert!(

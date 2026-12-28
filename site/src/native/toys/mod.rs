@@ -453,11 +453,14 @@ pub fn play_key_thock(deep: bool) {
 #[cfg(all(feature = "browser", target_arch = "wasm32"))]
 mod web_audio {
     use js_sys::{Array, Function, Reflect};
-    use std::cell::RefCell;
+    use std::cell::{Cell, RefCell};
     use wasm_bindgen::{JsValue, closure::Closure};
 
     thread_local! {
         static CTX: RefCell<Option<JsValue>> = const { RefCell::new(None) };
+        static PENDING_DEEP: Cell<Option<bool>> = const { Cell::new(None) };
+        static RESUME_OK: RefCell<Option<Closure<dyn FnMut(JsValue)>>> = const { RefCell::new(None) };
+        static RESUME_ERR: RefCell<Option<Closure<dyn FnMut(JsValue)>>> = const { RefCell::new(None) };
     }
 
     fn state_str(ctx: &JsValue) -> Option<String> {
@@ -612,6 +615,37 @@ mod web_audio {
         );
     }
 
+    fn resume_callbacks() -> (JsValue, JsValue) {
+        let ok = RESUME_OK.with(|slot| {
+            let mut slot = slot.borrow_mut();
+            let cb = slot.get_or_insert_with(|| {
+                Closure::wrap(Box::new(|_: JsValue| {
+                    let Some(deep) = PENDING_DEEP.with(|p| p.take()) else {
+                        return;
+                    };
+                    CTX.with(|c| {
+                        if let Some(ctx) = c.borrow().as_ref() {
+                            schedule_click(ctx, deep);
+                        }
+                    });
+                }) as Box<dyn FnMut(JsValue)>)
+            });
+            let js: &JsValue = cb.as_ref();
+            js.clone()
+        });
+        let err = RESUME_ERR.with(|slot| {
+            let mut slot = slot.borrow_mut();
+            let cb = slot.get_or_insert_with(|| {
+                Closure::wrap(Box::new(|_: JsValue| {
+                    PENDING_DEEP.with(|p| p.set(None));
+                }) as Box<dyn FnMut(JsValue)>)
+            });
+            let js: &JsValue = cb.as_ref();
+            js.clone()
+        });
+        (ok, err)
+    }
+
     pub fn thock(deep: bool) {
         let Some(ctx) = get_or_create_ctx() else {
             return;
@@ -620,10 +654,9 @@ mod web_audio {
             schedule_click(&ctx, deep);
             return;
         }
+        PENDING_DEEP.with(|p| p.set(Some(deep)));
         if let Some(promise) = call(&ctx, "resume", &[]) {
-            let ctx_res = ctx.clone();
-            let on_ok = Closure::once_into_js(move |_: JsValue| schedule_click(&ctx_res, deep));
-            let on_err = Closure::once_into_js(move |_: JsValue| {});
+            let (on_ok, on_err) = resume_callbacks();
             let _ = call(&promise, "then", &[on_ok, on_err]);
         }
     }

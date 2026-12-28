@@ -3,16 +3,18 @@
 // Mapped 1:1 to Blender's exact ORTHO camera in `site/artwork/covers.py` (`space()`):
 //   eye = (3.4, -7.7, 7.3), focus = (0, 0, 0.2), ortho_scale = 7.15, tilt = (8, 1, 4) deg
 //
-// Rendered in two strictly Z-ordered passes controlled by `uMode.x` (strictly outside
+// Rendered in three strictly Z-ordered passes controlled by `uMode.x` (strictly outside
 // `drop_shadow`, mounted ONLY while active — zero GPU frames at museum rest!):
-//   - Pass 0 (PCB plane, strictly BETWEEN `space-bar-pcb` and `KEY_BAR`, mounted only when any
-//     keycap is lifted): live sliding ivory-gold actuator nub inside the recessed `SND` DIP
-//     switch track (`uMode.y`: 0 = muted/left .. 1 = sound on/right) + glowing warm-amber SMD
-//     indicator LED with soft PCB spill + copper trace electrical signal pulses + bare north-LED
-//     switch flares when exposed switches actuate.
-//   - Pass 1 (Keycap surface, strictly ON TOP of keycaps, mounted only while keys press or optical
+//   - Pass 0 (Top PCB plane, strictly BETWEEN `space-top-pcb` and lifted top-row keycaps):
+//     north-facing SMD LED flares for exposed `esc`, `•••`, and `→` MX switches.
+//   - Pass 1 (Bar PCB plane, strictly BETWEEN `space-bar-pcb` and `KEY_BAR`): live sliding
+//     ivory-gold actuator nub inside the recessed `SND` DIP switch track (`uMode.y`: 0 = left ..
+//     1 = right) + glowing warm-amber SMD indicator LED with soft PCB spill + exact 45° copper
+//     trace electrical signal pulses + Spacebar north-LED flare.
+//   - Pass 2 (Keycap surface, strictly ON TOP of keycaps, mounted only while keys press or optical
 //     pulses run): crisp subsurface-scattered PBT legend glow on `esc`, `•••`, `→`, and the
-//     Spacebar cat + lightweight optical `•••` -> `→` -> Cat gateway solenoid pulse.
+//     Spacebar cat (biased laterally by `uPulse.w` stabilizer tilt) + lightweight optical
+//     `•••` -> `→` -> Cat gateway solenoid pulse.
 //
 // All small fixed-count loops are unrolled to literal calls (zero non-constant array indexing for
 // strict Skia SkSL ES2 & Android AGSL compatibility), strokes scale via built-in `iScale: f32`,
@@ -22,7 +24,7 @@ struct Uniforms {
     iResolution: vec2<f32>,
     // Built-in DPR scale factor (`1.0` on Skia logical canvas, `dpr` on WebGL2 physical backing).
     iScale: f32,
-    // .x = pass (0.0 = PCB DIP/LED/traces, 1.0 = PBT subsurface glow + gateway pulse),
+    // .x = pass (0.0 = Top PCB LEDs, 1.0 = Bar PCB DIP/LED/traces, 2.0 = Keycap SSS + pulse),
     // .y = sound_slide (0.0 = muted/left .. 1.0 = enabled/right),
     // .z = bar_unseated (0..1, reveals SND DIP switch & amber SMD LED cleanly),
     // .w = master alpha (0..1)
@@ -114,15 +116,25 @@ fn add_switch_led(
     return over(out, col, glow);
 }
 
-fn render_pcb_pass(uv: vec2<f32>, px_aa: f32, px_s: f32) -> vec4<f32> {
+fn render_top_pcb_pass(uv: vec2<f32>) -> vec4<f32> {
+    var out = vec4<f32>(0.0);
+    // North-facing SMD LED flare on exposed top-row MX switches (strictly BELOW lifted top caps)
+    out = add_switch_led(out, uv, vec2<f32>(-1.78, 1.57), 0.035, u.uPress.x, u.uLift.x, vec3<f32>(0.42, 0.52, 1.00));
+    out = add_switch_led(out, uv, vec2<f32>(0.00, 1.57), 0.180, u.uPress.y, u.uLift.y, vec3<f32>(0.24, 0.80, 1.00));
+    out = add_switch_led(out, uv, vec2<f32>(1.78, 1.57), 0.325, u.uPress.z, u.uLift.z, vec3<f32>(0.58, 0.44, 1.00));
+    return out;
+}
+
+fn render_bar_pcb_pass(uv: vec2<f32>, px_aa: f32, px_s: f32) -> vec4<f32> {
     var out = vec4<f32>(0.0);
     let sound = clamp(u.uMode.y, 0.0, 1.0);
     let bar_open = clamp(u.uMode.z, 0.0, 1.0);
     let trace_p = clamp(u.uPulse.z, 0.0, 1.0);
 
     // 1. Live sliding ivory-gold DIP actuator nub + warm amber SMD LED on the exposed Spacebar PCB
+    // (`ORIGIN_PCB` is at `bar_z_pcb + 0.02`, so Z offsets are relative to `ORIGIN_PCB`.)
     if bar_open > 0.01 {
-        let wp_dip = uv_to_pcb_world(uv, 0.13);
+        let wp_dip = uv_to_pcb_world(uv, 0.11);
         let nub_x = mix(-0.105, 0.105, sound);
         let p_nub = wp_dip - (DIP_WORLD + vec2<f32>(nub_x, 0.0));
         let d_nub = sd_rbox(p_nub, vec2<f32>(0.075, 0.068), 0.020);
@@ -142,7 +154,7 @@ fn render_pcb_pass(uv: vec2<f32>, px_aa: f32, px_s: f32) -> vec4<f32> {
         }
 
         if sound > 0.01 {
-            let wp_led = uv_to_pcb_world(uv, 0.075);
+            let wp_led = uv_to_pcb_world(uv, 0.055);
             let dp_led = wp_led - LED_WORLD;
             let d_led = sd_rbox(dp_led, vec2<f32>(0.048, 0.036), 0.014);
             let core = (1.0 - ramp(-px_aa * 0.6, px_aa * 1.2 + 0.012, d_led)) * sound;
@@ -153,24 +165,29 @@ fn render_pcb_pass(uv: vec2<f32>, px_aa: f32, px_s: f32) -> vec4<f32> {
         }
 
         if trace_p > 0.01 {
-            let wp_pcb = uv_to_pcb_world(uv, 0.02);
+            let wp_pcb = uv_to_pcb_world(uv, 0.00);
             let bar_y = -0.55;
+            // Exact 45-degree routed copper trace segments matching `covers.py` (`bar-pcb`).
             let s1 = sd_seg(wp_pcb, vec2<f32>(-2.15, bar_y + 0.52), vec2<f32>(-1.20, bar_y + 0.52));
-            let s2 = sd_seg(wp_pcb, vec2<f32>(-1.20, bar_y + 0.52), vec2<f32>(-0.38, bar_y + 0.28));
-            let s3 = sd_seg(wp_pcb, vec2<f32>(0.38, bar_y + 0.22), vec2<f32>(1.35, bar_y + 0.52));
-            let s4 = sd_seg(wp_pcb, vec2<f32>(1.35, bar_y + 0.52), vec2<f32>(2.15, bar_y + 0.52));
-            let d_tr = min(min(s1.x, s2.x), min(s3.x, s4.x));
+            let s2 = sd_seg(wp_pcb, vec2<f32>(-1.20, bar_y + 0.52), vec2<f32>(-0.85, bar_y + 0.28));
+            let s3 = sd_seg(wp_pcb, vec2<f32>(-0.85, bar_y + 0.28), vec2<f32>(-0.38, bar_y + 0.28));
+            let s4 = sd_seg(wp_pcb, vec2<f32>(2.15, bar_y + 0.52), vec2<f32>(1.35, bar_y + 0.52));
+            let s5 = sd_seg(wp_pcb, vec2<f32>(1.35, bar_y + 0.52), vec2<f32>(1.05, bar_y + 0.22));
+            let s6 = sd_seg(wp_pcb, vec2<f32>(1.05, bar_y + 0.22), vec2<f32>(0.38, bar_y + 0.22));
+            let s7 = sd_seg(wp_pcb, vec2<f32>(-1.75, bar_y - 0.56), vec2<f32>(-0.80, bar_y - 0.56));
+            let s8 = sd_seg(wp_pcb, vec2<f32>(-0.80, bar_y - 0.56), vec2<f32>(-0.52, bar_y - 0.34));
+            let d_tr = min(
+                min(min(s1.x, s2.x), min(s3.x, s4.x)),
+                min(min(s5.x, s6.x), min(s7.x, s8.x)),
+            );
             let tr_a = (1.0 - ramp(0.0, px_s * 1.5 + 0.025, d_tr)) * trace_p * 0.65 * bar_open;
             let tr_g = exp(-d_tr * 10.0) * trace_p * 0.24 * bar_open;
             out = over(out, vec3<f32>(0.54, 0.86, 1.0), tr_a + tr_g);
         }
     }
 
-    // 2. North-facing SMD LED flare on any exposed MX switch (unrolled for SkSL ES2 safety)
-    out = add_switch_led(out, uv, vec2<f32>(-1.78, 1.57), 0.04, u.uPress.x, u.uLift.x, vec3<f32>(0.42, 0.52, 1.00));
-    out = add_switch_led(out, uv, vec2<f32>(0.00, 1.57), 0.185, u.uPress.y, u.uLift.y, vec3<f32>(0.24, 0.80, 1.00));
-    out = add_switch_led(out, uv, vec2<f32>(1.78, 1.57), 0.33, u.uPress.z, u.uLift.z, vec3<f32>(0.58, 0.44, 1.00));
-    out = add_switch_led(out, uv, vec2<f32>(0.00, -0.32), 0.12, u.uPress.w, u.uLift.w, vec3<f32>(0.22, 0.58, 1.00));
+    // 2. North-facing SMD LED flare on exposed Spacebar center MX switch
+    out = add_switch_led(out, uv, vec2<f32>(0.00, -0.32), 0.121, u.uPress.w, u.uLift.w, vec3<f32>(0.22, 0.58, 1.00));
     return out;
 }
 
@@ -222,11 +239,14 @@ fn render_keycap_pass(uv: vec2<f32>, px_aa: f32, px_s: f32) -> vec4<f32> {
     let wave = clamp(u.uPulse.x, 0.0, 1.0);
     let gw = clamp(u.uPulse.y, 0.0, 1.0);
 
-    // 1. Subsurface-scattered PBT legend glow on seated pressed keycaps (unrolled)
+    // 1. Subsurface-scattered PBT legend glow on seated pressed keycaps (unrolled); Spacebar
+    // glow shifts laterally along the tilted bar axis with `uPulse.w` off-center stabilizer tilt.
+    let bar_tilt = clamp(u.uPulse.w, -1.0, 1.0);
+    let bar_sss_c = CAT_UV + vec2<f32>(bar_tilt * 0.042, bar_tilt * 0.010);
     out = add_key_sss(out, uv, ESC_UV, 0.068, u.uPress.x, u.uLift.x, vec3<f32>(0.46, 0.56, 1.00));
     out = add_key_sss(out, uv, DOTS_UV, 0.068, u.uPress.y, u.uLift.y, vec3<f32>(0.26, 0.78, 1.00));
     out = add_key_sss(out, uv, ARROW_UV, 0.068, u.uPress.z, u.uLift.z, vec3<f32>(0.56, 0.44, 1.00));
-    out = add_key_sss(out, uv, CAT_UV, 0.115, u.uPress.w, u.uLift.w, vec3<f32>(0.44, 0.76, 1.00));
+    out = add_key_sss(out, uv, bar_sss_c, 0.115, u.uPress.w, u.uLift.w, vec3<f32>(0.44, 0.76, 1.00));
 
     // 2. Crisp optical typing ripple across the 3 dots on `•••` (replaces v1 flat CSS circles!)
     let dots_seated = 1.0 - ramp(0.05, 0.35, u.uLift.y);
@@ -290,7 +310,9 @@ fn fs_main(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
 
     var out = vec4<f32>(0.0);
     if u.uMode.x < 0.5 {
-        out = render_pcb_pass(uv, px_aa * 8.0, px_s * 8.0);
+        out = render_top_pcb_pass(uv);
+    } else if u.uMode.x < 1.5 {
+        out = render_bar_pcb_pass(uv, px_aa * 8.0, px_s * 8.0);
     } else {
         out = render_keycap_pass(uv, px_aa, px_s);
     }

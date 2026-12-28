@@ -119,6 +119,14 @@ impl Harness {
             .try_row::<Accessibility>(node)
             .and_then(|a| a.pressed())
     }
+    fn aria_checked(&self, key: &str) -> Option<AriaTriState> {
+        let node = self.id(key);
+        self.app
+            .surface()
+            .store()
+            .try_row::<Accessibility>(node)
+            .and_then(|a| a.checked())
+    }
     fn opacity(&self, key: &str) -> f32 {
         let node = self.id(key);
         self.app
@@ -719,15 +727,27 @@ fn spacebar_keys_press_react_to_keyboard_and_toggle_sound() {
         h.visible("spacebar-stem-bar");
         assert_eq!(h.aria_pressed("spacebar-key-bar"), Some(AriaTriState::True));
 
-        // Flip physical SND DIP switch ON -> OFF with zero HTML chrome text.
-        assert_eq!(h.aria_pressed("spacebar-sound"), Some(AriaTriState::False));
+        // Flip physical SND DIP switch ON -> OFF via valid ARIA switch `aria-checked` with zero
+        // HTML chrome text, and verify card layers shifted upward so parked Spacebar stays inside!
+        assert_eq!(h.aria_checked("spacebar-sound"), Some(AriaTriState::False));
+        assert_eq!(h.aria_pressed("spacebar-sound"), None);
+        let layers_ty = h
+            .app
+            .surface()
+            .store()
+            .try_row::<Transform>(h.id("spacebar-layers"))
+            .map_or(0., |t| t.translate_y());
+        assert!(
+            layers_ty < -25.,
+            "card layers must glide upward when Spacebar unseats so parked keycap stays unclipped, got ty={layers_ty}"
+        );
         h.press("spacebar-sound");
         h.settle();
-        assert_eq!(h.aria_pressed("spacebar-sound"), Some(AriaTriState::True));
+        assert_eq!(h.aria_checked("spacebar-sound"), Some(AriaTriState::True));
         assert!(!h.text().contains("Sound on") && !h.text().contains("Muted"));
         h.press("spacebar-sound");
         h.settle();
-        assert_eq!(h.aria_pressed("spacebar-sound"), Some(AriaTriState::False));
+        assert_eq!(h.aria_checked("spacebar-sound"), Some(AriaTriState::False));
 
         // Clicking exposed bare MX stem fires switch pulse while staying unseated.
         h.press("spacebar-stem-bar");
@@ -735,6 +755,37 @@ fn spacebar_keys_press_react_to_keyboard_and_toggle_sound() {
         h.visible("spacebar-pcb-fx");
         assert!(h.settle() > 3);
         h.visible("spacebar-sound");
+
+        // Touch vertical swipe on an unseated keycap yields to scrolling and must NOT re-seat it.
+        {
+            let target = h.id("spacebar-key-bar");
+            let r = h.backend.layout_of(h.id("spacebar-toy")).unwrap();
+            for (kind, y_frac, buttons) in [
+                (PointerDown, 0.72, 1),
+                (PointerMove, 0.94, 1),
+                (PointerUp, 0.94, 0),
+            ] {
+                let mut b = EventBatchBuf::new();
+                b.push_pointer(PointerEventInput {
+                    surface: SurfaceId::ROOT,
+                    node: target,
+                    timestamp: TimestampUs(h.n * 16000),
+                    event: kind,
+                    x: r.x + r.width * 0.50,
+                    y: r.y + r.height * y_frac,
+                    pointer_id: 9,
+                    buttons,
+                    pointer_type: 2,
+                    primary: true,
+                    flags: Default::default(),
+                    norm: Some((0.5, 0.5)),
+                });
+                let _ = h.app.dispatch_events(b.as_validated());
+                h.commit();
+            }
+            h.settle();
+            h.visible("spacebar-sound");
+        }
 
         // Clicking parked Spacebar re-seats it cleanly back to museum rest.
         h.press("spacebar-key-bar");
@@ -746,8 +797,53 @@ fn spacebar_keys_press_react_to_keyboard_and_toggle_sound() {
         assert!(h.find("spacebar-sound").is_none());
         assert!(h.find("spacebar-stem-bar").is_none());
         assert!(h.find("spacebar-pcb-fx").is_none());
+        assert!(h.find("spacebar-top-pcb-fx").is_none());
         assert!(h.find("spacebar-key-fx").is_none());
         assert!((h.opacity("spacebar-monolith") - 1.).abs() < 1e-4);
+
+        // Rapid mouse double-clicking stays pure mechanical typing and must NOT unseat the bar.
+        for _ in 0..2 {
+            h.mouse("spacebar-key-bar", "spacebar-toy", PointerDown, (0.5, 0.6));
+            h.mouse("spacebar-key-bar", "spacebar-toy", PointerUp, (0.5, 0.6));
+        }
+        h.settle();
+        assert!(h.find("spacebar-sound").is_none());
+        assert!(h.find("spacebar-pcb-fx").is_none());
+
+        // Touch double-tap (`pointer_type: 2`) cleanly pops a seated keycap off its MX stem, and
+        // unseating a top-row key mounts Pass 0 (`spacebar-top-pcb-fx`) strictly below top caps.
+        {
+            let target = h.id("spacebar-key-dots");
+            let r = h.backend.layout_of(h.id("spacebar-toy")).unwrap();
+            for tap in 0..2_u64 {
+                for (kind, buttons, dt_us) in [(PointerDown, 1, 0_u64), (PointerUp, 0, 40_000)] {
+                    let mut b = EventBatchBuf::new();
+                    b.push_pointer(PointerEventInput {
+                        surface: SurfaceId::ROOT,
+                        node: target,
+                        timestamp: TimestampUs(h.n * 16_000 + tap * 120_000 + dt_us),
+                        event: kind,
+                        x: r.x + r.width * 0.56,
+                        y: r.y + r.height * 0.38,
+                        pointer_id: 11 + tap as u32,
+                        buttons,
+                        pointer_type: 2,
+                        primary: true,
+                        flags: Default::default(),
+                        norm: Some((0.5, 0.5)),
+                    });
+                    assert!(h.app.dispatch_events(b.as_validated()));
+                    h.commit();
+                }
+            }
+            h.settle();
+            h.visible("spacebar-top-pcb-fx");
+            h.visible("spacebar-stem-dots");
+            h.press("spacebar-key-dots");
+            h.settle();
+            assert!(h.find("spacebar-top-pcb-fx").is_none());
+            assert!(h.find("spacebar-stem-dots").is_none());
+        }
 
         // PointerCancel & LostPointerCapture release cleanly without deadlocking subsequent presses.
         for end_evt in [PointerCancel, LostPointerCapture] {
@@ -790,23 +886,34 @@ fn spacebar_keys_press_react_to_keyboard_and_toggle_sound() {
             Some(AriaTriState::False)
         );
 
-        // Shift+Space toggles hot-swap extraction & re-seating from the keyboard.
-        let send_shift_space = |h: &mut Harness| {
-            let root = h.app.surface().store().children(NodeId::ROOT)[0];
+        // Shift+Space toggles hot-swap extraction & re-seating both unfocused AND while focused on
+        // `spacebar-key-bar`, while plain Space/Enter on an external interactive button is ignored!
+        let send_shift_space_on = |h: &mut Harness, target: NodeId| {
             h.event(|b, t| {
-                let mut input = KeyEventInput::new(SurfaceId::ROOT, root, t, " ");
+                let mut input = KeyEventInput::new(SurfaceId::ROOT, target, t, " ");
                 input.flags = EventFlags::MOD_SHIFT;
                 b.push_key_down(input);
             });
         };
-        send_shift_space(&mut h);
+        let bar_node = h.id("spacebar-key-bar");
+        let root_node = h.app.surface().store().children(NodeId::ROOT)[0];
+        send_shift_space_on(&mut h, bar_node);
         h.settle();
         h.visible("spacebar-sound");
         h.visible("spacebar-pcb-fx");
-        send_shift_space(&mut h);
+        send_shift_space_on(&mut h, root_node);
         h.settle();
         assert!(h.find("spacebar-sound").is_none());
         assert!(h.find("spacebar-pcb-fx").is_none());
+
+        // Plain Space or Enter focused on an external button (`theme`) must not fire Spacebar keys.
+        let theme_btn = h.id("theme");
+        h.event(|b, t| b.push_key_down(KeyEventInput::new(SurfaceId::ROOT, theme_btn, t, " ")));
+        assert_eq!(
+            h.aria_pressed("spacebar-key-bar"),
+            Some(AriaTriState::False)
+        );
+        assert_eq!(h.app.surface().tick_demand(h.n * 16), TickDemand::Idle);
 
         // Unrelated keys must wake zero animation frames.
         for ignored in ["Shift", "Tab"] {
