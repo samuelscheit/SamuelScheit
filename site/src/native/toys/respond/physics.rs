@@ -101,8 +101,8 @@ fn shape_pill_drag(raw_x: f32, raw_y: f32) -> (f32, f32) {
         0.238 + 3.05 * (1. - (-excess / 2.2).exp())
     };
     let scale = shaped_r / r;
-    let mut ox = raw_x * scale;
-    let mut oy = raw_y * scale;
+    let ox = raw_x * scale;
+    let oy = raw_y * scale;
 
     // Keep the dragged pill inside visible artwork bounds with a continuous diagonal chamfer
     // away from the top-left card copy (`(-0.55, 1.15)` rising smoothly to `y = 2.30`).
